@@ -4,7 +4,7 @@ extends Control
 const SETTINGS_PATH := "user://settings.json"
 const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "turn", "dice"]
 
-var settings := {"sound": true, "fast": false}
+var settings := {"sound": true, "fast": false, "still": false}
 var screen: Control
 var world: World
 var account: Account
@@ -16,6 +16,9 @@ var _last_limit := 0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH)) if FileAccess.file_exists(SETTINGS_PATH) else null
+	# Pemain yang mengurangi gerakan di perangkatnya langsung mendapat kamera diam.
+	if OS.has_feature("web"):
+		settings.still = bool(JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches", true))
 	if raw is Dictionary:
 		settings.merge(raw, true)
 	get_window().size_changed.connect(_fit_window)
@@ -25,6 +28,7 @@ func _ready() -> void:
 	add_child(account)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") or OS.has_feature("web") else Viewport.MSAA_4X
 	world = World.new()
+	world.still = settings.still
 	add_child(world)
 	for s in SOUNDS:
 		var a := AudioStreamPlayer.new()

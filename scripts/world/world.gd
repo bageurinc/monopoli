@@ -29,6 +29,12 @@ var overview := false:
 	set(v):
 		overview = v
 		_orient_labels()
+## Mode kamera diam: seluruh papan terlihat dan kamera tidak pernah bergerak
+## sendiri.
+var still := false:
+	set(v):
+		still = v
+		_orient_labels()
 ## Perbesaran dari roda mouse.
 var zoom := 1.0
 
@@ -53,6 +59,11 @@ var _vel_target := Vector3.ZERO
 var _vel := Vector3.ZERO
 var _follow := -1
 var _pan := Vector3.ZERO
+## Titik pandang kamera sebelum geseran manual.
+var _anchor := Vector3.ZERO
+var _veil: ColorRect
+var _cuts := 0
+var _unveil: Tween
 var _menu_spin := true
 var _materials := {}
 var _startup_cache := {}
@@ -68,6 +79,14 @@ func _ready() -> void:
 	_build_scenery()
 	_build_tiles()
 	_build_center()
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	_veil = ColorRect.new()
+	_veil.color = Color("8fdc6a", 0.0)
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_veil)
 	get_viewport().size_changed.connect(_orient_labels)
 	get_viewport().size_changed.connect(_apply_quality)
 	_apply_quality()
@@ -459,7 +478,8 @@ func setup(g: RintisGame) -> void:
 		d.visible = false
 	_menu_spin = false
 	overview = false
-	follow(g.current, true)
+	_follow = g.current
+	_snap()
 
 
 ## Mode latar untuk menu: kamera berputar pelan mengelilingi pulau.
@@ -546,29 +566,78 @@ func _slot(p: int, i: int) -> Vector3:
 
 # --- Gerak -----------------------------------------------------------------
 
-func follow(p: int, snap := false) -> void:
-	_follow = p
+## Mengarahkan kamera ke pemain. Kalau bidaknya sudah terlihat nyaman, kamera
+## tidak bergerak. Kalau jauh, gambar memudar sebentar lalu berpindah, karena
+## menyapu papan dengan cepat adalah pemicu mual.
+func follow(p: int) -> void:
+	if _whole() or (_pan == Vector3.ZERO and _chase(_anchor, _ground(p)).is_equal_approx(_anchor)):
+		_follow = p
+		return
+	await cut(func() -> void: _follow = p)
+
+
+## Memudar, menjalankan perubahan, lalu tampil lagi di sudut pandang baru.
+func cut(change: Callable) -> void:
+	_cuts += 1
+	if _unveil:
+		_unveil.kill()
+	var tw := create_tween()
+	tw.tween_property(_veil, "color:a", 1.0, 0.16)
+	await tw.finished
+	change.call()
+	_snap()
+	_cuts -= 1
+	if _cuts == 0:
+		_unveil = create_tween()
+		_unveil.tween_property(_veil, "color:a", 0.0, 0.24)
+
+
+func _snap() -> void:
+	if _menu_spin:
+		return
 	_pan = Vector3.ZERO
-	if snap:
-		var goal := _camera_goal()
-		_cam_target = goal.target
-		_cam_yaw = goal.yaw
-		_cam_size = goal.size
-		_pitch = goal.pitch
-		_vel_target = Vector3.ZERO
-		_vel = Vector3.ZERO
+	# Titik pandang ditarik ke tengah papan supaya lebih banyak papan terlihat.
+	_anchor = _chase(_ground(_follow) * (0.8 if _wide() else 0.86), _ground(_follow))
+	var goal := _camera_goal()
+	_cam_target = goal.target
+	_cam_yaw = goal.yaw
+	_cam_size = goal.size
+	_pitch = goal.pitch
+	_vel_target = Vector3.ZERO
+	_vel = Vector3.ZERO
+	for q in _tokens.size():
+		_tokens[q].scale = Vector3.ONE * _piece()
 
 
-## Menunggu kamera hampir sampai di bidak, supaya dadu tidak dilempar saat
-## pandangan masih bergeser.
-func arrive() -> void:
-	var limit := _time + 1.2
-	while _time < limit and is_inside_tree() and _cam_target.distance_to(_camera_goal().target) > 1.2:
-		await get_tree().process_frame
+func _whole() -> bool:
+	return overview or still
+
+
+## Bidak dan dadu dibesarkan saat seluruh papan terlihat.
+func _piece() -> float:
+	return 1.4 if _whole() else 1.15
+
+
+func _ground(p: int) -> Vector3:
+	return _tokens[p].position * Vector3(1, 0, 1)
+
+
+## Kamera diam selama bidak ada di dalam jendela nyaman di tengah layar, dan
+## bergeser secukupnya saat bidak sampai di tepinya.
+func _chase(from: Vector3, at: Vector3) -> Vector3:
+	var size := _follow_size()
+	var vp := get_viewport().get_visible_rect().size
+	var half_x := size * vp.x / vp.y * 0.26
+	var depth := size / sin(FOLLOW_PITCH)
+	var turn := Basis(Vector3.UP, CAM_YAW)
+	var d := turn.inverse() * (at - from)
+	# Bagian bawah layar tertutup tombol, jadi jendelanya lebih pendek di sana.
+	var keep := Vector3(clampf(d.x, -half_x, half_x), 0, clampf(d.z, -depth * 0.2, depth * 0.1))
+	return from + turn * (d - keep)
 
 
 func walk(p: int, from: int, steps: int, step_time: float, on_step: Callable) -> void:
-	follow(p)
+	await follow(p)
 	for k in absi(steps):
 		var i := posmod(from + (k + 1) * signi(steps), Board.SIZE)
 		token_tile[p] = i
@@ -578,9 +647,14 @@ func walk(p: int, from: int, steps: int, step_time: float, on_step: Callable) ->
 
 
 func jump(p: int, i: int, time: float) -> void:
-	follow(p)
+	await follow(p)
 	token_tile[p] = i
-	await _hop(p, _slot(p, i), time, 5.0)
+	var to := _slot(p, i)
+	var at := to * Vector3(1, 0, 1)
+	if not _whole() and not _chase(_anchor, at).is_equal_approx(_anchor):
+		# Tujuannya jauh: kamera pindah dulu, lalu bidak mendarat di sana.
+		await cut(func() -> void: _tokens[p].position = to + Basis(Vector3.UP, side_yaw(i)) * Vector3(0, 0, 3.0))
+	await _hop(p, to, time, 3.0)
 	settle(0.2)
 
 
@@ -602,14 +676,14 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 		node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * height, 0)
 		node.rotation.y = lerp_angle(yaw0, yaw1, t)
 		var sq := 1.0 + 0.08 * sin(t * PI)
-		node.scale = Vector3(1.15 / sqrt(sq), 1.15 * sq, 1.15 / sqrt(sq)), 0.0, 1.0, time)
+		node.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq)) * _piece(), 0.0, 1.0, time)
 	await tw.finished
-	node.scale = Vector3.ONE * 1.15
+	node.scale = Vector3.ONE * _piece()
 
 
 ## Dadu dilempar ke sisi dalam papan dekat bidak dan berhenti di angka dari mesin aturan.
 func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
-	follow(p)
+	await follow(p)
 	var i := token_tile[p]
 	var side := Basis(Vector3.UP, side_yaw(i))
 	var mid := tile_pos(i) + side * Vector3(0.0, 0, 2.35)
@@ -618,9 +692,9 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 	var tws: Array[Tween] = []
 	for k in 2:
 		var die := _dice[k]
-		var to := mid + side * Vector3((k - 0.5) * 1.75, 0.72, 0.35 * k)
+		var to := mid + side * Vector3((k - 0.5) * 1.52 * _piece(), 0.626 * _piece(), 0.35 * k)
 		var from := to + side * Vector3(-2.5 + k, 6.5, 4.0)
-		var final := Basis(Vector3.UP, CAM_YAW + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
+		var final := Basis(Vector3.UP, (_map_yaw() if _whole() else CAM_YAW) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
 		die.visible = true
 		var tw := create_tween()
@@ -629,7 +703,7 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 			var bounce := absf(sin((t - 0.55) / 0.45 * PI * 2)) * 1.1 * (1.0 - t) * 2.0 if t > 0.55 else 0.0
 			var slide := 1.0 - (1.0 - t) * (1.0 - t)
 			die.position = Vector3(lerpf(from.x, to.x, slide), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, slide))
-			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * 1.15), 0.0, 1.0, time)
+			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * _piece()), 0.0, 1.0, time)
 		tws.append(tw)
 	await tws[1].finished
 
@@ -648,7 +722,9 @@ func _map_yaw() -> float:
 
 ## Tulisan di dua sisi yang dekat kamera dibalik supaya terbaca.
 func _orient_labels() -> void:
-	var yaw := _map_yaw() if overview else CAM_YAW
+	if not is_inside_tree():
+		return
+	var yaw := _map_yaw() if _whole() else CAM_YAW
 	for i in _names.size():
 		var flip := absf(angle_difference(side_yaw(i), yaw)) > PI / 2 + 0.1
 		if _names[i] == null:
@@ -664,13 +740,13 @@ func _orient_labels() -> void:
 
 
 func _camera_goal() -> Dictionary:
-	if overview or _follow < 0:
-		return {"target": Vector3(0, 0, 0) + _pan, "yaw": _map_yaw(), "size": _fit_size(), "pitch": 1.08}
-	# Mengikuti bidak itu sendiri, bukan petaknya, supaya geserannya menerus.
-	# Titik pandang ditarik ke tengah papan agar geserannya lebih pendek.
-	var at := _tokens[_follow].position
-	at.y = 0.0
-	return {"target": at * (0.8 if _wide() else 0.86) + _pan, "yaw": CAM_YAW, "size": FOLLOW_SIZE * zoom * (0.95 if _wide() else 1.0), "pitch": FOLLOW_PITCH}
+	if _whole() or _follow < 0:
+		return {"target": _pan, "yaw": _map_yaw(), "size": _fit_size() * (zoom if still else 1.0), "pitch": 1.08}
+	return {"target": _anchor + _pan, "yaw": CAM_YAW, "size": _follow_size(), "pitch": FOLLOW_PITCH}
+
+
+func _follow_size() -> float:
+	return FOLLOW_SIZE * zoom * (0.95 if _wide() else 1.0)
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
@@ -712,7 +788,7 @@ func _watch_speed(dt: float) -> void:
 		_frames += 1
 	if _frame_time < 2.0:
 		return
-	if _frames / _frame_time < 50.0 and _quality > 0.55:
+	if _frames / _frame_time < 50.0 and _quality > 0.75:
 		_quality -= 0.15
 		_apply_quality()
 	_frames = 0
@@ -725,11 +801,13 @@ func _process(dt: float) -> void:
 	_time += dt
 	if _menu_spin:
 		# Hanya mengayun pelan, tidak berputar.
-		_cam_yaw = CAM_YAW + sin(_time * 0.12) * 0.14
+		_cam_yaw = CAM_YAW + (0.0 if still else sin(_time * 0.12) * 0.14)
 		_cam_target = Vector3.ZERO
 		_cam_size = 34.0 if _wide() else 46.0
 		_pitch = 0.62
 	else:
+		if not _whole() and _cuts == 0:
+			_anchor = _chase(_anchor, _ground(_follow))
 		var goal := _camera_goal()
 		var r := _damp(_cam_target, goal.target, _vel_target, dt)
 		_cam_target = r[0]
@@ -752,7 +830,7 @@ func _process(dt: float) -> void:
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()
 	if _pointer.visible:
 		var a := game.current
-		_pointer.position = _tokens[a].position + Vector3(0, 2.0 + 0.15 * sin(_time * 4), 0)
+		_pointer.position = _tokens[a].position + Vector3(0, 1.75 * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
 
 

@@ -57,8 +57,8 @@ func _ready() -> void:
 	second.add_child(pill)
 	second.add_child(Ui.spacer())
 	_map_btn = Ui.round_button("map", Ui.BLUE, 124, func() -> void:
-		board.overview = not board.overview
-		board.follow(game.current))
+		board.cut(func() -> void: board.overview = not board.overview))
+	_map_btn.visible = not main.settings.still
 	_map_btn.size_flags_vertical = SIZE_SHRINK_BEGIN
 	second.add_child(_map_btn)
 	v.add_child(Ui.spacer())
@@ -115,7 +115,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				open_menu()
 		KEY_M:
 			if _sheet == null:
-				_map_btn.pressed.emit()
+				if _map_btn.visible:
+					_map_btn.pressed.emit()
 
 
 ## Geser untuk melihat sekeliling, ketuk petak untuk detailnya.
@@ -236,13 +237,12 @@ func _play_events() -> void:
 			"turn":
 				_refresh_chips()
 				board.highlight = -1
-				board.follow(e.p)
+				await board.follow(e.p)
 				if not game.players[e.p].bot:
 					main.sfx("turn")
 				_say("Giliran %s" % game.players[e.p].name)
 				await _wait(0.3)
 			"roll":
-				await board.arrive()
 				main.sfx("dice")
 				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
@@ -734,6 +734,12 @@ func open_menu() -> void:
 		main.save_settings()
 		open_menu()
 	s.body.add_child(Ui.button("Suara: %s" % ("nyala" if main.settings.sound else "mati"), toggle.bind("sound"), "plain", "volume-2" if main.settings.sound else "volume-x"))
+	s.body.add_child(Ui.button("Kamera: %s" % ("diam" if main.settings.still else "ikuti bidak"), func() -> void:
+		toggle.call("still")
+		_map_btn.visible = not main.settings.still
+		board.cut(func() -> void:
+			board.overview = false
+			board.still = main.settings.still), "plain", "map"))
 	s.body.add_child(Ui.button("Animasi: %s" % ("cepat" if main.settings.fast else "normal"), toggle.bind("fast"), "plain", "play"))
 	s.body.add_child(Ui.button("Simpan dan keluar", func() -> void: exit_pressed.emit(), "dark", "arrow-right"))
 	_open(s)
@@ -742,7 +748,7 @@ func open_menu() -> void:
 func _show_results() -> void:
 	main.sfx("win")
 	board.overview = false
-	board.follow(game.winner)
+	await board.follow(game.winner)
 	await _wait(1.6)
 	_say("%s menang!" % game.players[game.winner].name)
 	var s := Sheet.new("%s menang!" % game.players[game.winner].name, "trophy", Ui.MANGO, Ui.INK, false)
