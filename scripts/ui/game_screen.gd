@@ -242,12 +242,13 @@ func _play_events() -> void:
 				_say("Giliran %s" % game.players[e.p].name)
 				await _wait(0.3)
 			"roll":
+				await board.arrive()
 				main.sfx("dice")
 				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
-				await board.walk(e.p, e.from, e.steps, 0.24 * _speed(), func() -> void: main.sfx("step"))
+				await board.walk(e.p, e.from, e.steps, 0.27 * _speed(), func() -> void: main.sfx("step"))
 				board.highlight = board.token_tile[e.p]
 			"server":
 				main.sfx("bad")

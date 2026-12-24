@@ -11,6 +11,14 @@ const ISLAND := Vector2(HX + DEPTH + 0.7, HZ + DEPTH + 0.7)
 const LAND := ISLAND + Vector2(4.2, 4.2)
 
 const FOLLOW_SIZE := 21.0
+const FOLLOW_PITCH := 0.9
+## Arah kamera saat bermain selalu tetap. Kamera yang ikut berputar di tiap
+## sudut papan membuat pusing.
+const CAM_YAW := PI / 4
+## Batas piksel 3D per frame. Layar besar atau Retina bisa empat kali lebih.
+const MAX_PIXELS := 2.6e6
+## Waktu redam kamera, dalam detik.
+const CAM_SMOOTH := 0.38
 const OVERVIEW_SIZE := 56.0
 
 var game: RintisGame
@@ -28,6 +36,8 @@ var _tokens: Array[MeshInstance3D] = []
 var _plates: Array[MeshInstance3D] = []
 var _signs: Array[Label3D] = []
 var _names: Array[Label3D] = []
+## Ikon dan nama petak yang tidak bisa dibeli.
+var _marks: Array[Node3D] = []
 var _buildings: Array[MeshInstance3D] = []
 var _flags: Array[MeshInstance3D] = []
 var _dice: Array[MeshInstance3D] = []
@@ -35,14 +45,22 @@ var _ring: MeshInstance3D
 var _pointer: Node3D
 var _cam: Camera3D
 var _cam_target := Vector3.ZERO
-var _cam_yaw := PI / 4
+var _cam_yaw := CAM_YAW
 var _cam_size := OVERVIEW_SIZE
+var _pitch := FOLLOW_PITCH
+var _vel_target := Vector3.ZERO
+## Kecepatan sudut, ukuran pandang, dan kemiringan kamera.
+var _vel := Vector3.ZERO
 var _follow := -1
 var _pan := Vector3.ZERO
 var _menu_spin := true
 var _materials := {}
 var _startup_cache := {}
+var _flag_cache := {}
 var _time := 0.0
+var _quality := 1.0
+var _frames := 0
+var _frame_time := -3.0
 
 
 func _ready() -> void:
@@ -51,6 +69,13 @@ func _ready() -> void:
 	_build_tiles()
 	_build_center()
 	get_viewport().size_changed.connect(_orient_labels)
+	get_viewport().size_changed.connect(_apply_quality)
+	_apply_quality()
+	_orient_labels()
+	# Semua bangunan dibuat di awal supaya tidak tersendat di tengah permainan.
+	for level in 5:
+		for cluster in Board.CLUSTERS.size():
+			_startup(level, cluster)
 	for k in 2:
 		var d := MeshInstance3D.new()
 		d.mesh = Models.die()
@@ -226,7 +251,8 @@ func _build_tiles() -> void:
 			icon.position = Vector3(0, 0.1, -0.18)
 			icon.modulate = Color.WHITE
 			frame.add_child(icon)
-			_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 2.0)
+			_marks.append(icon)
+			_marks.append(_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 2.0))
 		# Lahan di luar petak.
 		var lot := MeshInstance3D.new()
 		lot.mesh = Models.landmark(i)
@@ -464,7 +490,9 @@ func sync_tile(i: int, animate := true) -> void:
 	if t.owner >= 0:
 		var pc := Ui.PLAYER_COLORS[game.players[t.owner].token]
 		color = pc.darkened(0.45) if t.pawned else pc
-		_flags[i].mesh = Models.flag(pc)
+		if not _flag_cache.has(pc):
+			_flag_cache[pc] = Models.flag(pc)
+		_flags[i].mesh = _flag_cache[pc]
 	_names[i].modulate = Color.WHITE if t.owner < 0 or t.pawned else Ui.INK
 	_signs[i].modulate = Ui.MANGO if t.owner < 0 else (Color.WHITE if t.pawned else Ui.INK)
 	_signs[i].text = "%d jt" % def.price if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
@@ -500,8 +528,8 @@ func _set_highlight(i: int) -> void:
 
 
 static func _heading(i: int) -> float:
-	# Bidak menghadap serong ke kamera supaya wajahnya terlihat.
-	return side_yaw(i) - PI / 5
+	# Bidak menghadap kamera, sedikit menoleh ke arah jalan.
+	return lerp_angle(CAM_YAW, side_yaw(i) + PI / 2, 0.4)
 
 
 func _slot(p: int, i: int) -> Vector3:
@@ -526,6 +554,17 @@ func follow(p: int, snap := false) -> void:
 		_cam_target = goal.target
 		_cam_yaw = goal.yaw
 		_cam_size = goal.size
+		_pitch = goal.pitch
+		_vel_target = Vector3.ZERO
+		_vel = Vector3.ZERO
+
+
+## Menunggu kamera hampir sampai di bidak, supaya dadu tidak dilempar saat
+## pandangan masih bergeser.
+func arrive() -> void:
+	var limit := _time + 1.2
+	while _time < limit and is_inside_tree() and _cam_target.distance_to(_camera_goal().target) > 1.2:
+		await get_tree().process_frame
 
 
 func walk(p: int, from: int, steps: int, step_time: float, on_step: Callable) -> void:
@@ -533,7 +572,7 @@ func walk(p: int, from: int, steps: int, step_time: float, on_step: Callable) ->
 	for k in absi(steps):
 		var i := posmod(from + (k + 1) * signi(steps), Board.SIZE)
 		token_tile[p] = i
-		await _hop(p, _slot(p, i), step_time, 0.7)
+		await _hop(p, _slot(p, i), step_time, 0.5)
 		on_step.call()
 	settle(0.2)
 
@@ -550,7 +589,7 @@ func settle(time: float) -> void:
 		if game.players[q].out:
 			continue
 		var tw := create_tween()
-		tw.tween_property(_tokens[q], "position", _slot(q, token_tile[q]), time)
+		tw.tween_property(_tokens[q], "position", _slot(q, token_tile[q]), time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _hop(p: int, to: Vector3, time: float, height: float) -> void:
@@ -562,7 +601,7 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 	tw.tween_method(func(t: float) -> void:
 		node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * height, 0)
 		node.rotation.y = lerp_angle(yaw0, yaw1, t)
-		var sq := 1.0 + 0.16 * sin(t * PI) - 0.12 * (1.0 if t > 0.92 else 0.0)
+		var sq := 1.0 + 0.08 * sin(t * PI)
 		node.scale = Vector3(1.15 / sqrt(sq), 1.15 * sq, 1.15 / sqrt(sq)), 0.0, 1.0, time)
 	await tw.finished
 	node.scale = Vector3.ONE * 1.15
@@ -581,15 +620,16 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 		var die := _dice[k]
 		var to := mid + side * Vector3((k - 0.5) * 1.75, 0.72, 0.35 * k)
 		var from := to + side * Vector3(-2.5 + k, 6.5, 4.0)
-		var final := Basis(Vector3.UP, _cam_yaw_for(i) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
+		var final := Basis(Vector3.UP, CAM_YAW + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
 		die.visible = true
 		var tw := create_tween()
 		tw.tween_method(func(t: float) -> void:
 			var fall := minf(t / 0.55, 1.0)
 			var bounce := absf(sin((t - 0.55) / 0.45 * PI * 2)) * 1.1 * (1.0 - t) * 2.0 if t > 0.55 else 0.0
-			die.position = Vector3(lerpf(from.x, to.x, t), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, t))
-			die.basis = (Basis(axis, (1.0 - t) * 14.0) * final).scaled(Vector3.ONE * 1.15), 0.0, 1.0, time)
+			var slide := 1.0 - (1.0 - t) * (1.0 - t)
+			die.position = Vector3(lerpf(from.x, to.x, slide), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, slide))
+			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * 1.15), 0.0, 1.0, time)
 		tws.append(tw)
 	await tws[1].finished
 
@@ -606,30 +646,31 @@ func _map_yaw() -> float:
 	return PI / 2 if _wide() else 0.0
 
 
-## Tulisan di sisi dekat kamera peta dibalik supaya terbaca.
+## Tulisan di dua sisi yang dekat kamera dibalik supaya terbaca.
 func _orient_labels() -> void:
+	var yaw := _map_yaw() if overview else CAM_YAW
 	for i in _names.size():
+		var flip := absf(angle_difference(side_yaw(i), yaw)) > PI / 2 + 0.1
 		if _names[i] == null:
 			continue
-		var flip := overview and absf(angle_difference(side_yaw(i), _map_yaw())) > 3.0
 		_names[i].rotation.y = PI if flip else 0.0
 		_signs[i].rotation.y = PI if flip else 0.0
 		_names[i].position.z = 0.42 if flip else -0.2
 		_signs[i].position.z = -0.2 if flip else 0.42
-
-
-## Kamera memandang serong ke luar dan ke depan arah jalan, sehingga bangunan
-## sisi ini dan sisi berikutnya selalu berada di belakang jalan.
-func _cam_yaw_for(i: int) -> float:
-	return side_yaw(i) - PI / 4
+	for m in _marks:
+		var flip := absf(angle_difference(m.get_parent().rotation.y, yaw)) > PI / 2 + 0.1
+		m.rotation.y = PI if flip else 0.0
+		m.position.z = absf(m.position.z) * (-1.0 if (m is Sprite3D) != flip else 1.0)
 
 
 func _camera_goal() -> Dictionary:
 	if overview or _follow < 0:
 		return {"target": Vector3(0, 0, 0) + _pan, "yaw": _map_yaw(), "size": _fit_size(), "pitch": 1.08}
-	var i := token_tile[_follow]
-	var side := Basis(Vector3.UP, side_yaw(i))
-	return {"target": tile_pos(i) + side * Vector3(0.9, 0, 1.4) + _pan, "yaw": _cam_yaw_for(i), "size": FOLLOW_SIZE * zoom * (0.85 if _wide() else 1.0), "pitch": 0.72}
+	# Mengikuti bidak itu sendiri, bukan petaknya, supaya geserannya menerus.
+	# Titik pandang ditarik ke tengah papan agar geserannya lebih pendek.
+	var at := _tokens[_follow].position
+	at.y = 0.0
+	return {"target": at * (0.8 if _wide() else 0.86) + _pan, "yaw": CAM_YAW, "size": FOLLOW_SIZE * zoom * (0.95 if _wide() else 1.0), "pitch": FOLLOW_PITCH}
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
@@ -640,23 +681,65 @@ func _fit_size() -> float:
 	return maxf((ISLAND.x * 2 + 0.6) * vp.y / vp.x, ISLAND.y * 2 + 14)
 
 
-var _pitch := 0.72
+## Pegas teredam kritis: mulai pelan, berhenti pelan, tanpa hentakan.
+## Mengembalikan [nilai, kecepatan].
+static func _damp(from: Variant, to: Variant, vel: Variant, dt: float) -> Array:
+	var w := 2.0 / CAM_SMOOTH
+	var x := w * dt
+	var e := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	var gap: Variant = from - to
+	var temp: Variant = (vel + gap * w) * dt
+	return [to + (gap + temp) * e, (vel - temp * w) * e]
+
+
+func _apply_quality() -> void:
+	var px := Vector2(DisplayServer.window_get_size())
+	var vp := get_viewport()
+	vp.scaling_3d_scale = minf(1.0, sqrt(MAX_PIXELS / maxf(px.x * px.y, 1.0))) * _quality
+	vp.msaa_3d = Viewport.MSAA_2X if _quality > 0.7 else Viewport.MSAA_DISABLED
+
+
+## Menurunkan ketajaman 3D kalau perangkat tidak sanggup 50 frame per detik.
+## Tulisan dan tombol tetap tajam karena digambar terpisah.
+func _watch_speed(dt: float) -> void:
+	if dt > 0.5:
+		# Tab baru dibuka lagi, bukan tanda perangkat lambat.
+		_frames = 0
+		_frame_time = 0.0
+		return
+	_frame_time += dt
+	if _frame_time > 0.0:
+		_frames += 1
+	if _frame_time < 2.0:
+		return
+	if _frames / _frame_time < 50.0 and _quality > 0.55:
+		_quality -= 0.15
+		_apply_quality()
+	_frames = 0
+	_frame_time = 0.0
 
 
 func _process(dt: float) -> void:
+	_watch_speed(dt)
+	dt = minf(dt, 0.05)
 	_time += dt
 	if _menu_spin:
-		_cam_yaw += dt * 0.07
+		# Hanya mengayun pelan, tidak berputar.
+		_cam_yaw = CAM_YAW + sin(_time * 0.12) * 0.14
 		_cam_target = Vector3.ZERO
 		_cam_size = 34.0 if _wide() else 46.0
 		_pitch = 0.62
 	else:
 		var goal := _camera_goal()
-		var w := 1.0 - exp(-dt * 4.5)
-		_cam_target = _cam_target.lerp(goal.target, w)
-		_cam_yaw = lerp_angle(_cam_yaw, goal.yaw, 1.0 - exp(-dt * 3.0))
-		_cam_size = lerpf(_cam_size, goal.size, w)
-		_pitch = lerpf(_pitch, goal.pitch, w)
+		var r := _damp(_cam_target, goal.target, _vel_target, dt)
+		_cam_target = r[0]
+		_vel_target = r[1]
+		var now := Vector3(_cam_yaw, _cam_size, _pitch)
+		r = _damp(now, Vector3(_cam_yaw + angle_difference(_cam_yaw, goal.yaw), goal.size, goal.pitch), _vel, dt)
+		_cam_yaw = r[0].x
+		_cam_size = r[0].y
+		_pitch = r[0].z
+		_vel = r[1]
 	var dist := _cam_size / (2.0 * tan(deg_to_rad(_cam.fov / 2)))
 	var dir := Basis(Vector3.UP, _cam_yaw) * Vector3(0, sin(_pitch), cos(_pitch))
 	_cam.position = _cam_target + dir * dist
