@@ -1,0 +1,48 @@
+# Petak Rintis: Generasi Teknologi Indonesia
+
+Game papan bisnis untuk Android. Pemain membangun startup di kota-kota Indonesia.
+Versi ini offline: 2 sampai 4 pemain di satu HP, melawan teman atau bot.
+
+<img src="docs/menu.png" alt="Layar utama Petak Rintis" width="320">
+
+## Kenapa adil
+
+- Semua pemain, termasuk bot, memakai aturan dan jalur aksi yang sama (`RintisGame.apply`).
+- Dadu dan kocokan kartu berasal dari satu kunci acak. SHA-256 kunci itu tampil sejak awal, dan kunci aslinya dibuka setelah permainan selesai (`scripts/core/fair_random.gd`).
+- Urutan main diacak. Pemain yang jalan belakangan mendapat tambahan modal 50 jt per urutan.
+- Tidak ada pembelian apa pun yang memengaruhi permainan.
+
+Peluang menang empat bot identik, 1.500 permainan 20 putaran:
+
+| Urutan main | Tanpa modal tambahan | Dengan modal tambahan |
+|---|---|---|
+| 1 | 32,1% | 27,9% |
+| 2 | 24,9% | 24,8% |
+| 3 | 23,6% | 24,7% |
+| 4 | 19,4% | 22,6% |
+
+## Menjalankan
+
+Butuh [Godot 4.8](https://godotengine.org/download). Buka folder ini di Godot lalu tekan F5.
+
+```sh
+godot --headless --path . --import                                 # sekali setelah clone
+godot --headless --path . -s tests/run_tests.gd                    # uji aturan
+godot --headless --path . -s tests/simulate.gd -- 1500 4 20        # simulasi keadilan
+godot --headless --path . --export-debug Android build/petak-rintis.apk
+```
+
+Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, platform 36, build-tools 36.1.0, platform-tools).
+
+## Isi
+
+- `scripts/core/`: aturan, papan, dadu, dan bot. Tidak bergantung pada tampilan, sehingga bisa dipakai server untuk mode online.
+- `scripts/ui/`: semua layar.
+- `tests/`: uji aturan dan simulasi.
+
+## Aset pihak ketiga
+
+- Huruf Plus Jakarta Sans, lisensi OFL (`assets/fonts/OFL.txt`).
+- Ikon Lucide, lisensi ISC (`assets/icons/LICENSE-lucide.txt`).
+
+Ilustrasi, ikon aplikasi, dan suara dibuat khusus untuk game ini.
