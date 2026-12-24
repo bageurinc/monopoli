@@ -1,9 +1,9 @@
 class_name Account
 extends Node
-## Identitas pemain lewat Google Identity Services (versi Chrome).
-## Hanya nama dan ID Google yang disimpan, dan hanya di perangkat ini.
+## Identitas pemain lewat login Google (versi Chrome), memakai Firebase
+## Authentication. Hanya nama dan ID akun yang disimpan, dan hanya di perangkat ini.
 ## Tanpa server, login berguna untuk nama dan simpanan per akun. Saat mode
-## online dibuat, server wajib memeriksa sendiri token dari Google.
+## online dibuat, server wajib memeriksa sendiri token login.
 
 signal changed
 
@@ -36,7 +36,8 @@ func sign_in() -> void:
 	if auth == null:
 		return
 	_callback = JavaScriptBridge.create_callback(_on_signed_in)
-	auth.open(str(ProjectSettings.get_setting("application/config/google_client_id", "")), _callback)
+	var firebase: Dictionary = ProjectSettings.get_setting("application/config/firebase", {})
+	auth.open(JSON.stringify(firebase), str(ProjectSettings.get_setting("application/config/google_client_id", "")), _callback)
 
 
 func sign_out() -> void:

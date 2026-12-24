@@ -22,6 +22,8 @@ dialog h2 { margin: 0 0 8px; font-size: 26px; }
 dialog p { margin: 0 0 24px; line-height: 1.5; }
 #gbtn { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
 dialog button { margin-top: 20px; border: 0; border-radius: 22px; padding: 12px 28px; font: 600 16px system-ui, sans-serif; background: #f6ead6; color: #5a3a22; cursor: pointer; }
+#fbtn { display: inline-flex; align-items: center; gap: 12px; margin: 0; background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+#fbtn:disabled { opacity: .6; cursor: default; }
 </style>
 $GODOT_HEAD_INCLUDE
 </head>
@@ -46,19 +48,83 @@ window.petakAuth = (function () {
 	const text = document.getElementById('logintext');
 	const box = document.getElementById('gbtn');
 	let library = null;
+	let firebase = null;
 	document.getElementById('loginclose').addEventListener('click', () => dialog.close());
 	dialog.addEventListener('close', () => document.getElementById('canvas').focus());
 	// Ketikan di dialog jangan sampai ke game.
 	for (const type of ['keydown', 'keyup', 'keypress']) dialog.addEventListener(type, (e) => e.stopPropagation());
 
-	function load() {
-		library = library || new Promise((resolve, reject) => {
+	function addScript(src, bad) {
+		return new Promise((resolve, reject) => {
 			const s = document.createElement('script');
-			s.src = 'https://accounts.google.com/gsi/client';
+			s.src = src;
 			s.onload = resolve;
-			s.onerror = () => { library = null; reject(new Error('gsi')); };
+			s.onerror = () => { bad(); reject(new Error(src)); };
 			document.head.appendChild(s);
 		});
+	}
+
+	function loadFirebase(config) {
+		firebase = firebase || addScript('firebase-auth.js', () => { firebase = null; }).then(() => {
+			const f = petakFirebase;
+			// Sesi Firebase tidak disimpan. Game hanya menyimpan ID dan nama.
+			return f.initializeAuth(f.initializeApp(config), {
+				persistence: f.inMemoryPersistence,
+				popupRedirectResolver: f.browserPopupRedirectResolver,
+			});
+		});
+		return firebase;
+	}
+
+	function firebaseError(code) {
+		switch (code) {
+			case 'auth/popup-closed-by-user':
+			case 'auth/cancelled-popup-request':
+				return 'Login dibatalkan. Tekan tombol untuk mencoba lagi.';
+			case 'auth/popup-blocked':
+				return 'Browser memblokir jendela login. Izinkan pop-up untuk situs ini, lalu coba lagi.';
+			case 'auth/network-request-failed':
+				return 'Tidak bisa menghubungi Google. Periksa internet, lalu coba lagi.';
+			case 'auth/unauthorized-domain':
+			case 'auth/operation-not-allowed':
+			case 'auth/configuration-not-found':
+				return 'Login Google belum diaktifkan untuk alamat ini. Kamu tetap bisa main sebagai tamu.';
+		}
+		return 'Login gagal. Coba lagi.';
+	}
+
+	function openFirebase(config, done) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.id = 'fbtn';
+		button.disabled = true;
+		button.innerHTML = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Masuk dengan Google</span>';
+		box.append(button);
+		loadFirebase(config).then((auth) => {
+			button.disabled = false;
+			button.addEventListener('click', () => {
+				const provider = new petakFirebase.GoogleAuthProvider();
+				provider.setCustomParameters({ prompt: 'select_account' });
+				auth.languageCode = 'id';
+				button.disabled = true;
+				petakFirebase.signInWithPopup(auth, provider).then((result) => {
+					if (!dialog.open || !button.isConnected) return;
+					const info = petakFirebase.getAdditionalUserInfo(result);
+					const profile = (info && info.profile) || {};
+					dialog.close();
+					done(result.user.uid, profile.given_name || result.user.displayName || 'Pemain');
+				}, (err) => {
+					button.disabled = false;
+					text.textContent = firebaseError(err.code);
+				});
+			});
+		}).catch(() => {
+			text.textContent = 'Login gagal dimuat. Muat ulang halaman, lalu coba lagi.';
+		});
+	}
+
+	function load() {
+		library = library || addScript('https://accounts.google.com/gsi/client', () => { library = null; });
 		return library;
 	}
 
@@ -68,14 +134,20 @@ window.petakAuth = (function () {
 	}
 
 	return {
-		open(clientId, done) {
+		// firebaseConfig: JSON dari project.godot. Kalau kosong, clientId dipakai langsung.
+		open(firebaseConfig, clientId, done) {
+			const config = JSON.parse(firebaseConfig);
 			box.replaceChildren();
 			dialog.showModal();
-			if (!clientId) {
+			if (!config.apiKey && !clientId) {
 				text.textContent = 'Login Google belum diaktifkan. Kamu tetap bisa main sebagai tamu.';
 				return;
 			}
 			text.textContent = 'Namamu dipakai di papan, dan permainan tersimpan untuk akunmu di browser ini.';
+			if (config.apiKey) {
+				openFirebase(config, done);
+				return;
+			}
 			load().then(() => {
 				const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
 				google.accounts.id.initialize({

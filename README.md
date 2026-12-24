@@ -38,7 +38,9 @@ Alamat game: https://petak-rintis.bageur-inc.workers.dev (Cloudflare Worker `pet
 
 Setiap push ke `main` menguji aturan dan membangun versi Chrome lewat `.github/workflows/web.yml`. Hasilnya dipasang otomatis ke Cloudflare hanya jika repo punya rahasia `CLOUDFLARE_API_TOKEN` (izin Workers Scripts: Edit).
 
-Login Google memakai Client ID jenis Web application. Isi di `project.godot`, bagian `config/google_client_id`. Client ID bukan rahasia; client secret tidak dipakai dan jangan dimasukkan ke repo. Authorized JavaScript origins harus berisi alamat game di atas.
+Login Google memakai Firebase Authentication. Isi `config/firebase` di `project.godot` dengan `firebaseConfig` dari Firebase Console. Nilainya memang ikut terkirim ke browser dan bukan rahasia. Alamat game di atas harus ada di Authentication > Settings > Authorized domains. Kunci service account tidak dipakai dan jangan dimasukkan ke repo.
+
+`web/firebase-auth.js` adalah paket npm `firebase` 13.5.1 yang digabung dengan esbuild, berisi hanya fungsi yang dipakai `web/shell.html`.
 
 ## Ekspor Android
 
