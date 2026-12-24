@@ -6,8 +6,6 @@ signal acted(action: Dictionary)
 signal exit_pressed
 signal replay_pressed
 
-const SAVE_PATH := "user://save.json"
-
 var game: RintisGame
 var main: Node  ## menyediakan sfx(nama) dan settings
 var board: World
@@ -42,6 +40,7 @@ func _ready() -> void:
 	var v := Ui.col(20)
 	m.add_child(v)
 	_players_row = Ui.row(14)
+	_players_row.size_flags_horizontal = SIZE_SHRINK_CENTER
 	v.add_child(_players_row)
 	var second := Ui.row(0)
 	v.add_child(second)
@@ -81,6 +80,8 @@ func _ready() -> void:
 	_sheet_layer.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_sheet_layer)
 	_build_chips()
+	_fit()
+	resized.connect(_fit)
 	board.setup(game)
 	_run()
 
@@ -90,9 +91,38 @@ var _log_pill: PanelContainer
 var _drag := 0.0
 
 
+## Di layar lebar, kartu aksi pindah ke kanan supaya bidak tidak tertutup.
+func _fit() -> void:
+	var w := get_viewport_rect().size.x - 48
+	_players_row.custom_minimum_size.x = minf(w, 1240)
+	var is_card := _root_box != null and action_box != _root_box
+	_action_root().custom_minimum_size.x = minf(w, 860 if is_card else 1000)
+	_action_root().size_flags_horizontal = SIZE_SHRINK_END if is_card and Ui.wide(self) else SIZE_SHRINK_CENTER
+
+
+var _primary: Button
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not e.is_pressed() or e.is_echo():
+		return
+	match e.keycode:
+		KEY_SPACE, KEY_ENTER:
+			if _sheet == null and is_instance_valid(_primary) and not _primary.disabled:
+				_primary.pressed.emit()
+		KEY_ESCAPE:
+			if not close_sheet() and _sheet == null:
+				open_menu()
+		KEY_M:
+			if _sheet == null:
+				_map_btn.pressed.emit()
+
+
 ## Geser untuk melihat sekeliling, ketuk petak untuk detailnya.
 func _board_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		board.zoom = clampf(board.zoom * (0.94 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.06), 0.6, 1.8)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_drag = 0.0
 		elif _drag < 24.0:
@@ -152,7 +182,7 @@ func _run() -> void:
 		_clear_actions()
 		await _play_events()
 		if game.phase == RintisGame.Phase.OVER:
-			DirAccess.remove_absolute(SAVE_PATH)
+			DirAccess.remove_absolute(main.account.save_path())
 			_show_results()
 			return
 		_save()
@@ -185,15 +215,15 @@ func act(a: Dictionary) -> void:
 
 
 func _save() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(main.account.save_path(), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(JSON.from_native(game.to_dict())))
 
 
-static func load_save() -> RintisGame:
-	if not FileAccess.file_exists(SAVE_PATH):
+static func load_save(path: String) -> RintisGame:
+	if not FileAccess.file_exists(path):
 		return null
-	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if raw == null:
 		return null
 	var d: Variant = JSON.to_native(raw)
@@ -323,12 +353,14 @@ func _use_card() -> void:
 	_action_root().add_child(c)
 	action_box = Ui.col(18)
 	c.add_child(action_box)
+	_fit()
 
 
 ## Baris bawah: aset, satu tombol besar, dan catatan dadu.
 func _dock(color: Color, center: Control, action: Dictionary, caption: String) -> void:
 	var h := Ui.row(0)
 	_action_root().add_child(h)
+	_fit()
 	var assets := Ui.round_button("building-2", Ui.PURPLE, 148, open_assets)
 	var p := _human_player()
 	var ready_count := _buildable(p) if p == game.actor() else 0
@@ -342,6 +374,7 @@ func _dock(color: Color, center: Control, action: Dictionary, caption: String) -
 	h.add_child(mid)
 	var big := Ui.round_button("", color, 300, act.bind(action))
 	big.disabled = action.is_empty()
+	_primary = big
 	center.set_anchors_and_offsets_preset(PRESET_CENTER)
 	center.offset_left = -92
 	center.offset_right = 92

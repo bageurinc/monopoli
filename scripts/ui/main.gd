@@ -7,6 +7,7 @@ const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "t
 var settings := {"sound": true, "fast": false}
 var screen: Control
 var world: World
+var account: Account
 var _players := {}
 var _last_setup: Array = []
 var _last_limit := 0
@@ -17,7 +18,12 @@ func _ready() -> void:
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH)) if FileAccess.file_exists(SETTINGS_PATH) else null
 	if raw is Dictionary:
 		settings.merge(raw, true)
-	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
+	get_window().size_changed.connect(_fit_window)
+	_fit_window()
+	account = Account.new()
+	account.changed.connect(show_menu)
+	add_child(account)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") or OS.has_feature("web") else Viewport.MSAA_4X
 	world = World.new()
 	add_child(world)
 	for s in SOUNDS:
@@ -27,6 +33,16 @@ func _ready() -> void:
 		add_child(a)
 		_players[s] = a
 	show_menu()
+
+
+## Layar lebar memakai kanvas lebih pendek supaya tulisan tetap besar.
+func _fit_window() -> void:
+	var win := get_window()
+	var base := Vector2i(1080, 1400) if win.size.x > win.size.y else Vector2i(1080, 1920)
+	if win.content_scale_size != base:
+		win.content_scale_size = base
+		if screen is MenuScreen:
+			show_menu.call_deferred()
 
 
 func sfx(sound: String) -> void:
@@ -50,14 +66,17 @@ func _switch(s: Control) -> void:
 func show_menu() -> void:
 	world.show_menu()
 	var m := MenuScreen.new()
-	m.has_save = GameScreen.load_save() != null
+	m.account = account
+	m.has_save = GameScreen.load_save(account.save_path()) != null
 	m.play_pressed.connect(show_setup)
-	m.resume_pressed.connect(func() -> void: play(GameScreen.load_save()))
+	m.resume_pressed.connect(func() -> void: play(GameScreen.load_save(account.save_path())))
 	_switch(m)
 
 
 func show_setup() -> void:
 	var s := SetupScreen.new()
+	if account.signed_in():
+		s.names[0] = account.display_name
 	s.back_pressed.connect(show_menu)
 	s.start_pressed.connect(start_new)
 	_switch(s)

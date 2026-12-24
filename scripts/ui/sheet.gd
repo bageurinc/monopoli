@@ -52,6 +52,7 @@ func _init(title: String, icon_name := "", icon_bg := Ui.MANGO, icon_fg := Ui.IN
 
 
 func _ready() -> void:
+	resized.connect(_fit)
 	(_panel.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_bottom = 40 + Ui.safe_margins(self).bottom
 	_fit()
 	modulate.a = 0.0
@@ -66,6 +67,9 @@ func _fit() -> void:
 
 func _dock() -> void:
 	_panel.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE)
+	var side := maxf(0.0, (size.x - 1080) / 2)
+	_panel.offset_left = side
+	_panel.offset_right = -side
 
 
 func close() -> void:

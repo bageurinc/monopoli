@@ -1,0 +1,62 @@
+name: Versi Chrome
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.8-stable
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pasang Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          mkdir ~/dl && cd ~/dl
+          curl -sfLO $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -sfLO $base/Godot_v${GODOT}_export_templates.tpz
+          curl -sfL $base/SHA512-SUMS.txt | grep -E "_(linux.x86_64.zip|export_templates.tpz)$" | grep -v mono | sha512sum -c -
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip
+          sudo mv Godot_v${GODOT}_linux.x86_64 /usr/local/bin/godot
+          dir=~/.local/share/godot/export_templates/${GODOT/-/.}
+          mkdir -p $dir && unzip -qoj Godot_v${GODOT}_export_templates.tpz 'templates/web_nothreads_*' templates/version.txt -d $dir
+      - name: Uji aturan dan ekspor
+        run: |
+          godot --headless --path . --import
+          godot --headless --path . -s tests/run_tests.gd
+          mkdir -p build/web
+          godot --headless --path . --export-release Web build/web/index.html
+          test -s build/web/index.wasm
+      - name: Periksa apakah GitHub Pages sudah aktif
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages belum aktif. Buka Settings > Pages, pilih Source: GitHub Actions."
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.pages.outputs.on == 'true'
+        with:
+          path: build/web
+      - uses: actions/deploy-pages@v5
+        if: steps.pages.outputs.on == 'true'
+        id: deploy

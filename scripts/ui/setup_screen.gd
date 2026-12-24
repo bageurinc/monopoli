@@ -11,6 +11,7 @@ var mode: Array[String] = ["human", "bot", "bot", "off"]
 var names: Array[String] = ["Pemain 1", "Pemain 2", "Pemain 3", "Pemain 4"]
 var limit := 15
 var _list: VBoxContainer
+var _m: MarginContainer
 
 
 func _ready() -> void:
@@ -20,26 +21,33 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(dim)
 	var m := MarginContainer.new()
+	_m = m
 	m.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var safe := Ui.safe_margins(self)
-	for side in ["left", "right"]:
-		m.add_theme_constant_override("margin_" + side, 36)
-	m.add_theme_constant_override("margin_top", 72 + int(safe.top))
-	m.add_theme_constant_override("margin_bottom", 64 + int(safe.bottom))
+	m.add_theme_constant_override("margin_top", 36 + int(safe.top))
+	m.add_theme_constant_override("margin_bottom", 36 + int(safe.bottom))
 	add_child(m)
-	var sheet := Ui.card(56, 44)
+	var sheet := Ui.card(56, 36)
 	sheet.size_flags_vertical = SIZE_SHRINK_CENTER
 	m.add_child(sheet)
-	_list = Ui.col(28)
+	_list = Ui.col(20)
 	sheet.add_child(_list)
 	_rebuild()
+	_fit()
+	resized.connect(_fit)
+
+
+func _fit() -> void:
+	var side := maxi(36, int((get_viewport_rect().size.x - 1060) / 2))
+	_m.add_theme_constant_override("margin_left", side)
+	_m.add_theme_constant_override("margin_right", side)
 
 
 func _rebuild() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	_list.add_child(Ui.label("Siapa yang main?", 72, Ui.INK, 800))
-	_list.add_child(Ui.label("Teman bergantian memakai HP ini. Urutan main diacak saat mulai.", 34, Ui.INK_SOFT, 500, true))
+	_list.add_child(Ui.label("Teman bergantian memakai perangkat ini. Urutan main diacak saat mulai.", 34, Ui.INK_SOFT, 500, true))
 	for i in 4:
 		_list.add_child(_player_row(i))
 	_list.add_child(Ui.label("Lama permainan", 48, Ui.INK, 800))

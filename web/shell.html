@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#2fb5e8">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2fb5e8; touch-action: none; font-family: system-ui, sans-serif; }
+canvas { display: block; }
+canvas:focus { outline: none; }
+#status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #2fb5e8; color: #fff; text-align: center; padding: 24px; }
+#status img { width: 132px; border-radius: 30px; }
+#status h1 { margin: 0; font-size: 40px; }
+#bar { width: min(320px, 70vw); height: 16px; border-radius: 8px; background: rgba(255,255,255,.35); overflow: hidden; }
+#bar div { width: 0; height: 100%; border-radius: 8px; background: #ffbf3f; }
+#notice { margin: 0; max-width: 40ch; line-height: 1.5; }
+dialog { border: 0; border-radius: 28px; padding: 32px; width: min(400px, 86vw); box-sizing: border-box; color: #5a3a22; text-align: center; box-shadow: 0 12px 40px rgba(60,35,10,.35); }
+dialog::backdrop { background: rgba(20,52,76,.55); }
+dialog h2 { margin: 0 0 8px; font-size: 26px; }
+dialog p { margin: 0 0 24px; line-height: 1.5; }
+#gbtn { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
+dialog button { margin-top: 20px; border: 0; border-radius: 22px; padding: 12px 28px; font: 600 16px system-ui, sans-serif; background: #f6ead6; color: #5a3a22; cursor: pointer; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="status">
+	<img src="index.icon.png" alt="">
+	<h1>$GODOT_PROJECT_NAME</h1>
+	<div id="bar"><div></div></div>
+	<p id="notice">Menyiapkan papan</p>
+</div>
+<dialog id="login">
+	<h2>Masuk dengan Google</h2>
+	<p id="logintext"></p>
+	<div id="gbtn"></div>
+	<button type="button" id="loginclose">Batal</button>
+</dialog>
+<script>
+// Login Google. Dipanggil dari scripts/ui/account.gd.
+window.petakAuth = (function () {
+	const dialog = document.getElementById('login');
+	const text = document.getElementById('logintext');
+	const box = document.getElementById('gbtn');
+	let library = null;
+	document.getElementById('loginclose').addEventListener('click', () => dialog.close());
+	dialog.addEventListener('close', () => document.getElementById('canvas').focus());
+	// Ketikan di dialog jangan sampai ke game.
+	for (const type of ['keydown', 'keyup', 'keypress']) dialog.addEventListener(type, (e) => e.stopPropagation());
+
+	function load() {
+		library = library || new Promise((resolve, reject) => {
+			const s = document.createElement('script');
+			s.src = 'https://accounts.google.com/gsi/client';
+			s.onload = resolve;
+			s.onerror = () => { library = null; reject(new Error('gsi')); };
+			document.head.appendChild(s);
+		});
+		return library;
+	}
+
+	function claims(jwt) {
+		const b = atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+		return JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))));
+	}
+
+	return {
+		open(clientId, done) {
+			box.replaceChildren();
+			dialog.showModal();
+			if (!clientId) {
+				text.textContent = 'Login Google belum diaktifkan. Kamu tetap bisa main sebagai tamu.';
+				return;
+			}
+			text.textContent = 'Namamu dipakai di papan, dan permainan tersimpan untuk akunmu di browser ini.';
+			load().then(() => {
+				const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+				google.accounts.id.initialize({
+					client_id: clientId,
+					nonce,
+					use_fedcm_for_button: true,
+					callback(res) {
+						const c = claims(res.credential);
+						if (c.aud !== clientId || c.nonce !== nonce) {
+							text.textContent = 'Login gagal diperiksa. Coba lagi.';
+							return;
+						}
+						dialog.close();
+						done(c.sub, c.given_name || c.name || 'Pemain');
+					},
+				});
+				google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
+			}).catch(() => {
+				text.textContent = 'Tidak bisa menghubungi Google. Periksa internet, lalu coba lagi.';
+			});
+		},
+		signOut() {
+			if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+		},
+	};
+})();
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+(function () {
+	const status = document.getElementById('status');
+	const notice = document.getElementById('notice');
+	const fill = document.querySelector('#bar div');
+	const engine = new Engine($GODOT_CONFIG);
+	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+	const fail = (msg) => { fill.parentNode.remove(); notice.textContent = msg; };
+	if (missing.length) {
+		fail('Browser ini belum mendukung game 3D. Coba Chrome versi terbaru.');
+		return;
+	}
+	engine.startGame({
+		onProgress(now, total) {
+			if (total > 0) fill.style.width = Math.min(100, 100 * now / total) + '%';
+		},
+	}).then(() => status.remove(), (err) => {
+		console.error(err);
+		fail('Game gagal dimuat. Muat ulang halaman ini.');
+	});
+})();
+</script>
+</body>
+</html>

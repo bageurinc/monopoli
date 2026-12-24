@@ -65,15 +65,16 @@ static func centered(l: Label) -> Label:
 	return l
 
 
-## kind: "primary" (hijau), "dark" (biru), "plain" (krem), "warm" (oranye), "danger".
+## kind: "primary" (hijau), "dark" (biru), "plain" (krem), "warm" (oranye), "white", "danger".
 static func button(text: String, action: Callable, kind := "primary", icon_name := "", size := 38) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size.y = 116
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var bg: Color = {"primary": GREEN, "dark": BLUE, "plain": SAND, "warm": ORANGE, "danger": CORAL}[kind]
-	var fg: Color = INK if kind == "plain" else CREAM
+	var bg: Color = {"primary": GREEN, "dark": BLUE, "plain": SAND, "warm": ORANGE, "white": Color.WHITE, "danger": CORAL}[kind]
+	var fg: Color = INK if kind in ["plain", "white"] else CREAM
 	b.add_theme_font_override("font", font(700))
 	b.add_theme_font_size_override("font_size", size)
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -156,6 +157,7 @@ static func spacer() -> Control:
 static func round_button(icon_name: String, color: Color, size: float, action: Callable) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(size, size)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -195,6 +197,12 @@ static func outlined(text: String, size: int, color := Color.WHITE, outline := I
 	l.add_theme_constant_override("outline_size", int(size * 0.28))
 	l.add_theme_color_override("font_outline_color", outline)
 	return l
+
+
+## Layar lebar (desktop) memakai susunan yang berbeda dari HP.
+static func wide(node: CanvasItem) -> bool:
+	var s := node.get_viewport_rect().size
+	return s.x > s.y
 
 
 ## Margin aman (poni kamera, bilah navigasi) dalam satuan kanvas.

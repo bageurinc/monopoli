@@ -7,21 +7,23 @@ signal resume_pressed
 const SLOGAN := "Ambil Risiko. Lempar. Kuasai!"
 
 var has_save := false
+var account: Account
+var _m: MarginContainer
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var is_wide := Ui.wide(self)
 	var m := MarginContainer.new()
+	_m = m
 	m.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var safe := Ui.safe_margins(self)
-	for side in ["left", "right"]:
-		m.add_theme_constant_override("margin_" + side, 72)
-	m.add_theme_constant_override("margin_top", 110 + int(safe.top))
+	m.add_theme_constant_override("margin_top", (56 if is_wide else 110) + int(safe.top))
 	m.add_theme_constant_override("margin_bottom", 64 + int(safe.bottom))
 	add_child(m)
 	var v := Ui.col(24)
 	m.add_child(v)
-	var title := Ui.outlined("Petak\nRintis", 210, Color.WHITE, Ui.CORAL)
+	var title := Ui.outlined("Petak\nRintis", 170 if is_wide else 210, Color.WHITE, Ui.CORAL)
 	title.add_theme_constant_override("line_spacing", -60)
 	v.add_child(title)
 	var ribbon := Ui.card(40, 18)
@@ -37,9 +39,27 @@ func _ready() -> void:
 		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
 	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save else "primary", "dices", 46))
 	v.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 46))
+	if Account.available():
+		v.add_child(_account_button())
 	var note := Ui.card(36, 22)
 	note.add_child(Ui.centered(Ui.label("Dadu adil untuk semua. Kemenangan tidak bisa dibeli.", 32, Ui.INK, 500, true)))
 	v.add_child(note)
+	_fit()
+	resized.connect(_fit)
+
+
+func _account_button() -> Button:
+	if account.signed_in():
+		return Ui.button("%s, keluar dari akun" % account.display_name, account.sign_out, "plain", "user", 40)
+	return Ui.button("Masuk dengan Google", account.sign_in, "white", "user", 46)
+
+
+## Di layar lebar, menu berada di kiri dan papan bergeser ke kanan.
+func _fit() -> void:
+	var w := get_viewport_rect().size.x
+	var is_wide := Ui.wide(self)
+	_m.add_theme_constant_override("margin_left", 110 if is_wide else 72)
+	_m.add_theme_constant_override("margin_right", int(w) - 110 - 860 if is_wide else 72)
 
 
 static func rules_sheet() -> Sheet:

@@ -17,16 +17,12 @@ var game: RintisGame
 var token_tile: Array[int] = []
 var highlight := -1:
 	set = _set_highlight
-## Tampilan peta; tulisan sisi bawah dibalik supaya terbaca dari atas.
 var overview := false:
 	set(v):
 		overview = v
-		for i in range(17, 22):
-			if i < _names.size() and _names[i]:
-				_names[i].rotation.y = PI if v else 0.0
-				_signs[i].rotation.y = PI if v else 0.0
-				_names[i].position.z = 0.42 if v else -0.2
-				_signs[i].position.z = -0.2 if v else 0.42
+		_orient_labels()
+## Perbesaran dari roda mouse.
+var zoom := 1.0
 
 var _tokens: Array[MeshInstance3D] = []
 var _plates: Array[MeshInstance3D] = []
@@ -54,6 +50,7 @@ func _ready() -> void:
 	_build_scenery()
 	_build_tiles()
 	_build_center()
+	get_viewport().size_changed.connect(_orient_labels)
 	for k in 2:
 		var d := MeshInstance3D.new()
 		d.mesh = Models.die()
@@ -599,6 +596,28 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 
 # --- Kamera ----------------------------------------------------------------
 
+func _wide() -> bool:
+	var s := get_viewport().get_visible_rect().size
+	return s.x > s.y
+
+
+## Di layar lebar peta diputar supaya sisi panjang papan mendatar.
+func _map_yaw() -> float:
+	return PI / 2 if _wide() else 0.0
+
+
+## Tulisan di sisi dekat kamera peta dibalik supaya terbaca.
+func _orient_labels() -> void:
+	for i in _names.size():
+		if _names[i] == null:
+			continue
+		var flip := overview and absf(angle_difference(side_yaw(i), _map_yaw())) > 3.0
+		_names[i].rotation.y = PI if flip else 0.0
+		_signs[i].rotation.y = PI if flip else 0.0
+		_names[i].position.z = 0.42 if flip else -0.2
+		_signs[i].position.z = -0.2 if flip else 0.42
+
+
 ## Kamera memandang serong ke luar dan ke depan arah jalan, sehingga bangunan
 ## sisi ini dan sisi berikutnya selalu berada di belakang jalan.
 func _cam_yaw_for(i: int) -> float:
@@ -607,15 +626,17 @@ func _cam_yaw_for(i: int) -> float:
 
 func _camera_goal() -> Dictionary:
 	if overview or _follow < 0:
-		return {"target": Vector3(0, 0, 0) + _pan, "yaw": 0.0, "size": _fit_size(), "pitch": 1.08}
+		return {"target": Vector3(0, 0, 0) + _pan, "yaw": _map_yaw(), "size": _fit_size(), "pitch": 1.08}
 	var i := token_tile[_follow]
 	var side := Basis(Vector3.UP, side_yaw(i))
-	return {"target": tile_pos(i) + side * Vector3(0.9, 0, 1.4) + _pan, "yaw": _cam_yaw_for(i), "size": FOLLOW_SIZE, "pitch": 0.72}
+	return {"target": tile_pos(i) + side * Vector3(0.9, 0, 1.4) + _pan, "yaw": _cam_yaw_for(i), "size": FOLLOW_SIZE * zoom * (0.85 if _wide() else 1.0), "pitch": 0.72}
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
 func _fit_size() -> float:
 	var vp := get_viewport().get_visible_rect().size
+	if _wide():
+		return maxf((ISLAND.y * 2 + 2) * vp.y / vp.x, ISLAND.x * 2 + 8)
 	return maxf((ISLAND.x * 2 + 0.6) * vp.y / vp.x, ISLAND.y * 2 + 14)
 
 
@@ -627,7 +648,7 @@ func _process(dt: float) -> void:
 	if _menu_spin:
 		_cam_yaw += dt * 0.07
 		_cam_target = Vector3.ZERO
-		_cam_size = 46.0
+		_cam_size = 34.0 if _wide() else 46.0
 		_pitch = 0.62
 	else:
 		var goal := _camera_goal()
@@ -640,6 +661,9 @@ func _process(dt: float) -> void:
 	var dir := Basis(Vector3.UP, _cam_yaw) * Vector3(0, sin(_pitch), cos(_pitch))
 	_cam.position = _cam_target + dir * dist
 	_cam.look_at(_cam_target)
+	# Menu layar lebar ada di kiri, jadi papan digeser ke kanan.
+	var vp := get_viewport().get_visible_rect().size
+	_cam.h_offset = -_cam_size * vp.x / vp.y * 0.18 if _menu_spin and _wide() else 0.0
 	if _ring.visible:
 		_ring.scale = Vector3.ONE * (1.0 + 0.03 * sin(_time * 5))
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()
