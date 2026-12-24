@@ -24,6 +24,8 @@ dialog p { margin: 0 0 24px; line-height: 1.5; }
 dialog button { margin-top: 20px; border: 0; border-radius: 22px; padding: 12px 28px; font: 600 16px system-ui, sans-serif; background: #f6ead6; color: #5a3a22; cursor: pointer; }
 #fbtn { display: inline-flex; align-items: center; gap: 12px; margin: 0; background: #fff; color: #1f1f1f; border: 1px solid #747775; }
 #fbtn:disabled { opacity: .6; cursor: default; }
+#toast { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); max-width: 90vw; padding: 12px 24px; border-radius: 22px; background: #5a3a22; color: #fff; font-weight: 600; user-select: text; }
+#toast:empty { display: none; }
 </style>
 $GODOT_HEAD_INCLUDE
 </head>
@@ -140,6 +142,27 @@ window.petakAuth = (function () {
 		},
 	};
 })();
+</script>
+<div id="toast" role="status"></div>
+<script>
+// Link undangan ruangan online. Dipanggil dari scripts/ui/online_screen.gd.
+window.petakShare = {
+	open(url) {
+		const data = { title: 'Petak Rintis', text: 'Ayo main Petak Rintis!', url };
+		const touch = matchMedia('(pointer: coarse)').matches;
+		if (touch && navigator.share) navigator.share(data).catch((err) => { if (err.name !== 'AbortError') this.copy(url); });
+		else this.copy(url);
+	},
+	copy(url) {
+		const toast = document.getElementById('toast');
+		const show = (text) => {
+			toast.textContent = text;
+			clearTimeout(this.timer);
+			this.timer = setTimeout(() => { toast.textContent = ''; }, 6000);
+		};
+		navigator.clipboard.writeText(url).then(() => show('Link undangan disalin'), () => show(url));
+	},
+};
 </script>
 <script src="$GODOT_URL"></script>
 <script>

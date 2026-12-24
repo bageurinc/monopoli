@@ -78,16 +78,7 @@ func _player_row(i: int) -> Control:
 	p.add_child(h)
 	h.add_child(Ui.badge(Ui.PLAYER_ICONS[i], 104, Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0)))
 	if mode[i] == "human":
-		var e := LineEdit.new()
-		e.text = names[i]
-		e.max_length = 12
-		e.add_theme_font_override("font", Ui.font(800))
-		e.add_theme_font_size_override("font_size", 40)
-		e.add_theme_color_override("font_color", Ui.INK)
-		e.add_theme_color_override("caret_color", Ui.INK)
-		for st in ["normal", "focus"]:
-			e.add_theme_stylebox_override(st, Ui.box(Color.WHITE, 22, 20, 4, Color("e6d6bb") if st == "normal" else Ui.BLUE))
-		e.size_flags_horizontal = SIZE_EXPAND_FILL
+		var e := Ui.line_edit(names[i])
 		e.text_changed.connect(func(t: String) -> void: names[i] = t)
 		h.add_child(e)
 	else:

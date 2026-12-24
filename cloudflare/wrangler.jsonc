@@ -2,6 +2,12 @@
 	"name": "petak-rintis",
 	"main": "worker.js",
 	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
 	"workers_dev": true,
-	"assets": { "directory": "../build/cloudflare", "binding": "ASSETS" }
+	"assets": { "directory": "../build/cloudflare", "binding": "ASSETS" },
+	// Satu Durable Object per ruangan online, dengan penyimpanan SQLite (ada di paket gratis).
+	"durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+	"migrations": [{ "tag": "ruangan-1", "new_sqlite_classes": ["Room"] }],
+	// Membatasi pembuatan ruangan dan tebakan kode per alamat IP.
+	"ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 40, "period": 60 } }]
 }

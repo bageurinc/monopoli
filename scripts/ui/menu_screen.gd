@@ -3,10 +3,13 @@ extends Control
 
 signal play_pressed
 signal resume_pressed
+signal online_pressed
+signal rejoin_pressed
 
 const SLOGAN := "Ambil Risiko. Lempar. Kuasai!"
 
 var has_save := false
+var room_code := ""  ## ruangan online yang bisa dimasuki lagi
 var account: Account
 var _m: MarginContainer
 
@@ -37,7 +40,10 @@ func _ready() -> void:
 	v.add_child(Ui.spacer())
 	if has_save:
 		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
-	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save else "primary", "dices", 46))
+	if room_code != "":
+		v.add_child(Ui.button("Kembali ke ruangan %s" % room_code, func() -> void: rejoin_pressed.emit(), "primary", "users", 42))
+	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save or room_code != "" else "primary", "dices", 46))
+	v.add_child(Ui.button("Main online", func() -> void: online_pressed.emit(), "warm", "users", 46))
 	v.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 46))
 	if Account.available():
 		v.add_child(_account_button())

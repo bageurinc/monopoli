@@ -7,14 +7,23 @@ extends RefCounted
 
 var seed_hex: String
 var counter := 0
+var _commitment := ""
 
 
 func _init(p_seed := "") -> void:
 	seed_hex = p_seed if p_seed != "" else Crypto.new().generate_random_bytes(16).hex_encode()
 
 
+## Untuk pemain online: kuncinya ada di server, yang diketahui hanya sidiknya.
+static func hidden(p_commitment: String) -> FairRandom:
+	var r := FairRandom.new("-")
+	r.seed_hex = ""
+	r._commitment = p_commitment
+	return r
+
+
 func commitment() -> String:
-	return seed_hex.sha256_text()
+	return seed_hex.sha256_text() if seed_hex != "" else _commitment
 
 
 ## Bilangan bulat merata 0..n-1 (rejection sampling, tanpa bias modulo).

@@ -1,7 +1,7 @@
 # Petak Rintis
 
 Game papan bisnis untuk Android dan Chrome. Pemain membangun startup di kota-kota Indonesia.
-Versi ini offline: 2 sampai 4 pemain di satu perangkat, melawan teman atau bot.
+Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online dengan kode ruangan.
 
 <img src="docs/menu.png" alt="Layar utama Petak Rintis" width="320">
 
@@ -32,6 +32,24 @@ godot --headless --path . -s tests/simulate.gd -- 1500 4 20        # simulasi ke
 godot --headless --path . --export-debug Android build/petak-rintis.apk
 ```
 
+## Mode online
+
+Satu pemain membuat ruangan, yang lain masuk dengan kode 6 angka atau link `?ruang=123456`. Tamu boleh ikut, tanpa login.
+
+- Server ada di `cloudflare/`: satu Durable Object per ruangan (`room.js`). Dadu, kartu, dan uang dihitung di sana; pemain hanya mengirim pilihan. Kunci dadu baru dikirim setelah permainan selesai.
+- `cloudflare/rules.js` dan `bot.js` adalah padanan `scripts/core/`. Ubah aturan di GDScript dulu, lalu di sana. Uji paritas gagal bila hasilnya berbeda.
+- `cloudflare/board.json` dibuat dari `board.gd` oleh `tests/export_board.gd`.
+- Satu keputusan dibatasi 60 detik. Setelah itu bot memilihkan, dan setelah dua kali bot menggantikan sampai pemain kembali. Pemain yang terputus digantikan setelah 20 detik.
+- Permainan yang ditinggal semua pemain disimpan 24 jam, ruang tunggu 1 jam.
+
+```sh
+godot --headless --path . -s tests/export_board.gd                 # setelah mengubah board.gd
+godot --headless --path . -s tests/parity.gd && node tests/parity.test.mjs
+npx wrangler@4 dev -c cloudflare/wrangler.jsonc                    # server lokal, setelah ekspor Web dan siapkan.sh
+node tests/online.test.mjs ws://localhost:8787                     # uji ruangan
+tests/online_client.sh ws://localhost:8787                         # dua layar game sampai selesai, beberapa menit
+```
+
 ## Versi Chrome dan login Google
 
 Alamat game: https://petak-rintis.bageur-inc.workers.dev (Cloudflare Worker `petak-rintis`, berkasnya di `cloudflare/`).
@@ -48,10 +66,12 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 
 ## Isi
 
-- `scripts/core/`: aturan, papan, dadu, dan bot. Tidak bergantung pada tampilan, sehingga bisa dipakai server untuk mode online.
+- `scripts/core/`: aturan, papan, dadu, dan bot. Tidak bergantung pada tampilan.
+- `scripts/net/`: sambungan ke ruangan online.
 - `scripts/world/`: papan 3D, model kota, bidak, dadu, dan kamera.
 - `scripts/ui/`: semua layar.
-- `tests/`: uji aturan dan simulasi.
+- `cloudflare/`: Worker, server ruangan, dan aturan untuk server.
+- `tests/`: uji aturan, simulasi, dan uji mode online.
 
 ## Aset pihak ketiga
 

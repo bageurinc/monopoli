@@ -1,7 +1,8 @@
 class_name RintisGame
 extends RefCounted
-## Mesin aturan Petak Rintis. Tidak bergantung pada tampilan, sehingga bisa
-## dipakai apa adanya oleh server untuk mode online nanti.
+## Mesin aturan Petak Rintis. Tidak bergantung pada tampilan. Server mode online
+## memakai padanannya, cloudflare/rules.js; setiap perubahan aturan di sini harus
+## diikuti di sana, dan tests/parity.gd memastikan keduanya sama persis.
 ## Semua perubahan lewat apply(aksi); manusia dan bot memakai jalur yang sama.
 
 enum Phase { ROLL, BUY, AUCTION, DEBT, MANAGE, TRADE, OVER }
@@ -636,7 +637,7 @@ static func from_dict(d: Dictionary) -> RintisGame:
 	if d.get("v", 0) != 1:
 		return null
 	var g := RintisGame.new()
-	g.rng = FairRandom.new(d.seed)
+	g.rng = FairRandom.new(d.seed) if d.seed != "" else FairRandom.hidden(d.commitment)
 	g.rng.counter = d.counter
 	for key in _SAVED:
 		var cur: Variant = g.get(key)

@@ -7,6 +7,7 @@ signal exit_pressed
 signal replay_pressed
 
 var game: RintisGame
+var online: OnlineRoom  ## null untuk permainan di satu perangkat
 var main: Node  ## menyediakan sfx(nama) dan settings
 var board: World
 var log_label: Label
@@ -14,6 +15,7 @@ var round_label: Label
 var action_box: VBoxContainer
 var chips: Array[PanelContainer] = []
 var cash_labels: Array[Label] = []
+var name_labels: Array[Label] = []
 var shown_cash: Array[int] = []
 var _players_row: HBoxContainer
 var _sheet: Sheet
@@ -23,6 +25,10 @@ var _offer_amount := 0
 
 
 func _ready() -> void:
+	if online:
+		_take_update()
+		online.room_changed.connect(_refresh_chips)
+		online.failed.connect(_on_room_lost)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var touch := Control.new()
 	touch.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -83,7 +89,10 @@ func _ready() -> void:
 	_fit()
 	resized.connect(_fit)
 	board.setup(game)
-	_run()
+	if online:
+		_run_online()
+	else:
+		_run()
 
 
 var _map_btn: Button
@@ -159,6 +168,7 @@ func _build_chips() -> void:
 		_players_row.add_child(chip)
 		chips.append(chip)
 		cash_labels.append(cash)
+		name_labels.append(n)
 		shown_cash.append(pl.cash)
 	_refresh_chips()
 
@@ -171,7 +181,22 @@ func _refresh_chips() -> void:
 			Ui.ORANGE if active else Color.WHITE))
 		chips[p].modulate.a = 0.55 if out else 1.0
 		cash_labels[p].text = "Bangkrut" if out else RintisGame.money(shown_cash[p])
-	round_label.text = "Putaran %d" % game.round_no + (" dari %d" % game.round_limit if game.round_limit else "")
+		if online:
+			name_labels[p].text = "Kamu" if p == online.me else game.players[p].name
+			if online.seat_of(game.players[p].token).get("away", false) and not out:
+				name_labels[p].text += " (bot)"
+	_refresh_round()
+
+
+func _refresh_round() -> void:
+	var text := "Putaran %d" % game.round_no + (" dari %d" % game.round_limit if game.round_limit else "")
+	if online and game.phase != RintisGame.Phase.OVER:
+		if not online.connected:
+			text = "Menyambung lagi"
+		elif _waiting and online.seconds_left() in range(0, 31):
+			text = "%s: %d detik" % [game.players[game.actor()].name if game.actor() != online.me else "Waktumu", online.seconds_left()]
+	if round_label.text != text:
+		round_label.text = text
 
 
 # --- Alur utama ------------------------------------------------------------
@@ -202,16 +227,91 @@ func _run() -> void:
 			game.apply(a)
 
 
+# --- Mode online -----------------------------------------------------------
+
+var _waiting := false  ## semua kejadian sudah tampil, menunggu server
+
+
+## Server yang menjalankan aturan. Di sini kejadian ditampilkan satu per satu,
+## lalu pilihan pemain dikirim saat gilirannya.
+func _run_online() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	while true:
+		_clear_actions()
+		await _play_events()
+		if game.phase == RintisGame.Phase.OVER:
+			OnlineRoom.forget_session()
+			_show_results()
+			return
+		if online.queue.is_empty():
+			_waiting = true
+			_show_turn()
+			await online.game_arrived
+			_waiting = false
+			_awaiting = false
+		if _take_update():
+			for p in game.players.size():
+				shown_cash[p] = game.players[p].cash
+			board.setup(game)
+
+
+## true bila tampilan harus disamakan ulang, bukan dianimasikan.
+func _take_update() -> bool:
+	var m := online.next_update()
+	game = RintisGame.from_dict(m.state)
+	board.game = game
+	if not m.sync:
+		game.events.assign(m.events)
+	return m.sync
+
+
+func _show_turn() -> void:
+	var p := game.actor()
+	_refresh_chips()
+	if online.my_seat().get("away", false) and not game.players[online.me].out:
+		_clear_actions()
+		_use_card()
+		action_box.add_child(_heading("bot", "Bot menggantikanmu", "Kamu terlalu lama tidak memilih.", Ui.BLUE))
+		action_box.add_child(Ui.button("Main lagi sendiri", online.send.bind({"t": "back"}), "primary", "play"))
+	elif p == online.me:
+		_show_actions(p)
+		_awaiting = true
+	else:
+		_thinking(p)
+
+
+func _process(_dt: float) -> void:
+	if online:
+		_refresh_round()
+
+
+func _on_room_lost(text: String) -> void:
+	if game.phase == RintisGame.Phase.OVER:
+		return
+	var s := Sheet.new("Keluar dari ruangan", "users", Ui.CORAL, Color.WHITE, false)
+	s.body.add_child(Ui.label(text, 38, Ui.INK, 600, true))
+	s.body.add_child(Ui.button("Ke menu", func() -> void: exit_pressed.emit(), "primary"))
+	_open(s)
+
+
 func _wait(t: float) -> void:
 	await get_tree().create_timer(t * _speed()).timeout
 
 
 func _speed() -> float:
-	return 0.45 if main.settings.fast else 1.0
+	# Yang tertinggal dari server menyusul dengan animasi cepat.
+	return 0.45 if main.settings.fast or (online and online.queue.size() > 1) else 1.0
 
 
 func act(a: Dictionary) -> void:
-	if _awaiting:
+	if not _awaiting:
+		return
+	if online:
+		_awaiting = false
+		online.act(a)
+		_thinking(game.actor())
+	else:
 		acted.emit(a)
 
 
@@ -238,9 +338,9 @@ func _play_events() -> void:
 				_refresh_chips()
 				board.highlight = -1
 				await board.follow(e.p)
-				if not game.players[e.p].bot:
+				if e.p == online.me if online else not game.players[e.p].bot:
 					main.sfx("turn")
-				_say("Giliran %s" % game.players[e.p].name)
+				_say(_turn_text(e.p))
 				await _wait(0.3)
 			"roll":
 				main.sfx("dice")
@@ -290,6 +390,10 @@ func _play_events() -> void:
 				_say(e.text)
 				await _wait(0.5)
 	_refresh_chips()
+
+
+func _turn_text(p: int) -> String:
+	return "Giliranmu" if online and p == online.me else "Giliran %s" % game.players[p].name
 
 
 func _say(text: String) -> void:
@@ -394,6 +498,8 @@ func _dock(color: Color, center: Control, action: Dictionary, caption: String) -
 
 
 func _human_player() -> int:
+	if online:
+		return online.me
 	var p := game.actor()
 	if not game.players[p].bot:
 		return p
@@ -433,7 +539,7 @@ func _tile_heading(i: int, sub: String) -> Control:
 
 
 func _thinking(p: int) -> void:
-	_dock(Color("c9bfae"), Ui.icon_rect(Ui.PLAYER_ICONS[game.players[p].token], 184), {}, "Giliran %s" % game.players[p].name)
+	_dock(Color("c9bfae"), Ui.icon_rect(Ui.PLAYER_ICONS[game.players[p].token], 184), {}, _turn_text(p))
 
 
 func _buttons(list: Array) -> void:
@@ -741,7 +847,9 @@ func open_menu() -> void:
 			board.overview = false
 			board.still = main.settings.still), "plain", "map"))
 	s.body.add_child(Ui.button("Animasi: %s" % ("cepat" if main.settings.fast else "normal"), toggle.bind("fast"), "plain", "play"))
-	s.body.add_child(Ui.button("Simpan dan keluar", func() -> void: exit_pressed.emit(), "dark", "arrow-right"))
+	if online:
+		s.body.add_child(Ui.label("Ruangan %s. Kalau kamu keluar, bot menggantikanmu dan kamu bisa kembali lewat menu utama." % online.code, 32, Ui.INK_SOFT, 600, true))
+	s.body.add_child(Ui.button("Keluar dari ruangan" if online else "Simpan dan keluar", func() -> void: exit_pressed.emit(), "dark", "arrow-right"))
 	_open(s)
 
 

@@ -8,6 +8,7 @@ var settings := {"sound": true, "fast": false, "still": false}
 var screen: Control
 var world: World
 var account: Account
+var room: OnlineRoom
 var _players := {}
 var _last_setup: Array = []
 var _last_limit := 0
@@ -36,7 +37,13 @@ func _ready() -> void:
 		a.volume_db = -8
 		add_child(a)
 		_players[s] = a
-	show_menu()
+	var invited := OnlineRoom.invited_code()
+	if invited == "":
+		show_menu()
+	elif OnlineRoom.saved_session().get("code", "") == invited:
+		rejoin()
+	else:
+		show_online(invited)
 
 
 ## Layar lebar memakai kanvas lebih pendek supaya tulisan tetap besar.
@@ -69,10 +76,16 @@ func _switch(s: Control) -> void:
 
 func show_menu() -> void:
 	world.show_menu()
+	if room:
+		room.stop()
+		room = null
 	var m := MenuScreen.new()
 	m.account = account
 	m.has_save = GameScreen.load_save(account.save_path()) != null
+	m.room_code = str(OnlineRoom.saved_session().get("code", ""))
 	m.play_pressed.connect(show_setup)
+	m.online_pressed.connect(show_online)
+	m.rejoin_pressed.connect(rejoin)
 	m.resume_pressed.connect(func() -> void: play(GameScreen.load_save(account.save_path())))
 	_switch(m)
 
@@ -83,6 +96,53 @@ func show_setup() -> void:
 		s.names[0] = account.display_name
 	s.back_pressed.connect(show_menu)
 	s.start_pressed.connect(start_new)
+	_switch(s)
+
+
+func show_online(code := "") -> void:
+	world.show_menu()
+	var s := OnlineScreen.new()
+	s.room = room
+	s.typed = code
+	if code != "":
+		s._page = OnlineScreen.Page.CODE
+	s.player_name = account.display_name if account.signed_in() else str(settings.get("name", ""))
+	s.open_room = func(c: String, player_name: String) -> void:
+		settings.name = player_name
+		save_settings()
+		_open_room(c, player_name)
+	s.back_pressed.connect(func() -> void:
+		room = null
+		show_menu())
+	s.game_started.connect(_play_online)
+	_switch(s)
+
+
+func rejoin() -> void:
+	var saved := OnlineRoom.saved_session()
+	show_online()
+	_open_room(saved.code, "", saved.key)
+
+
+func _open_room(code: String, player_name: String, key := "") -> void:
+	room = OnlineRoom.new()
+	add_child(room)
+	(screen as OnlineScreen).watch(room)
+	room.open(code, player_name, key)
+
+
+func _play_online() -> void:
+	var s := GameScreen.new()
+	s.online = room
+	s.main = self
+	s.board = world
+	s.exit_pressed.connect(func() -> void:
+		room.leave()
+		room = null
+		show_menu())
+	s.replay_pressed.connect(func() -> void:
+		room.send({"t": "again"})
+		show_online())
 	_switch(s)
 
 
@@ -113,6 +173,8 @@ func _notification(what: int) -> void:
 		if screen is GameScreen:
 			if not screen.close_sheet():
 				screen.open_menu()
+		elif screen is OnlineScreen:
+			screen.go_back()
 		elif screen is SetupScreen:
 			show_menu()
 		else:

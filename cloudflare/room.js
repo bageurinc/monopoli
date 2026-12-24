@@ -1,0 +1,364 @@
+// Satu ruangan online. Server memegang kunci acak dan seluruh keadaan; pemain
+// hanya mengirim pilihan. Keadaan disimpan tiap langkah karena objek ini
+// dikeluarkan dari memori saat tidak ada pesan.
+import { DurableObject } from 'cloudflare:workers';
+import { Game, Phase } from './rules.js';
+import { choose } from './bot.js';
+
+const SEATS = 4;
+const LIMITS = [15, 25, 0];
+const BOT_NAMES = ['Bot Sari', 'Bot Bima', 'Bot Laras', 'Bot Raka'];
+const THINK = 60_000; // waktu untuk satu keputusan
+const GONE = 20_000; // tenggang bagi pemain yang sambungannya putus
+const BOT_PAUSE = 600;
+const IDLE = 60 * 60_000; // ruang tunggu dan permainan yang sudah selesai
+const PAUSED = 24 * 60 * 60_000; // permainan yang ditinggal semua pemain
+
+const ERRORS = {
+	missing: 'Ruangan tidak ditemukan. Periksa lagi kodenya.',
+	full: 'Ruangan sudah penuh.',
+	started: 'Permainan di ruangan ini sudah dimulai.',
+	removed: 'Kamu dikeluarkan dari ruangan.',
+	closed: 'Ruangan ditutup karena lama tidak dipakai.',
+	replaced: 'Kamu masuk ke ruangan ini dari tempat lain.',
+};
+
+/** Perkiraan lama animasi di layar pemain, supaya bot tidak mendahului. */
+function playTime(events) {
+	const seconds = { turn: 1.3, roll: 1.6, server: 1.1, cash: 0.35, card: 2.7, build: 0.3, auction: 0.4, bid: 0.3, offer: 0.6, bankrupt: 0.8, log: 0.5 };
+	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.2 + 0.27 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
+}
+
+function cleanName(raw, slot) {
+	const name = String(raw ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim();
+	return [...name].slice(0, 12).join('').trim() || `Pemain ${slot + 1}`;
+}
+
+function randomHex(bytes) {
+	return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export class Room extends DurableObject {
+	constructor(ctx, env) {
+		super(ctx, env);
+		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+		ctx.blockConcurrencyWhile(async () => {
+			this.room = await ctx.storage.get('room');
+			if (this.room?.game) this.game = Game.fromDict(this.room.game);
+		});
+	}
+
+	async fetch(request) {
+		const create = new URL(request.url).pathname.match(/^\/create\/(\d{6})$/);
+		if (create) {
+			if (this.room) return new Response(null, { status: 409 });
+			this.room = { code: create[1], state: 'lobby', host: 0, limit: LIMITS[0], seats: Array(SEATS).fill(null), n: 0, at: 0, kind: 'idle' };
+			this.game = null;
+			await this.save();
+		}
+		const [client, server] = Object.values(new WebSocketPair());
+		if (this.room) {
+			this.ctx.acceptWebSocket(server);
+		} else {
+			server.accept();
+			server.send(JSON.stringify({ t: 'error', reason: 'missing', text: ERRORS.missing }));
+			server.close(4001, 'missing');
+		}
+		return new Response(null, { status: 101, webSocket: client });
+	}
+
+	// --- Sambungan ---
+
+	async webSocketMessage(ws, raw) {
+		let m;
+		try {
+			if (typeof raw !== 'string' || raw.length > 1000) throw 0;
+			m = JSON.parse(raw);
+			if (m === null || typeof m !== 'object') throw 0;
+		} catch {
+			ws.close(4000, 'pesan');
+			return;
+		}
+		if (!this.room) return this.refuse(ws, 'closed');
+		const key = ws.deserializeAttachment();
+		if (m.t === 'join') {
+			if (!key) await this.join(ws, m);
+			return;
+		}
+		const slot = key ? this.room.seats.findIndex((s) => s?.key === key) : -1;
+		if (slot < 0) return;
+		switch (m.t) {
+			case 'act': return this.act(ws, slot, m);
+			case 'back': return this.back(ws, slot);
+			case 'leave': return this.leave(ws, slot);
+			case 'again': return this.again();
+		}
+		if (this.room.state !== 'lobby' || slot !== this.hostSlot()) return;
+		switch (m.t) {
+			case 'limit':
+				if (!LIMITS.includes(m.limit)) return;
+				this.room.limit = m.limit;
+				break;
+			case 'bot':
+				if (!this.freeSlot(m.slot)) return;
+				this.room.seats[m.slot] = { name: BOT_NAMES[m.slot], bot: true };
+				break;
+			case 'remove': {
+				const seat = Number.isInteger(m.slot) && m.slot !== slot ? this.room.seats[m.slot] : null;
+				if (!seat) return;
+				this.room.seats[m.slot] = null;
+				for (const other of this.sockets(seat.key)) this.refuse(other, 'removed');
+				break;
+			}
+			case 'start': return this.start();
+			default: return;
+		}
+		await this.save();
+		this.sendRoom();
+	}
+
+	async webSocketClose(ws) {
+		await this.gone(ws);
+	}
+
+	async webSocketError(ws) {
+		await this.gone(ws);
+	}
+
+	async gone(ws) {
+		const key = ws.deserializeAttachment();
+		const { room, game } = this;
+		if (!room || !key) return;
+		const slot = room.seats.findIndex((s) => s?.key === key);
+		if (slot < 0 || this.sockets(key, ws).length) return;
+		if (room.state === 'play' && !this.anyone(ws)) {
+			await this.save(ws);
+		} else if (room.state === 'play' && room.kind === 'think' && game.players[game.actor()].token === slot) {
+			room.at = Math.min(room.at, Date.now() + GONE);
+			await this.save(ws);
+		}
+		this.sendRoom(ws);
+	}
+
+	async join(ws, m) {
+		const { room } = this;
+		let slot = typeof m.key === 'string' && m.key ? room.seats.findIndex((s) => s?.key === m.key) : -1;
+		if (slot >= 0) {
+			for (const old of this.sockets(m.key)) this.refuse(old, 'replaced');
+		} else {
+			if (room.state === 'play') return this.refuse(ws, 'started');
+			slot = room.seats.indexOf(null);
+			if (slot < 0) return this.refuse(ws, 'full');
+			let name = cleanName(m.name, slot);
+			for (let k = 2; room.seats.some((s) => s?.name === name); k++) name = `${[...name].slice(0, 10).join('')} ${k}`;
+			room.seats[slot] = { name, bot: false, key: randomHex(16), away: false, miss: 0 };
+		}
+		const seat = room.seats[slot];
+		const paused = room.state === 'play' && !this.anyone();
+		ws.serializeAttachment(seat.key);
+		if (paused || seat.away) this.wake(seat, slot, paused);
+		else if (room.kind === 'think' && this.game.players[this.game.actor()].token === slot) room.at = Math.max(room.at, Date.now() + GONE);
+		await this.save();
+		ws.send(JSON.stringify({ t: 'joined', code: room.code, key: seat.key }));
+		this.sendRoom();
+		if (this.game) this.sendGame(ws, [], true);
+	}
+
+	/** Pemain kembali memegang kursinya; bila sedang gilirannya, waktunya diulang. */
+	wake(seat, slot, paused = false) {
+		seat.away = false;
+		seat.miss = 0;
+		if (this.room.state !== 'play') return;
+		if (paused || this.game.players[this.game.actor()].token === slot) this.plan(0);
+	}
+
+	async back(ws, slot) {
+		const seat = this.room.seats[slot];
+		if (this.room.state !== 'play' || !seat.away) return;
+		this.wake(seat, slot);
+		await this.save();
+		this.sendRoom();
+		this.sendGame(ws, []);
+	}
+
+	async leave(ws, slot) {
+		const { room } = this;
+		if (room.state === 'play') {
+			room.seats[slot].away = true;
+			if (this.anyone(ws) && this.game.players[this.game.actor()].token === slot) this.plan(0);
+		} else {
+			room.seats[slot] = null;
+		}
+		ws.serializeAttachment(null);
+		ws.close(1000, 'keluar');
+		await this.save(ws);
+		this.sendRoom(ws);
+	}
+
+	// --- Permainan ---
+
+	async start() {
+		const { room } = this;
+		const setup = room.seats.flatMap((s, token) => (s ? [{ name: s.name, bot: s.bot, token }] : []));
+		if (setup.length < 2) return;
+		for (const s of room.seats) {
+			if (s && !s.bot) Object.assign(s, { miss: 0, away: !this.sockets(s.key).length });
+		}
+		this.game = Game.start(setup, room.limit, randomHex(16));
+		room.state = 'play';
+		room.n += 1;
+		await this.publish();
+	}
+
+	async act(ws, slot, m) {
+		const { room, game } = this;
+		if (room.state !== 'play') return;
+		const seat = room.seats[slot];
+		const mine = game.players[game.actor()].token === slot;
+		// Nomor langkah mencegah ketukan lama berlaku untuk keadaan yang baru.
+		if (!mine || m.n !== room.n || !m.a || typeof m.a !== 'object' || !game.apply(m.a)) {
+			this.sendGame(ws, []);
+			return;
+		}
+		const wasAway = seat.away;
+		seat.away = false;
+		seat.miss = 0;
+		await this.publish(wasAway);
+	}
+
+	async again() {
+		const { room } = this;
+		if (room.state !== 'over') return;
+		room.seats = room.seats.map((s) => (s && (s.bot || this.sockets(s.key).length) ? s : null));
+		room.state = 'lobby';
+		this.game = null;
+		await this.save();
+		this.sendRoom();
+	}
+
+	async alarm() {
+		const { room, game } = this;
+		if (!room) return;
+		if (Date.now() < room.at - 50) return this.ctx.storage.setAlarm(room.at);
+		if (room.kind === 'idle') {
+			for (const ws of this.ctx.getWebSockets()) this.refuse(ws, 'closed');
+			this.room = undefined;
+			this.game = null;
+			await this.ctx.storage.deleteAlarm();
+			await this.ctx.storage.deleteAll();
+			return;
+		}
+		let changed = false;
+		if (room.kind === 'think') {
+			const seat = room.seats[game.players[game.actor()].token];
+			seat.miss += 1;
+			seat.away = seat.miss >= 2 || !this.sockets(seat.key).length;
+			changed = seat.away;
+		}
+		game.apply(choose(game));
+		await this.publish(changed);
+	}
+
+	/** Menentukan kapan server bertindak lagi: bot jalan, waktu habis, atau tutup. */
+	plan(busy, except) {
+		const { room, game } = this;
+		const now = Date.now();
+		if (room.state !== 'play' || !this.anyone(except)) {
+			room.kind = 'idle';
+			room.at = now + (room.state === 'play' ? PAUSED : IDLE);
+			return;
+		}
+		const seat = room.seats[game.players[game.actor()].token];
+		room.kind = seat.bot || seat.away ? 'bot' : 'think';
+		room.at = now + busy + (room.kind === 'bot' ? BOT_PAUSE : THINK);
+	}
+
+	async publish(seatsChanged = false) {
+		const { room, game } = this;
+		const events = game.takeEvents();
+		room.n += 1;
+		if (game.phase === Phase.OVER) room.state = 'over';
+		this.plan(playTime(events));
+		await this.save();
+		if (seatsChanged || room.state === 'over' || !game.rolls.length) this.sendRoom();
+		for (const ws of this.ctx.getWebSockets()) this.sendGame(ws, events);
+	}
+
+	async save(except) {
+		const { room } = this;
+		if (room.state !== 'play' || !this.anyone(except)) this.plan(0, except);
+		room.game = this.game?.toDict() ?? null;
+		await Promise.all([this.ctx.storage.put('room', room), this.ctx.storage.setAlarm(room.at)]);
+	}
+
+	// --- Pembantu ---
+
+	sockets(key, except) {
+		return key ? this.ctx.getWebSockets().filter((ws) => ws !== except && ws.readyState === 1 && ws.deserializeAttachment() === key) : [];
+	}
+
+	anyone(except) {
+		return this.room.seats.some((s) => this.sockets(s?.key, except).length > 0);
+	}
+
+	freeSlot(slot) {
+		return Number.isInteger(slot) && slot >= 0 && slot < SEATS && this.room.seats[slot] === null;
+	}
+
+	/** Pembuat ruangan, atau pemain berikutnya bila ia pergi. */
+	hostSlot(except) {
+		const { seats, host } = this.room;
+		const here = (s) => this.sockets(s?.key, except).length > 0;
+		if (!here(seats[host])) {
+			const next = seats.findIndex(here);
+			if (next >= 0) this.room.host = next;
+		}
+		return this.room.host;
+	}
+
+	refuse(ws, reason) {
+		try {
+			ws.serializeAttachment(null);
+			ws.send(JSON.stringify({ t: 'error', reason, text: ERRORS[reason] }));
+			ws.close(4001, reason);
+		} catch {
+			// Sudah tertutup.
+		}
+	}
+
+	sendRoom(except) {
+		const { room } = this;
+		const host = this.hostSlot(except);
+		const seats = room.seats.map((s, i) => s && {
+			name: s.name, bot: s.bot, host: i === host, away: !!s.away, online: s.bot || this.sockets(s.key, except).length > 0,
+		});
+		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, limit: room.limit, seats, you: slot }));
+	}
+
+	each(except, make) {
+		for (const ws of this.ctx.getWebSockets()) {
+			const key = ws.deserializeAttachment();
+			const slot = key ? this.room.seats.findIndex((s) => s?.key === key) : -1;
+			if (slot >= 0 && ws !== except) this.send(ws, make(slot));
+		}
+	}
+
+	sendGame(ws, events, sync = false) {
+		const key = ws.deserializeAttachment();
+		if (!key) return;
+		const { room, game } = this;
+		const slot = room.seats.findIndex((s) => s?.key === key);
+		this.send(ws, {
+			t: 'game', n: room.n, you: game.players.findIndex((p) => p.token === slot), sync, events, state: game.view(),
+			left: room.state === 'play' && room.kind === 'think' ? Math.max(0, room.at - Date.now()) : -1,
+		});
+	}
+
+	send(ws, message) {
+		try {
+			ws.send(JSON.stringify(message));
+		} catch {
+			// Sambungan ini sedang ditutup; webSocketClose yang mengurusnya.
+		}
+	}
+}

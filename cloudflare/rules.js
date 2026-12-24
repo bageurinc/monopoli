@@ -1,0 +1,585 @@
+// Aturan Petak Rintis untuk server. Padanan scripts/core/rintis_game.gd dan
+// fair_random.gd; tests/parity.gd dan parity.test.mjs memastikan hasilnya sama
+// persis. Ubah aturan di GDScript dulu, lalu di sini.
+import { createHash } from 'node:crypto';
+import board from './board.json' with { type: 'json' };
+
+export const BOARD = board;
+export const SIZE = board.tiles.length;
+export const Phase = { ROLL: 0, BUY: 1, AUCTION: 2, DEBT: 3, MANAGE: 4, TRADE: 5, OVER: 6 };
+const { CITY, NET, CARD, FEE, HACKED } = board.kind;
+const START_CASH = 1000;
+const SEAT_BONUS = 50;
+const AUCTION_STEP = 10;
+const MAX_SERVER_TURNS = 3;
+
+const mod = (a, n) => ((a % n) + n) % n;
+const half = (v) => Math.trunc(v / 2);
+export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+export class FairRandom {
+	constructor(seed, counter = 0) {
+		this.seed = seed;
+		this.counter = counter;
+	}
+
+	nextInt(n) {
+		const limit = 0x100000000 - (0x100000000 % n);
+		for (;;) {
+			const v = parseInt(sha256(`${this.seed}:${this.counter++}`).slice(0, 8), 16);
+			if (v < limit) return v % n;
+		}
+	}
+
+	die() {
+		return this.nextInt(6) + 1;
+	}
+
+	shuffled(n) {
+		const a = Array.from({ length: n }, (_, i) => i);
+		for (let i = n - 1; i > 0; i--) {
+			const j = this.nextInt(i + 1);
+			[a[i], a[j]] = [a[j], a[i]];
+		}
+		return a;
+	}
+}
+
+export function money(v) {
+	let s = String(Math.abs(v));
+	if (s.length > 3) s = `${s.slice(0, -3)}.${s.slice(-3)}`;
+	return `${v < 0 ? '-' : ''}${s} jt`;
+}
+
+const SAVED = ['players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
+	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'payments', 'rolls', 'winner', 'end_reason'];
+const TILE_ACTIONS = new Set(['build', 'sell_level', 'pawn', 'redeem', 'offer']);
+const AMOUNT_ACTIONS = new Set(['bid', 'offer']);
+
+export class Game {
+	constructor() {
+		this.events = [];
+	}
+
+	static start(setup, roundLimit, seed) {
+		const g = new Game();
+		g.rng = new FairRandom(seed);
+		Object.assign(g, {
+			players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
+			doubles: 0, can_reroll: false, built_this_turn: [], trade_used: false, auction: {}, trade: {},
+			payments: [], rolls: [], winner: -1, end_reason: '',
+		});
+		for (const idx of g.rng.shuffled(setup.length)) {
+			g.players.push({
+				name: setup[idx].name, bot: setup[idx].bot, token: setup[idx].token ?? idx,
+				cash: START_CASH + SEAT_BONUS * g.players.length, pos: 0, server: -1, passes: 0, out: false,
+			});
+		}
+		for (let i = 0; i < SIZE; i++) g.tiles.push({ owner: -1, level: 0, pawned: false });
+		for (const deck in board.decks) g.decks[deck] = { order: g.rng.shuffled(board.decks[deck].length), next: 0 };
+		g.emit({ t: 'turn', p: 0 });
+		return g;
+	}
+
+	static fromDict(d) {
+		const g = new Game();
+		g.rng = new FairRandom(d.seed, d.counter);
+		for (const key of SAVED) g[key] = d[key];
+		return g;
+	}
+
+	toDict() {
+		const d = { v: 1, seed: this.rng.seed, counter: this.rng.counter };
+		for (const key of SAVED) d[key] = this[key];
+		return d;
+	}
+
+	/** Keadaan yang boleh dilihat pemain: tanpa kunci acak dan urutan kartu. */
+	view() {
+		const d = { v: 1, seed: this.phase === Phase.OVER ? this.rng.seed : '', commitment: sha256(this.rng.seed), counter: 0 };
+		for (const key of SAVED) d[key] = key === 'decks' ? {} : this[key];
+		return d;
+	}
+
+	takeEvents() {
+		const out = this.events;
+		this.events = [];
+		return out;
+	}
+
+	actor() {
+		switch (this.phase) {
+			case Phase.DEBT: return this.payments[0].from;
+			case Phase.AUCTION: return this.auction.turn;
+			case Phase.TRADE: return this.trade.to;
+		}
+		return this.current;
+	}
+
+	alive() {
+		return this.players.flatMap((p, i) => (p.out ? [] : [i]));
+	}
+
+	/** Aksi datang dari jaringan, jadi bentuknya diperiksa dulu. */
+	apply(a) {
+		if (TILE_ACTIONS.has(a.do) && !(Number.isInteger(a.tile) && a.tile >= 0 && a.tile < SIZE)) return false;
+		if (AMOUNT_ACTIONS.has(a.do) && !Number.isSafeInteger(a.amount)) return false;
+		switch (a.do) {
+			case 'roll': return this.roll();
+			case 'pay_server': return this.leaveServer(false);
+			case 'use_pass': return this.leaveServer(true);
+			case 'buy': return this.buy();
+			case 'decline': return this.startAuction();
+			case 'bid': return this.bid(a.amount);
+			case 'pass_bid': return this.passBid();
+			case 'build': return this.build(a.tile);
+			case 'sell_level': return this.sellLevel(a.tile);
+			case 'pawn': return this.pawn(a.tile);
+			case 'redeem': return this.redeem(a.tile);
+			case 'settle': return this.settle();
+			case 'offer': return this.offer(a.tile, a.amount);
+			case 'accept': return this.answerOffer(true);
+			case 'reject': return this.answerOffer(false);
+			case 'end_turn': return this.endTurn();
+		}
+		return false;
+	}
+
+	canBuild(p, i) {
+		const t = this.tiles[i];
+		const def = board.tiles[i];
+		return def.kind === CITY && t.owner === p && !t.pawned && t.level < board.max_level
+			&& this.clusterCount(p, def.cluster) >= 2 && p === this.current
+			&& (this.phase === Phase.ROLL || this.phase === Phase.MANAGE)
+			&& !this.built_this_turn.includes(i) && this.players[p].cash >= def.build;
+	}
+
+	canOffer(p, i) {
+		const t = this.tiles[i];
+		return (this.phase === Phase.ROLL || this.phase === Phase.MANAGE) && p === this.current && !this.trade_used
+			&& t.owner >= 0 && t.owner !== p && t.level === 0 && this.players[p].cash >= 10;
+	}
+
+	roll() {
+		if (this.phase !== Phase.ROLL) return false;
+		const d1 = this.rng.die();
+		const d2 = this.rng.die();
+		const pl = this.players[this.current];
+		this.rolls.push({ p: this.current, d1, d2, round: this.round_no });
+		this.emit({ t: 'roll', p: this.current, d1, d2 });
+		const isDouble = d1 === d2;
+		this.can_reroll = false;
+		if (pl.server >= 0) {
+			pl.server += 1;
+			if (!isDouble && pl.server < MAX_SERVER_TURNS) {
+				this.log(`${pl.name} masih memulihkan server`);
+				this.phase = Phase.MANAGE;
+				return true;
+			}
+			pl.server = -1;
+			this.log(`${pl.name} keluar dari Ruang Server`);
+		} else if (isDouble) {
+			this.doubles += 1;
+			if (this.doubles === 3) {
+				this.log(`Tiga kali dadu kembar, server ${pl.name} kelebihan beban`);
+				this.sendToServer(this.current);
+				this.phase = Phase.MANAGE;
+				return true;
+			}
+			this.can_reroll = true;
+		}
+		this.moveBy(this.current, d1 + d2);
+		this.land();
+		return true;
+	}
+
+	leaveServer(withPass) {
+		const pl = this.players[this.current];
+		if (this.phase !== Phase.ROLL || pl.server < 0) return false;
+		if (withPass) {
+			if (pl.passes < 1) return false;
+			pl.passes -= 1;
+		} else {
+			if (pl.cash < board.server_fee) return false;
+			this.cash(this.current, -1, board.server_fee);
+		}
+		pl.server = -1;
+		this.log(`${pl.name} keluar dari Ruang Server`);
+		return true;
+	}
+
+	buy() {
+		const i = this.players[this.current].pos;
+		if (this.phase !== Phase.BUY || this.players[this.current].cash < board.tiles[i].price) return false;
+		this.cash(this.current, -1, board.tiles[i].price);
+		this.giveTile(i, this.current);
+		this.proceed();
+		return true;
+	}
+
+	startAuction() {
+		if (this.phase !== Phase.BUY) return false;
+		const order = [];
+		for (let k = 0; k < this.players.length; k++) {
+			const p = (this.current + 1 + k) % this.players.length;
+			if (!this.players[p].out) order.push(p);
+		}
+		this.auction = { tile: this.players[this.current].pos, bid: 0, leader: -1, active: order, turn: order[0] };
+		this.phase = Phase.AUCTION;
+		this.emit({ t: 'auction', tile: this.auction.tile });
+		this.skipBrokeBidders();
+		return true;
+	}
+
+	minBid() {
+		return this.auction.bid + AUCTION_STEP;
+	}
+
+	bid(amount) {
+		if (this.phase !== Phase.AUCTION || amount < this.minBid() || amount > this.players[this.auction.turn].cash) return false;
+		this.auction.bid = amount;
+		this.auction.leader = this.auction.turn;
+		this.emit({ t: 'bid', p: this.auction.turn, amount });
+		this.advanceAuction(false);
+		return true;
+	}
+
+	passBid() {
+		if (this.phase !== Phase.AUCTION) return false;
+		this.emit({ t: 'bid', p: this.auction.turn, amount: 0 });
+		this.advanceAuction(true);
+		return true;
+	}
+
+	advanceAuction(remove) {
+		const { active } = this.auction;
+		let idx = active.indexOf(this.auction.turn);
+		if (remove) active.splice(idx, 1);
+		else idx += 1;
+		if (active.length) this.auction.turn = active[idx % active.length];
+		this.skipBrokeBidders();
+	}
+
+	skipBrokeBidders() {
+		const au = this.auction;
+		const { active } = au;
+		while (active.length) {
+			if (active.length === 1 && au.leader === active[0]) break;
+			if (au.turn !== au.leader && this.players[au.turn].cash < this.minBid()) {
+				const idx = active.indexOf(au.turn);
+				active.splice(idx, 1);
+				if (active.length) au.turn = active[idx % active.length];
+				continue;
+			}
+			return;
+		}
+		if (au.leader >= 0) {
+			this.cash(au.leader, -1, au.bid);
+			this.giveTile(au.tile, au.leader);
+		} else {
+			this.log(`Lelang ${board.tiles[au.tile].name} sepi peminat`);
+		}
+		this.auction = {};
+		this.proceed();
+	}
+
+	build(i) {
+		if (!this.canBuild(this.current, i)) return false;
+		this.cash(this.current, -1, board.tiles[i].build);
+		this.tiles[i].level += 1;
+		this.built_this_turn.push(i);
+		const { level } = this.tiles[i];
+		this.emit({ t: 'build', p: this.current, tile: i, level });
+		this.log(`${this.players[this.current].name} membangun ${board.level_names[level]} di ${board.tiles[i].name}`);
+		return true;
+	}
+
+	canManage() {
+		return [Phase.ROLL, Phase.BUY, Phase.MANAGE, Phase.DEBT].includes(this.phase);
+	}
+
+	sellLevel(i) {
+		const p = this.actor();
+		const t = this.tiles[i];
+		if (!this.canManage() || t.owner !== p || t.level < 1) return false;
+		t.level -= 1;
+		this.cash(-1, p, half(board.tiles[i].build));
+		this.emit({ t: 'build', p, tile: i, level: t.level });
+		return true;
+	}
+
+	pawn(i) {
+		const p = this.actor();
+		const t = this.tiles[i];
+		if (!this.canManage() || t.owner !== p || t.level > 0 || t.pawned) return false;
+		t.pawned = true;
+		this.cash(-1, p, board.tiles[i].pawn);
+		this.emit({ t: 'own', tile: i });
+		return true;
+	}
+
+	redeem(i) {
+		const p = this.actor();
+		const t = this.tiles[i];
+		if (!this.canManage() || this.phase === Phase.DEBT || t.owner !== p || !t.pawned) return false;
+		if (this.players[p].cash < board.tiles[i].redeem) return false;
+		t.pawned = false;
+		this.cash(p, -1, board.tiles[i].redeem);
+		this.emit({ t: 'own', tile: i });
+		return true;
+	}
+
+	settle() {
+		if (this.phase !== Phase.DEBT || this.players[this.payments[0].from].cash < this.payments[0].amount) return false;
+		this.processPayments();
+		return true;
+	}
+
+	offer(i, amount) {
+		if (!this.canOffer(this.current, i) || amount < 1 || amount > this.players[this.current].cash) return false;
+		this.trade_used = true;
+		this.trade = { from: this.current, to: this.tiles[i].owner, tile: i, amount, back: this.phase };
+		this.phase = Phase.TRADE;
+		this.emit({ t: 'offer', p: this.current, tile: i, amount });
+		return true;
+	}
+
+	answerOffer(yes) {
+		if (this.phase !== Phase.TRADE) return false;
+		const tr = this.trade;
+		this.trade = {};
+		this.phase = tr.back;
+		if (yes) {
+			this.cash(tr.from, tr.to, tr.amount);
+			this.giveTile(tr.tile, tr.from);
+		} else {
+			this.log(`${this.players[tr.to].name} menolak tawaran`);
+		}
+		this.emit({ t: 'answer', yes, p: tr.to });
+		return true;
+	}
+
+	endTurn() {
+		if (this.phase !== Phase.MANAGE) return false;
+		this.nextTurn();
+		return true;
+	}
+
+	nextTurn() {
+		this.doubles = 0;
+		this.can_reroll = false;
+		this.trade_used = false;
+		this.built_this_turn = [];
+		let n = this.current;
+		do {
+			n += 1;
+			if (n >= this.players.length) {
+				n = 0;
+				if (this.round_limit > 0 && this.round_no >= this.round_limit) {
+					this.finish(this.ranking()[0], `Kekayaan terbesar setelah ${this.round_limit} putaran`);
+					return;
+				}
+				this.round_no += 1;
+			}
+		} while (this.players[n].out);
+		this.current = n;
+		this.phase = Phase.ROLL;
+		this.emit({ t: 'turn', p: n });
+	}
+
+	proceed() {
+		if (this.phase === Phase.OVER) return;
+		if (this.players[this.current].out) this.nextTurn();
+		else this.phase = this.can_reroll ? Phase.ROLL : Phase.MANAGE;
+	}
+
+	moveBy(p, steps) {
+		const from = this.players[p].pos;
+		this.players[p].pos = mod(from + steps, SIZE);
+		this.emit({ t: 'move', p, from, steps });
+		if (steps > 0 && from + steps >= SIZE) {
+			this.cash(-1, p, board.start_bonus);
+			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(board.start_bonus)}`);
+		}
+	}
+
+	sendToServer(p) {
+		this.players[p].pos = board.server_pos;
+		this.players[p].server = 0;
+		this.can_reroll = false;
+		this.emit({ t: 'server', p });
+	}
+
+	land() {
+		const cur = this.current;
+		const i = this.players[cur].pos;
+		const def = board.tiles[i];
+		switch (def.kind) {
+			case CITY:
+			case NET: {
+				const o = this.tiles[i].owner;
+				if (o < 0) {
+					this.phase = Phase.BUY;
+					return;
+				}
+				if (o !== cur && !this.tiles[i].pawned) this.owe(cur, o, this.rent(i), `Sewa ${def.name}`);
+				break;
+			}
+			case FEE:
+				this.owe(cur, -1, def.fee, def.name);
+				break;
+			case HACKED:
+				this.log(`${this.players[cur].name} kena retas`);
+				this.sendToServer(cur);
+				break;
+			case CARD:
+				if (this.drawCard(def.deck)) return;
+		}
+		this.processPayments();
+	}
+
+	drawCard(deck) {
+		const cur = this.current;
+		const d = this.decks[deck];
+		if (d.next >= d.order.length) {
+			d.order = this.rng.shuffled(d.order.length);
+			d.next = 0;
+		}
+		const card = board.decks[deck][d.order[d.next]];
+		d.next += 1;
+		this.emit({ t: 'card', p: cur, deck, text: card.text });
+		if ('cash' in card) {
+			if (card.cash > 0) this.cash(-1, cur, card.cash);
+			else this.owe(cur, -1, -card.cash, 'Kartu');
+		} else if ('each' in card) {
+			for (const p of this.alive()) {
+				if (p === cur) continue;
+				if (card.each > 0) this.owe(p, cur, card.each, 'Patungan');
+				else this.owe(cur, p, -card.each, 'Traktiran');
+			}
+		} else if ('per_level' in card) {
+			const levels = this.tiles.reduce((n, t) => n + (t.owner === cur ? t.level : 0), 0);
+			if (levels > 0) this.owe(cur, -1, levels * card.per_level, 'Perawatan');
+		} else if ('pass' in card) {
+			this.players[cur].passes += 1;
+		} else if ('server' in card) {
+			this.sendToServer(cur);
+		} else {
+			this.moveBy(cur, 'goto' in card ? mod(card.goto - this.players[cur].pos, SIZE) : card.move);
+			this.land();
+			return true;
+		}
+		return false;
+	}
+
+	rent(i) {
+		const t = this.tiles[i];
+		const def = board.tiles[i];
+		if (t.owner < 0 || t.pawned) return 0;
+		if (def.kind === NET) {
+			return board.net_rent[this.tiles.filter((x, k) => board.tiles[k].kind === NET && x.owner === t.owner).length];
+		}
+		const full = t.level === 0 && this.clusterCount(t.owner, def.cluster) === 3;
+		return def.rent[t.level] * (full ? 2 : 1);
+	}
+
+	clusterCount(p, cluster) {
+		return this.tiles.filter((t, i) => t.owner === p && board.tiles[i].cluster === cluster).length;
+	}
+
+	netWorth(p) {
+		if (this.players[p].out) return 0;
+		return this.tiles.reduce((w, t, i) => {
+			if (t.owner !== p) return w;
+			const def = board.tiles[i];
+			return w + (t.pawned ? def.pawn : def.price) + t.level * def.build;
+		}, this.players[p].cash);
+	}
+
+	raisable(p) {
+		return this.tiles.reduce((w, t, i) => {
+			if (t.owner !== p) return w;
+			const def = board.tiles[i];
+			return w + t.level * half(def.build) + (t.pawned ? 0 : def.pawn);
+		}, this.players[p].cash);
+	}
+
+	owe(from, to, amount, why) {
+		this.payments.push({ from, to, amount, why });
+	}
+
+	processPayments() {
+		while (this.payments.length) {
+			const pay = this.payments[0];
+			if (this.players[pay.from].cash >= pay.amount) {
+				this.payments.shift();
+				this.cash(pay.from, pay.to, pay.amount);
+				this.log(`${pay.why}: ${this.players[pay.from].name} bayar ${money(pay.amount)}`);
+			} else if (this.raisable(pay.from) < pay.amount) {
+				this.payments.shift();
+				this.bankrupt(pay.from, pay.to);
+				if (this.phase === Phase.OVER) return;
+			} else {
+				if (this.phase !== Phase.DEBT) this.emit({ t: 'debt', p: pay.from, amount: pay.amount });
+				this.phase = Phase.DEBT;
+				return;
+			}
+		}
+		this.proceed();
+	}
+
+	bankrupt(p, creditor) {
+		const pl = this.players[p];
+		this.tiles.forEach((t, i) => {
+			if (t.owner !== p) return;
+			pl.cash += t.level * half(board.tiles[i].build ?? 0);
+			t.level = 0;
+			t.owner = creditor;
+			if (creditor < 0) t.pawned = false;
+			this.emit({ t: 'own', tile: i });
+		});
+		if (creditor >= 0) this.players[creditor].passes += pl.passes;
+		this.cash(p, creditor, pl.cash);
+		pl.passes = 0;
+		pl.out = true;
+		this.payments = this.payments.filter((x) => x.from !== p && x.to !== p);
+		this.emit({ t: 'bankrupt', p });
+		this.log(`${pl.name} bangkrut`);
+		const left = this.alive();
+		if (left.length === 1) this.finish(left[0], 'Pemain terakhir yang bertahan');
+	}
+
+	ranking() {
+		return this.players.map((_, i) => i).sort((a, b) => this.netWorth(b) - this.netWorth(a)
+			|| this.players[b].cash - this.players[a].cash || a - b);
+	}
+
+	finish(p, reason) {
+		this.winner = p;
+		this.end_reason = reason;
+		this.payments = [];
+		this.phase = Phase.OVER;
+		this.emit({ t: 'over', p });
+	}
+
+	giveTile(i, p) {
+		this.tiles[i].owner = p;
+		this.emit({ t: 'own', tile: i });
+		this.log(`${this.players[p].name} memiliki ${board.tiles[i].name}`);
+	}
+
+	cash(from, to, amount) {
+		if (amount <= 0) return;
+		if (from >= 0) this.players[from].cash -= amount;
+		if (to >= 0) this.players[to].cash += amount;
+		this.emit({ t: 'cash', from, to, amount });
+	}
+
+	log(text) {
+		this.emit({ t: 'log', text });
+	}
+
+	emit(e) {
+		this.events.push(e);
+	}
+}

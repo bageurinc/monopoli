@@ -2,8 +2,9 @@ class_name Account
 extends Node
 ## Identitas pemain lewat login Google (versi Chrome), memakai Firebase
 ## Authentication. Hanya nama dan ID akun yang disimpan, dan hanya di perangkat ini.
-## Tanpa server, login berguna untuk nama dan simpanan per akun. Saat mode
-## online dibuat, server wajib memeriksa sendiri token login.
+## Login hanya untuk nama dan simpanan per akun. Ruangan online tidak memercayai
+## login ini; tiap kursi dijaga kunci acak dari server. Kalau nanti ada data per
+## akun di server, server wajib memeriksa sendiri token login.
 
 signal changed
 

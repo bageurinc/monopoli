@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - name: Pasang Godot
         run: |
           base=https://github.com/godotengine/godot/releases/download/$GODOT
@@ -35,11 +38,20 @@ jobs:
         run: |
           godot --headless --path . --import
           godot --headless --path . -s tests/run_tests.gd
+          godot --headless --path . -s tests/export_board.gd
+          git diff --exit-code cloudflare/board.json
+          godot --headless --path . -s tests/parity.gd
+          node tests/parity.test.mjs
           mkdir -p build/web
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.wasm
       - name: Siapkan berkas untuk Cloudflare
         run: cloudflare/siapkan.sh
+      - name: Uji ruangan online
+        run: |
+          npx --yes wrangler@4 dev -c cloudflare/wrangler.jsonc --port 8787 > /tmp/server.log 2>&1 &
+          curl -s --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8787/
+          node tests/online.test.mjs ws://localhost:8787 || { cat /tmp/server.log; exit 1; }
       - name: Pasang ke Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

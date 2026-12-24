@@ -113,6 +113,22 @@ static func icon_rect(name: String, size: float, color := Color.WHITE) -> Textur
 	return t
 
 
+## Kolom isian nama pemain.
+static func line_edit(text: String) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.max_length = 12
+	e.add_theme_font_override("font", font(800))
+	e.add_theme_font_size_override("font_size", 40)
+	e.add_theme_color_override("font_color", INK)
+	e.add_theme_color_override("font_placeholder_color", INK_SOFT)
+	e.add_theme_color_override("caret_color", INK)
+	for st in ["normal", "focus"]:
+		e.add_theme_stylebox_override(st, box(Color.WHITE, 22, 20, 4, Color("e6d6bb") if st == "normal" else BLUE))
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return e
+
+
 ## Ikon di dalam lingkaran berwarna, dipakai untuk bidak dan kluster.
 static func badge(name: String, size: float, bg: Color, fg := INK) -> PanelContainer:
 	var p := PanelContainer.new()
