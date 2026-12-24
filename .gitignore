@@ -6,3 +6,4 @@ build/
 *.jks
 android/
 .DS_Store
+.wrangler/

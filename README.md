@@ -34,9 +34,11 @@ godot --headless --path . --export-debug Android build/petak-rintis.apk
 
 ## Versi Chrome dan login Google
 
-Setiap push ke `main` membangun versi Chrome lewat `.github/workflows/web.yml` dan memasangnya di GitHub Pages, asalkan Pages sudah aktif (Settings > Pages > Source: GitHub Actions).
+Alamat game: https://petak-rintis.bageur-inc.workers.dev (Cloudflare Worker `petak-rintis`, berkasnya di `cloudflare/`).
 
-Login Google memakai Client ID jenis Web application. Isi di `project.godot`, bagian `config/google_client_id`. Client ID bukan rahasia; client secret tidak dipakai dan jangan dimasukkan ke repo.
+Setiap push ke `main` menguji aturan dan membangun versi Chrome lewat `.github/workflows/web.yml`. Hasilnya dipasang otomatis ke Cloudflare hanya jika repo punya rahasia `CLOUDFLARE_API_TOKEN` (izin Workers Scripts: Edit).
+
+Login Google memakai Client ID jenis Web application. Isi di `project.godot`, bagian `config/google_client_id`. Client ID bukan rahasia; client secret tidak dipakai dan jangan dimasukkan ke repo. Authorized JavaScript origins harus berisi alamat game di atas.
 
 ## Ekspor Android
 
