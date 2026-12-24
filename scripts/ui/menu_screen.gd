@@ -4,6 +4,8 @@ extends Control
 signal play_pressed
 signal resume_pressed
 
+const SLOGAN := "Ambil Risiko. Lempar. Kuasai!"
+
 var has_save := false
 
 
@@ -22,7 +24,14 @@ func _ready() -> void:
 	var title := Ui.outlined("Petak\nRintis", 210, Color.WHITE, Ui.CORAL)
 	title.add_theme_constant_override("line_spacing", -60)
 	v.add_child(title)
-	v.add_child(Ui.outlined("Generasi Teknologi Indonesia", 48, Ui.MANGO))
+	var ribbon := Ui.card(40, 18)
+	var rs := ribbon.get_theme_stylebox("panel") as StyleBoxFlat
+	rs.bg_color = Ui.MANGO
+	rs.content_margin_left = 44
+	rs.content_margin_right = 44
+	ribbon.size_flags_horizontal = SIZE_SHRINK_CENTER
+	ribbon.add_child(Ui.label(SLOGAN, 50, Ui.INK, 700))
+	v.add_child(ribbon)
 	v.add_child(Ui.spacer())
 	if has_save:
 		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
