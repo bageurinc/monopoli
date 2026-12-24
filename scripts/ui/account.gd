@@ -37,7 +37,7 @@ func sign_in() -> void:
 		return
 	_callback = JavaScriptBridge.create_callback(_on_signed_in)
 	var firebase: Dictionary = ProjectSettings.get_setting("application/config/firebase", {})
-	auth.open(JSON.stringify(firebase), str(ProjectSettings.get_setting("application/config/google_client_id", "")), _callback)
+	auth.open(JSON.stringify(firebase), _callback)
 
 
 func sign_out() -> void:

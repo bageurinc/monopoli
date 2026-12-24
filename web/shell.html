@@ -47,7 +47,6 @@ window.petakAuth = (function () {
 	const dialog = document.getElementById('login');
 	const text = document.getElementById('logintext');
 	const box = document.getElementById('gbtn');
-	let library = null;
 	let firebase = null;
 	document.getElementById('loginclose').addEventListener('click', () => dialog.close());
 	dialog.addEventListener('close', () => document.getElementById('canvas').focus());
@@ -123,54 +122,21 @@ window.petakAuth = (function () {
 		});
 	}
 
-	function load() {
-		library = library || addScript('https://accounts.google.com/gsi/client', () => { library = null; });
-		return library;
-	}
-
-	function claims(jwt) {
-		const b = atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
-		return JSON.parse(new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))));
-	}
-
 	return {
-		// firebaseConfig: JSON dari project.godot. Kalau kosong, clientId dipakai langsung.
-		open(firebaseConfig, clientId, done) {
+		// firebaseConfig: JSON dari config/firebase di project.godot.
+		open(firebaseConfig, done) {
 			const config = JSON.parse(firebaseConfig);
 			box.replaceChildren();
 			dialog.showModal();
-			if (!config.apiKey && !clientId) {
+			if (!config.apiKey) {
 				text.textContent = 'Login Google belum diaktifkan. Kamu tetap bisa main sebagai tamu.';
 				return;
 			}
 			text.textContent = 'Namamu dipakai di papan, dan permainan tersimpan untuk akunmu di browser ini.';
-			if (config.apiKey) {
-				openFirebase(config, done);
-				return;
-			}
-			load().then(() => {
-				const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
-				google.accounts.id.initialize({
-					client_id: clientId,
-					nonce,
-					use_fedcm_for_button: true,
-					callback(res) {
-						const c = claims(res.credential);
-						if (c.aud !== clientId || c.nonce !== nonce) {
-							text.textContent = 'Login gagal diperiksa. Coba lagi.';
-							return;
-						}
-						dialog.close();
-						done(c.sub, c.given_name || c.name || 'Pemain');
-					},
-				});
-				google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
-			}).catch(() => {
-				text.textContent = 'Tidak bisa menghubungi Google. Periksa internet, lalu coba lagi.';
-			});
+			openFirebase(config, done);
 		},
 		signOut() {
-			if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+			if (firebase) firebase.then((auth) => auth.signOut());
 		},
 	};
 })();
