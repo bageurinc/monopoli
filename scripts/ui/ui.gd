@@ -2,19 +2,19 @@ class_name Ui
 extends RefCounted
 ## Warna, huruf, dan pembuat komponen yang dipakai semua layar.
 
-const TEAL := Color("0e3b43")
-const TEAL_DARK := Color("0a2c33")
-const TEAL_MID := Color("17525c")
-const CREAM := Color("fbf3e1")
-const SAND := Color("eadfc6")
-const INK := Color("12282d")
-const INK_SOFT := Color("55686b")
-const MANGO := Color("ffb627")
-const CORAL := Color("d9482b")
-const GREEN := Color("1f8a5b")
+const CREAM := Color("ffffff")
+const SAND := Color("f6ead6")
+const INK := Color("5a3a22")
+const INK_SOFT := Color("94785f")
+const MANGO := Color("ffbf3f")
+const ORANGE := Color("f58a3c")
+const CORAL := Color("e5535a")
+const GREEN := Color("36a75c")
+const BLUE := Color("2f8fd6")
+const PURPLE := Color("9b6fd8")
 
-const PLAYER_COLORS: Array[Color] = [Color("ffc21a"), Color("4cc3ff"), Color("b79bff"), Color("9be04f")]
-const PLAYER_ICONS: Array[String] = ["rocket", "gamepad-2", "star", "coffee"]
+const PLAYER_COLORS: Array[Color] = [Color("ffcb3d"), Color("5cc8ff"), Color("c79bff"), Color("8be36b")]
+const PLAYER_ICONS: Array[String] = ["rocket", "bot", "car-taxi-front", "coffee"]
 
 static var _fonts := {}
 static var _icons := {}
@@ -23,7 +23,7 @@ static var _icons := {}
 static func font(weight := 600) -> Font:
 	if not _fonts.has(weight):
 		var f := FontVariation.new()
-		f.base_font = preload("res://assets/fonts/PlusJakartaSans.ttf")
+		f.base_font = preload("res://assets/fonts/Fredoka.ttf")
 		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 		_fonts[weight] = f
 	return _fonts[weight]
@@ -50,7 +50,7 @@ static func box(color: Color, radius := 28, pad := 0, border := 0, border_color 
 static func label(text: String, size := 36, color := INK, weight := 600, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", font(weight))
+	l.add_theme_font_override("font", font(mini(weight, 700)))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,19 +65,19 @@ static func centered(l: Label) -> Label:
 	return l
 
 
-## kind: "primary" (mangga), "dark", "plain" (krem), "danger".
+## kind: "primary" (hijau), "dark" (biru), "plain" (krem), "warm" (oranye), "danger".
 static func button(text: String, action: Callable, kind := "primary", icon_name := "", size := 38) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size.y = 116
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var bg: Color = {"primary": MANGO, "dark": TEAL_MID, "plain": SAND, "danger": CORAL}[kind]
-	var fg: Color = CREAM if kind in ["dark", "danger"] else INK
-	b.add_theme_font_override("font", font(800))
+	var bg: Color = {"primary": GREEN, "dark": BLUE, "plain": SAND, "warm": ORANGE, "danger": CORAL}[kind]
+	var fg: Color = INK if kind == "plain" else CREAM
+	b.add_theme_font_override("font", font(700))
 	b.add_theme_font_size_override("font_size", size)
 	for st in ["normal", "hover", "pressed", "disabled"]:
-		var s := box(bg, 30, 20)
+		var s := box(bg, 40, 24)
 		s.content_margin_top = 12
 		s.border_width_bottom = 8
 		s.border_color = bg.darkened(0.25)
@@ -152,14 +152,49 @@ static func spacer() -> Control:
 	return c
 
 
-static func kawung(alpha := 0.045) -> TextureRect:
-	var t := TextureRect.new()
-	t.texture = preload("res://assets/art/kawung.svg")
-	t.stretch_mode = TextureRect.STRETCH_TILE
-	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	t.modulate = Color(1, 1, 1, alpha)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
+## Tombol bulat bercincin putih seperti stiker.
+static func round_button(icon_name: String, color: Color, size: float, action: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(size, size)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.size_flags_vertical = Control.SIZE_SHRINK_END
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var bg := color.darkened(0.12) if st == "pressed" else color
+		var s := box(bg, int(size / 2), 0, int(size * 0.07), Color.WHITE)
+		s.corner_detail = 24
+		s.shadow_color = Color(0.25, 0.15, 0.05, 0.22)
+		s.shadow_size = 10
+		s.shadow_offset = Vector2(0, 8)
+		b.add_theme_stylebox_override(st, s)
+	if icon_name != "":
+		var t := icon_rect(icon_name, size * 0.5)
+		t.set_anchors_preset(Control.PRESET_CENTER)
+		t.offset_left = -size * 0.25
+		t.offset_right = size * 0.25
+		t.offset_top = -size * 0.25
+		t.offset_bottom = size * 0.25
+		b.add_child(t)
+	b.pressed.connect(action)
+	return b
+
+
+## Panel putih bersudut besar dengan bayangan, untuk melayang di atas papan 3D.
+static func card(radius := 44, pad := 30) -> PanelContainer:
+	var p := panel(Color.WHITE, radius, pad)
+	var s := p.get_theme_stylebox("panel") as StyleBoxFlat
+	s.shadow_color = Color(0.25, 0.15, 0.05, 0.25)
+	s.shadow_size = 14
+	s.shadow_offset = Vector2(0, 8)
+	return p
+
+
+## Tulisan judul dengan garis tepi tebal supaya terbaca di atas papan 3D.
+static func outlined(text: String, size: int, color := Color.WHITE, outline := INK) -> Label:
+	var l := centered(label(text, size, color, 700))
+	l.add_theme_constant_override("outline_size", int(size * 0.28))
+	l.add_theme_color_override("font_outline_color", outline)
+	return l
 
 
 ## Margin aman (poni kamera, bilah navigasi) dalam satuan kanvas.

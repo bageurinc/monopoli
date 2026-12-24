@@ -15,41 +15,46 @@ var _list: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(Ui.kawung())
+	var dim := ColorRect.new()
+	dim.color = Color(0.13, 0.42, 0.62, 0.55)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(dim)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var safe := Ui.safe_margins(self)
 	for side in ["left", "right"]:
-		m.add_theme_constant_override("margin_" + side, 56)
+		m.add_theme_constant_override("margin_" + side, 36)
 	m.add_theme_constant_override("margin_top", 72 + int(safe.top))
 	m.add_theme_constant_override("margin_bottom", 64 + int(safe.bottom))
 	add_child(m)
+	var sheet := Ui.card(56, 44)
+	sheet.size_flags_vertical = SIZE_SHRINK_CENTER
+	m.add_child(sheet)
 	_list = Ui.col(28)
-	m.add_child(_list)
+	sheet.add_child(_list)
 	_rebuild()
 
 
 func _rebuild() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	_list.add_child(Ui.label("Siapa yang main?", 76, Ui.CREAM, 800))
-	_list.add_child(Ui.label("Teman bergantian memakai HP ini. Urutan main diacak saat mulai.", 34, Color(Ui.CREAM, 0.8), 500, true))
+	_list.add_child(Ui.label("Siapa yang main?", 72, Ui.INK, 800))
+	_list.add_child(Ui.label("Teman bergantian memakai HP ini. Urutan main diacak saat mulai.", 34, Ui.INK_SOFT, 500, true))
 	for i in 4:
 		_list.add_child(_player_row(i))
-	_list.add_child(Ui.label("Lama permainan", 48, Ui.CREAM, 800))
+	_list.add_child(Ui.label("Lama permainan", 48, Ui.INK, 800))
 	var h := Ui.row(18)
 	for l: int in LIMITS:
 		var text: String = LIMITS[l] + ("\n%d putaran" % l if l else "\ntanpa batas")
 		var b := Ui.button(text, func() -> void:
 			limit = l
-			_rebuild(), "primary" if limit == l else "dark", "", 32)
+			_rebuild(), "dark" if limit == l else "plain", "", 32)
 		b.size_flags_stretch_ratio = 1.0 if l else 1.25
 		h.add_child(b)
 	_list.add_child(h)
-	_list.add_child(Ui.spacer())
 	var ready_count := mode.filter(func(x: String) -> bool: return x != "off").size()
 	var bottom := Ui.row(18)
-	var back := Ui.button("Kembali", func() -> void: back_pressed.emit(), "dark")
+	var back := Ui.button("Kembali", func() -> void: back_pressed.emit(), "plain")
 	back.size_flags_stretch_ratio = 0.5
 	bottom.add_child(back)
 	var go := Ui.button("Mulai main" if ready_count > 1 else "Minimal 2 pemain", _start, "primary", "play", 44)
@@ -60,7 +65,7 @@ func _rebuild() -> void:
 
 func _player_row(i: int) -> Control:
 	var off := mode[i] == "off"
-	var p := Ui.panel(Ui.TEAL_DARK if off else Ui.CREAM, 34, 24)
+	var p := Ui.panel(Color("efe9de") if off else Ui.SAND, 40, 22)
 	var h := Ui.row(24)
 	p.add_child(h)
 	h.add_child(Ui.badge(Ui.PLAYER_ICONS[i], 104, Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0)))
@@ -73,19 +78,19 @@ func _player_row(i: int) -> Control:
 		e.add_theme_color_override("font_color", Ui.INK)
 		e.add_theme_color_override("caret_color", Ui.INK)
 		for st in ["normal", "focus"]:
-			e.add_theme_stylebox_override(st, Ui.box(Color.WHITE, 22, 20, 3, Ui.SAND if st == "normal" else Ui.TEAL_MID))
+			e.add_theme_stylebox_override(st, Ui.box(Color.WHITE, 22, 20, 4, Color("e6d6bb") if st == "normal" else Ui.BLUE))
 		e.size_flags_horizontal = SIZE_EXPAND_FILL
 		e.text_changed.connect(func(t: String) -> void: names[i] = t)
 		h.add_child(e)
 	else:
-		var l := Ui.label("Kosong" if off else BOT_NAMES[i], 40, Color(Ui.CREAM, 0.6) if off else Ui.INK, 800)
+		var l := Ui.label("Kosong" if off else BOT_NAMES[i], 40, Ui.INK_SOFT if off else Ui.INK, 800)
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
 		l.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(l)
 	var next: String = {"human": "bot", "bot": "off", "off": "human"}[mode[i]]
 	var b := Ui.button({"human": "Orang", "bot": "Bot", "off": "Tambah"}[mode[i]], func() -> void:
 		mode[i] = next
-		_rebuild(), "dark" if off else "plain", {"human": "user", "bot": "bot", "off": "plus"}[mode[i]], 34)
+		_rebuild(), "dark" if mode[i] == "human" else "primary" if off else "warm", {"human": "user", "bot": "bot", "off": "plus"}[mode[i]], 34)
 	b.size_flags_horizontal = SIZE_SHRINK_END
 	b.custom_minimum_size = Vector2(270, 108)
 	h.add_child(b)

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://btla1d5n0js26"
-path="res://.godot/imported/PlusJakartaSans.ttf-719a775e7c618fc189d9fa7f7b2f9d44.fontdata"
+uid="uid://hrdeqf6skn4f"
+path="res://.godot/imported/Fredoka.ttf-38db4f924b441151c6642ef65fe93e1f.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/PlusJakartaSans.ttf"
-dest_files=["res://.godot/imported/PlusJakartaSans.ttf-719a775e7c618fc189d9fa7f7b2f9d44.fontdata"]
+source_file="res://assets/fonts/Fredoka.ttf"
+dest_files=["res://.godot/imported/Fredoka.ttf-38db4f924b441151c6642ef65fe93e1f.fontdata"]
 
 [params]
 

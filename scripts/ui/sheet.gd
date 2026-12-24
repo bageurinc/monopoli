@@ -12,7 +12,7 @@ var _scroll: ScrollContainer
 func _init(title: String, icon_name := "", icon_bg := Ui.MANGO, icon_fg := Ui.INK, closable := true) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.09, 0.11, 0.72)
+	dim.color = Color(0.08, 0.2, 0.3, 0.55)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	if closable:
 		dim.gui_input.connect(func(e: InputEvent) -> void:

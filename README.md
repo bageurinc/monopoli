@@ -37,12 +37,13 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 ## Isi
 
 - `scripts/core/`: aturan, papan, dadu, dan bot. Tidak bergantung pada tampilan, sehingga bisa dipakai server untuk mode online.
+- `scripts/world/`: papan 3D, model kota, bidak, dadu, dan kamera.
 - `scripts/ui/`: semua layar.
 - `tests/`: uji aturan dan simulasi.
 
 ## Aset pihak ketiga
 
-- Huruf Plus Jakarta Sans, lisensi OFL (`assets/fonts/OFL.txt`).
+- Huruf Fredoka, lisensi OFL (`assets/fonts/OFL-Fredoka.txt`).
 - Ikon Lucide, lisensi ISC (`assets/icons/LICENSE-lucide.txt`).
 
-Ilustrasi, ikon aplikasi, dan suara dibuat khusus untuk game ini.
+Semua model 3D disusun dari kode (`scripts/world/models.gd`). Ikon aplikasi dan suara juga dibuat khusus untuk game ini.

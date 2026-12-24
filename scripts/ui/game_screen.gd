@@ -10,8 +10,7 @@ const SAVE_PATH := "user://save.json"
 
 var game: RintisGame
 var main: Node  ## menyediakan sfx(nama) dan settings
-var board: BoardView
-var dice: DiceView
+var board: World
 var log_label: Label
 var round_label: Label
 var action_box: VBoxContainer
@@ -27,117 +26,83 @@ var _offer_amount := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(Ui.kawung())
+	var touch := Control.new()
+	touch.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	touch.gui_input.connect(_board_input)
+	add_child(touch)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	m.mouse_filter = MOUSE_FILTER_IGNORE
 	var safe := Ui.safe_margins(self)
 	for side in ["left", "right"]:
-		m.add_theme_constant_override("margin_" + side, 14)
-	m.add_theme_constant_override("margin_top", 20 + int(safe.top))
-	m.add_theme_constant_override("margin_bottom", 18 + int(safe.bottom))
+		m.add_theme_constant_override("margin_" + side, 24)
+	m.add_theme_constant_override("margin_top", 28 + int(safe.top))
+	m.add_theme_constant_override("margin_bottom", 36 + int(safe.bottom))
 	add_child(m)
-	var v := Ui.col(14)
+	var v := Ui.col(20)
 	m.add_child(v)
-	_players_row = Ui.row(12)
+	_players_row = Ui.row(14)
 	v.add_child(_players_row)
-	board = BoardView.new()
-	board.size_flags_vertical = SIZE_EXPAND_FILL
-	board.tile_tapped.connect(open_tile)
-	v.add_child(board)
-	_build_center()
-	var bar := Ui.row(12)
-	bar.add_child(_tab("Aset", "building-2", open_assets))
-	bar.add_child(_tab("Dadu", "history", open_dice_log))
-	bar.add_child(_tab("Aturan", "circle-help", func() -> void: _open(MenuScreen.rules_sheet())))
-	bar.add_child(_tab("Menu", "menu", open_menu))
-	v.add_child(bar)
+	var second := Ui.row(0)
+	v.add_child(second)
+	var menu_btn := Ui.round_button("menu", Ui.MANGO, 124, open_menu)
+	menu_btn.size_flags_vertical = SIZE_SHRINK_BEGIN
+	second.add_child(menu_btn)
+	second.add_child(Ui.spacer())
+	var pill := Ui.card(34, 14)
+	pill.size_flags_vertical = SIZE_SHRINK_BEGIN
+	(pill.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 34
+	(pill.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
+	round_label = Ui.label("", 34, Ui.INK, 700)
+	pill.add_child(round_label)
+	second.add_child(pill)
+	second.add_child(Ui.spacer())
+	_map_btn = Ui.round_button("map", Ui.BLUE, 124, func() -> void:
+		board.overview = not board.overview
+		board.follow(game.current))
+	_map_btn.size_flags_vertical = SIZE_SHRINK_BEGIN
+	second.add_child(_map_btn)
+	v.add_child(Ui.spacer())
+	_log_pill = PanelContainer.new()
+	var ls := Ui.box(Color(0.16, 0.12, 0.1, 0.72), 32, 14)
+	ls.content_margin_left = 34
+	ls.content_margin_right = 34
+	_log_pill.add_theme_stylebox_override("panel", ls)
+	_log_pill.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_log_pill.mouse_filter = MOUSE_FILTER_IGNORE
+	log_label = Ui.centered(Ui.label("", 34, Color.WHITE, 600))
+	_log_pill.add_child(log_label)
+	_log_pill.visible = false
+	v.add_child(_log_pill)
+	action_box = Ui.col(18)
+	v.add_child(action_box)
 	_sheet_layer = Control.new()
 	_sheet_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_sheet_layer.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_sheet_layer)
 	_build_chips()
 	board.setup(game)
-	board.resized.connect(_layout_center)
-	_layout_center.call_deferred()
 	_run()
 
 
-func _tab(text: String, icon_name: String, action: Callable) -> Button:
-	var b := Ui.button(text, action, "dark", icon_name, 30)
-	b.custom_minimum_size.y = 104
-	b.add_theme_constant_override("icon_max_width", 40)
-	b.add_theme_constant_override("h_separation", 10)
-	return b
+var _map_btn: Button
+var _log_pill: PanelContainer
+var _drag := 0.0
 
 
-# --- Susunan ---------------------------------------------------------------
-
-var _center: Control
-
-
-func _build_center() -> void:
-	_center = Control.new()
-	_center.clip_contents = true
-	_center.mouse_filter = MOUSE_FILTER_IGNORE
-	board.add_child(_center)
-	var back := Panel.new()
-	back.add_theme_stylebox_override("panel", Ui.box(Color("0a3239"), 26))
-	back.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	back.mouse_filter = MOUSE_FILTER_IGNORE
-	_center.add_child(back)
-	var v := Ui.col(0)
-	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_center.add_child(v)
-	var scene := Control.new()
-	scene.size_flags_vertical = SIZE_EXPAND_FILL
-	scene.clip_contents = true
-	scene.mouse_filter = MOUSE_FILTER_IGNORE
-	v.add_child(scene)
-	var sky := Panel.new()
-	sky.add_theme_stylebox_override("panel", Ui.box(Ui.TEAL_MID, 26))
-	sky.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	sky.mouse_filter = MOUSE_FILTER_IGNORE
-	scene.add_child(sky)
-	var art := TextureRect.new()
-	art.texture = preload("res://assets/art/skyline.svg")
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	art.offset_top = -520
-	art.mouse_filter = MOUSE_FILTER_IGNORE
-	scene.add_child(art)
-	var top := Ui.col(0)
-	top.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	top.offset_top = 26
-	scene.add_child(top)
-	top.add_child(Ui.centered(Ui.label("Petak Rintis", 72, Ui.CREAM, 800)))
-	round_label = Ui.centered(Ui.label("", 30, Ui.MANGO, 700))
-	top.add_child(round_label)
-	dice = DiceView.new()
-	dice.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-	dice.offset_left = -160
-	dice.offset_right = 160
-	dice.offset_top = 165
-	dice.offset_bottom = 335
-	scene.add_child(dice)
-	var lm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		lm.add_theme_constant_override("margin_" + side, 18)
-	v.add_child(lm)
-	log_label = Ui.centered(Ui.label("", 31, Ui.CREAM, 600, true))
-	log_label.custom_minimum_size.y = 84
-	log_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lm.add_child(log_label)
-	var panel := Ui.panel(Ui.CREAM, 26, 24)
-	v.add_child(panel)
-	action_box = Ui.col(18)
-	panel.add_child(action_box)
-
-
-func _layout_center() -> void:
-	var r := board.center_rect()
-	_center.position = r.position
-	_center.size = r.size
+## Geser untuk melihat sekeliling, ketuk petak untuk detailnya.
+func _board_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_drag = 0.0
+		elif _drag < 24.0:
+			var i := board.pick(e.position)
+			if i >= 0:
+				open_tile(i)
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_drag += e.relative.length()
+		if _drag >= 24.0:
+			board.pan(e.relative)
 
 
 func _build_chips() -> void:
@@ -145,17 +110,18 @@ func _build_chips() -> void:
 		var pl := game.players[p]
 		var chip := PanelContainer.new()
 		chip.size_flags_horizontal = SIZE_EXPAND_FILL
-		chip.custom_minimum_size.y = 128
+		chip.custom_minimum_size.y = 118
+		chip.mouse_filter = MOUSE_FILTER_IGNORE
 		var h := Ui.row(12)
-		h.add_child(Ui.badge(Ui.PLAYER_ICONS[pl.token], 68, Ui.PLAYER_COLORS[pl.token]))
+		h.add_child(Ui.badge(Ui.PLAYER_ICONS[pl.token], 72, Ui.PLAYER_COLORS[pl.token]))
 		var c := Ui.col(-4)
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 		c.size_flags_vertical = SIZE_SHRINK_CENTER
-		var n := Ui.label(pl.name, 27, Ui.CREAM, 600)
+		var n := Ui.label(pl.name, 27, Ui.INK_SOFT, 600)
 		n.clip_text = true
 		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		c.add_child(n)
-		var cash := Ui.label("", 34, Ui.CREAM, 800)
+		var cash := Ui.label("", 35, Ui.INK, 700)
 		c.add_child(cash)
 		h.add_child(c)
 		chip.add_child(h)
@@ -170,9 +136,9 @@ func _refresh_chips() -> void:
 	for p in chips.size():
 		var active := p == game.actor() and game.phase != RintisGame.Phase.OVER
 		var out: bool = game.players[p].out
-		chips[p].add_theme_stylebox_override("panel", Ui.box(Ui.TEAL_MID if active else Ui.TEAL_DARK, 24, 14, 5,
-			Ui.MANGO if active else Color.TRANSPARENT))
-		chips[p].modulate.a = 0.4 if out else 1.0
+		chips[p].add_theme_stylebox_override("panel", Ui.box(Color.WHITE, 40, 14, 7,
+			Ui.ORANGE if active else Color.WHITE))
+		chips[p].modulate.a = 0.55 if out else 1.0
 		cash_labels[p].text = "Bangkrut" if out else RintisGame.money(shown_cash[p])
 	round_label.text = "Putaran %d" % game.round_no + (" dari %d" % game.round_limit if game.round_limit else "")
 
@@ -240,22 +206,22 @@ func _play_events() -> void:
 			"turn":
 				_refresh_chips()
 				board.highlight = -1
-				board.queue_redraw()
+				board.follow(e.p)
 				if not game.players[e.p].bot:
 					main.sfx("turn")
 				_say("Giliran %s" % game.players[e.p].name)
 				await _wait(0.3)
 			"roll":
 				main.sfx("dice")
-				await dice.play(e.d1, e.d2, 0.7 * _speed())
+				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
-				await board.walk(e.p, e.from, e.steps, 0.15 * _speed(), func() -> void: main.sfx("step"))
+				await board.walk(e.p, e.from, e.steps, 0.24 * _speed(), func() -> void: main.sfx("step"))
 				board.highlight = board.token_tile[e.p]
 			"server":
 				main.sfx("bad")
-				await board.jump(e.p, Board.SERVER_POS, 0.5 * _speed())
+				await board.jump(e.p, Board.SERVER_POS, 0.9 * _speed())
 				board.highlight = Board.SERVER_POS
 			"cash":
 				await _animate_cash(e)
@@ -263,6 +229,7 @@ func _play_events() -> void:
 				await _show_card(e)
 			"own":
 				board.sync_tile(e.tile)
+				board.refresh_rents()
 			"build":
 				main.sfx("build")
 				board.sync_tile(e.tile)
@@ -286,7 +253,7 @@ func _play_events() -> void:
 			"bankrupt":
 				main.sfx("bad")
 				_refresh_chips()
-				board.queue_redraw()
+				board.hide_token(e.p)
 				await _wait(0.8)
 			"log":
 				_say(e.text)
@@ -296,6 +263,8 @@ func _play_events() -> void:
 
 func _say(text: String) -> void:
 	log_label.text = text
+	_log_pill.visible = text != ""
+	_log_pill.reset_size()
 
 
 func _animate_cash(e: Dictionary) -> void:
@@ -307,7 +276,7 @@ func _animate_cash(e: Dictionary) -> void:
 		shown_cash[p] += side[1] * e.amount
 		var f := Ui.label(("+" if side[1] > 0 else "-") + str(e.amount), 44, Color("9be04f") if side[1] > 0 else Color("ff8a70"), 800)
 		f.add_theme_constant_override("outline_size", 14)
-		f.add_theme_color_override("font_outline_color", Ui.TEAL_DARK)
+		f.add_theme_color_override("font_outline_color", Ui.INK)
 		_sheet_layer.add_child(f)
 		f.global_position = chips[p].global_position + Vector2(chips[p].size.x * 0.4, chips[p].size.y)
 		var tw := f.create_tween()
@@ -321,9 +290,10 @@ func _animate_cash(e: Dictionary) -> void:
 func _show_card(e: Dictionary) -> void:
 	main.sfx("card")
 	_clear_actions()
+	_use_card()
 	var inov: bool = e.deck == "inovasi"
 	action_box.add_child(_heading("lightbulb" if inov else "handshake", "Kartu Inovasi" if inov else "Kartu Gotong Royong",
-		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("35a7a0"), Ui.INK))
+		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("ff9d5c"), Ui.INK))
 	action_box.add_child(Ui.label(e.text, 38, Ui.INK, 700, true))
 	await _wait(2.0 if game.players[e.p].bot else 2.6)
 	_clear_actions()
@@ -332,9 +302,78 @@ func _show_card(e: Dictionary) -> void:
 # --- Panel aksi ------------------------------------------------------------
 
 func _clear_actions() -> void:
-	for c in action_box.get_children():
-		action_box.remove_child(c)
+	for c in _action_root().get_children():
+		_action_root().remove_child(c)
 		c.queue_free()
+	action_box = _action_root()
+
+
+var _root_box: VBoxContainer
+
+
+func _action_root() -> VBoxContainer:
+	if _root_box == null:
+		_root_box = action_box
+	return _root_box
+
+
+## Isi berikutnya ditaruh di kartu putih.
+func _use_card() -> void:
+	var c := Ui.card(48, 30)
+	_action_root().add_child(c)
+	action_box = Ui.col(18)
+	c.add_child(action_box)
+
+
+## Baris bawah: aset, satu tombol besar, dan catatan dadu.
+func _dock(color: Color, center: Control, action: Dictionary, caption: String) -> void:
+	var h := Ui.row(0)
+	_action_root().add_child(h)
+	var assets := Ui.round_button("building-2", Ui.PURPLE, 148, open_assets)
+	var p := _human_player()
+	var ready_count := _buildable(p) if p == game.actor() else 0
+	if ready_count > 0:
+		var dot := Ui.badge("arrow-up", 60, Ui.GREEN, Color.WHITE)
+		dot.position = Vector2(100, -14)
+		assets.add_child(dot)
+	h.add_child(assets)
+	h.add_child(Ui.spacer())
+	var mid := Ui.col(10)
+	h.add_child(mid)
+	var big := Ui.round_button("", color, 300, act.bind(action))
+	big.disabled = action.is_empty()
+	center.set_anchors_and_offsets_preset(PRESET_CENTER)
+	center.offset_left = -92
+	center.offset_right = 92
+	center.offset_top = -92
+	center.offset_bottom = 92
+	big.add_child(center)
+	mid.add_child(big)
+	var cap := Ui.card(32, 10)
+	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 34
+	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
+	cap.size_flags_horizontal = SIZE_SHRINK_CENTER
+	cap.add_child(Ui.label(caption, 36, Ui.INK, 700))
+	mid.add_child(cap)
+	h.add_child(Ui.spacer())
+	h.add_child(Ui.round_button("history", Ui.GREEN, 148, open_dice_log))
+
+
+func _human_player() -> int:
+	var p := game.actor()
+	if not game.players[p].bot:
+		return p
+	for k in game.players.size():
+		if not game.players[k].bot and not game.players[k].out:
+			return k
+	return p
+
+
+func _buildable(p: int) -> int:
+	var n := 0
+	for i in Board.SIZE:
+		n += int(game.can_build(p, i))
+	return n
 
 
 func _heading(icon_name: String, title: String, sub: String, bg: Color, fg := Color.WHITE) -> Control:
@@ -360,7 +399,7 @@ func _tile_heading(i: int, sub: String) -> Control:
 
 
 func _thinking(p: int) -> void:
-	action_box.add_child(_player_heading(p, game.players[p].name, "Sedang memilih langkah"))
+	_dock(Color("c9bfae"), Ui.icon_rect(Ui.PLAYER_ICONS[game.players[p].token], 184), {}, "Giliran %s" % game.players[p].name)
 
 
 func _buttons(list: Array) -> void:
@@ -379,19 +418,18 @@ func _btn(text: String, a: Dictionary, kind := "primary", icon_name := "", enabl
 func _show_actions(p: int) -> void:
 	_clear_actions()
 	var pl := game.players[p]
+	var simple: bool = game.phase == RintisGame.Phase.MANAGE or (game.phase == RintisGame.Phase.ROLL and pl.server < 0)
+	if not simple:
+		_use_card()
 	match game.phase:
 		RintisGame.Phase.ROLL:
 			if pl.server >= 0:
 				action_box.add_child(_player_heading(p, pl.name, "Di Ruang Server, percobaan %d dari 3" % (pl.server + 1)))
-				_buttons([_btn("Bayar 50 jt", {"do": "pay_server"}, "plain", "", pl.cash >= Board.SERVER_FEE),
-					_btn("Kartu (%d)" % pl.passes, {"do": "use_pass"}, "plain", "", pl.passes > 0)])
+				_buttons([_btn("Bayar 50 jt", {"do": "pay_server"}, "dark", "", pl.cash >= Board.SERVER_FEE),
+					_btn("Kartu (%d)" % pl.passes, {"do": "use_pass"}, "dark", "", pl.passes > 0)])
 				action_box.add_child(_btn("Coba dadu kembar", {"do": "roll"}, "primary", "dices"))
 			else:
-				action_box.add_child(_player_heading(p, pl.name, _build_hint(p, "Jalan lagi!" if game.doubles > 0 else "Giliranmu")))
-				var b := _btn("Lempar dadu", {"do": "roll"}, "primary", "dices")
-				b.custom_minimum_size.y = 140
-				b.add_theme_font_size_override("font_size", 46)
-				action_box.add_child(b)
+				_dock(Ui.CORAL, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
 		RintisGame.Phase.BUY:
 			var i: int = pl.pos
 			action_box.add_child(_tile_heading(i, _tile_sub(i)))
@@ -417,20 +455,12 @@ func _show_actions(p: int) -> void:
 			_buttons([Ui.button("Jual aset", open_assets, "plain", "building-2", 36),
 				_btn("Bayar", {"do": "settle"}, "primary", "", pl.cash >= due)])
 		RintisGame.Phase.MANAGE:
-			action_box.add_child(_player_heading(p, pl.name, _build_hint(p, "Ada lagi sebelum selesai?")))
-			_buttons([Ui.button("Aset", open_assets, "plain", "building-2", 36), _btn("Selesai", {"do": "end_turn"}, "primary", "check")])
+			_dock(Ui.GREEN, Ui.icon_rect("check", 184), {"do": "end_turn"}, "Selesai giliran")
 		RintisGame.Phase.TRADE:
 			var tr := game.trade
 			action_box.add_child(_tile_heading(tr.tile, "%s menawar kotamu" % game.players[tr.from].name))
 			action_box.add_child(Ui.label("%s, jual seharga %s? Harga aslinya %d jt." % [pl.name, RintisGame.money(tr.amount), Board.price(tr.tile)], 34, Ui.INK, 700, true))
 			_buttons([_btn("Tolak", {"do": "reject"}, "plain"), _btn("Jual", {"do": "accept"})])
-
-
-func _build_hint(p: int, fallback: String) -> String:
-	var n := 0
-	for i in Board.SIZE:
-		n += int(game.can_build(p, i))
-	return "%d kota siap dibangun" % n if n else fallback
 
 
 func _tile_sub(i: int) -> String:
@@ -568,14 +598,7 @@ func _special_text(i: int) -> String:
 
 
 func open_assets() -> void:
-	var p := _human_actor()
-	if p < 0:
-		for k in game.players.size():
-			if not game.players[k].bot and not game.players[k].out:
-				p = k
-				break
-	if p < 0:
-		p = game.current
+	var p := _human_player()
 	var pl := game.players[p]
 	var s := Sheet.new("Aset %s" % pl.name, Ui.PLAYER_ICONS[pl.token], Ui.PLAYER_COLORS[pl.token])
 	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Cadangan: %d." % [RintisGame.money(game.net_worth(p)), RintisGame.money(pl.cash), pl.passes], 34, Ui.INK_SOFT, 600, true))
@@ -609,7 +632,7 @@ func _asset_row(p: int, i: int) -> Control:
 	c.add_child(Ui.label("%s, sewa %d jt" % [state, game.rent(i)], 30, Ui.INK_SOFT, 600))
 	h.add_child(c)
 	if game.can_build(p, i):
-		h.add_child(Ui.badge("house", 72, Ui.MANGO))
+		h.add_child(Ui.badge("arrow-up", 72, Ui.GREEN, Color.WHITE))
 	h.add_child(Ui.icon_rect("arrow-right", 44, Ui.INK_SOFT))
 	return b
 
@@ -637,7 +660,7 @@ func _fill_dice_log(v: VBoxContainer) -> void:
 		c.add_child(Ui.centered(Ui.label("%d%%" % roundi(100.0 * count[k] / total), 30, Ui.INK, 700)))
 		var bar := Panel.new()
 		bar.custom_minimum_size.y = 6 + 180.0 * count[k] / peak
-		bar.add_theme_stylebox_override("panel", Ui.box(Ui.TEAL_MID, 10))
+		bar.add_theme_stylebox_override("panel", Ui.box(Ui.BLUE, 10))
 		c.add_child(bar)
 		c.add_child(Ui.centered(Ui.label(str(k + 1), 34, Ui.INK, 800)))
 		bars.add_child(c)
@@ -671,7 +694,7 @@ func _fill_dice_log(v: VBoxContainer) -> void:
 
 
 func open_menu() -> void:
-	var s := Sheet.new("Menu", "menu", Ui.TEAL_MID, Color.WHITE)
+	var s := Sheet.new("Menu", "menu", Ui.MANGO, Ui.INK)
 	var toggle := func(key: String) -> void:
 		main.settings[key] = not main.settings[key]
 		main.save_settings()
@@ -684,6 +707,9 @@ func open_menu() -> void:
 
 func _show_results() -> void:
 	main.sfx("win")
+	board.overview = false
+	board.follow(game.winner)
+	await _wait(1.6)
 	_say("%s menang!" % game.players[game.winner].name)
 	var s := Sheet.new("%s menang!" % game.players[game.winner].name, "trophy", Ui.MANGO, Ui.INK, false)
 	s.body.add_child(Ui.label(game.end_reason + ".", 34, Ui.INK_SOFT, 600, true))

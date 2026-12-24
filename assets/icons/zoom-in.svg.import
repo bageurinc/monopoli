@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crgu4bqa1xmll"
-path="res://.godot/imported/skyline.svg-023b0ca384ab404216f109ae06e6aa9f.ctex"
+uid="uid://domudok8inug3"
+path="res://.godot/imported/zoom-in.svg-96c81ead79038b49c8e7f7fb36d01d44.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/skyline.svg"
-dest_files=["res://.godot/imported/skyline.svg-023b0ca384ab404216f109ae06e6aa9f.ctex"]
+source_file="res://assets/icons/zoom-in.svg"
+dest_files=["res://.godot/imported/zoom-in.svg-96c81ead79038b49c8e7f7fb36d01d44.ctex"]
 
 [params]
 

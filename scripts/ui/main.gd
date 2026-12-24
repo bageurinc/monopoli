@@ -6,6 +6,7 @@ const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "t
 
 var settings := {"sound": true, "fast": false}
 var screen: Control
+var world: World
 var _players := {}
 var _last_setup: Array = []
 var _last_limit := 0
@@ -16,6 +17,9 @@ func _ready() -> void:
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_PATH)) if FileAccess.file_exists(SETTINGS_PATH) else null
 	if raw is Dictionary:
 		settings.merge(raw, true)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
+	world = World.new()
+	add_child(world)
 	for s in SOUNDS:
 		var a := AudioStreamPlayer.new()
 		a.stream = load("res://assets/sfx/%s.wav" % s)
@@ -44,6 +48,7 @@ func _switch(s: Control) -> void:
 
 
 func show_menu() -> void:
+	world.show_menu()
 	var m := MenuScreen.new()
 	m.has_save = GameScreen.load_save() != null
 	m.play_pressed.connect(show_setup)
@@ -74,6 +79,7 @@ func play(g: RintisGame) -> void:
 	var s := GameScreen.new()
 	s.game = g
 	s.main = self
+	s.board = world
 	s.exit_pressed.connect(show_menu)
 	s.replay_pressed.connect(func() -> void: start_new(_last_setup, _last_limit))
 	_switch(s)

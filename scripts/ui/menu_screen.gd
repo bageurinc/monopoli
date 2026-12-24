@@ -9,45 +9,27 @@ var has_save := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(Ui.kawung())
-	var sea := ColorRect.new()
-	sea.color = Color("0a3239")
-	sea.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	sea.anchor_top = 0.5
-	add_child(sea)
-	var art := TextureRect.new()
-	art.texture = preload("res://assets/art/skyline.svg")
-	art.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-	art.set_anchors_and_offsets_preset(PRESET_CENTER)
-	art.anchor_left = 0.0
-	art.anchor_right = 1.0
-	art.anchor_top = 0.5
-	art.anchor_bottom = 0.5
-	art.offset_top = -520
-	art.offset_bottom = 240
-	art.offset_left = 0
-	art.offset_right = 0
-	add_child(art)
-
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var safe := Ui.safe_margins(self)
 	for side in ["left", "right"]:
 		m.add_theme_constant_override("margin_" + side, 72)
-	m.add_theme_constant_override("margin_top", 120 + int(safe.top))
-	m.add_theme_constant_override("margin_bottom", 72 + int(safe.bottom))
+	m.add_theme_constant_override("margin_top", 110 + int(safe.top))
+	m.add_theme_constant_override("margin_bottom", 64 + int(safe.bottom))
 	add_child(m)
 	var v := Ui.col(24)
 	m.add_child(v)
-	var title := Ui.centered(Ui.label("Petak Rintis", 148, Ui.CREAM, 800))
+	var title := Ui.outlined("Petak\nRintis", 210, Color.WHITE, Ui.CORAL)
+	title.add_theme_constant_override("line_spacing", -60)
 	v.add_child(title)
-	v.add_child(Ui.centered(Ui.label("Generasi Teknologi Indonesia", 44, Ui.MANGO, 700)))
+	v.add_child(Ui.outlined("Generasi Teknologi Indonesia", 48, Ui.MANGO))
 	v.add_child(Ui.spacer())
 	if has_save:
-		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 44))
-	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save else "primary", "dices", 44))
-	v.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "dark", "circle-help", 44))
-	var note := Ui.centered(Ui.label("Semua pemain memakai aturan dan peluang dadu yang sama. Tidak ada yang bisa membeli kemenangan.", 32, Color(Ui.CREAM, 0.8), 500, true))
+		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
+	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save else "primary", "dices", 46))
+	v.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 46))
+	var note := Ui.card(36, 22)
+	note.add_child(Ui.centered(Ui.label("Dadu adil untuk semua. Kemenangan tidak bisa dibeli.", 32, Ui.INK, 500, true)))
 	v.add_child(note)
 
 
@@ -65,7 +47,7 @@ static func rules_sheet() -> Sheet:
 	]
 	for r in rules:
 		var h := Ui.row(24)
-		var b := Ui.badge(r[0], 84, Ui.TEAL, Ui.MANGO)
+		var b := Ui.badge(r[0], 84, Ui.BLUE, Color.WHITE)
 		b.size_flags_vertical = SIZE_SHRINK_BEGIN
 		h.add_child(b)
 		var c := Ui.col(4)
