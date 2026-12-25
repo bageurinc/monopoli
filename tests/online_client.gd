@@ -41,6 +41,12 @@ func _drive() -> void:
 	while not main.screen is GameScreen:
 		await process_frame
 	var s: GameScreen = main.screen
+	# Chat lewat tombol dan kolom ketiknya sendiri.
+	var mine := "Halo dari %s" % ("Ani" if host else "Budi")
+	s._chat.toggle()
+	s._chat._input.text = mine
+	s._chat._send_typed()
+	s._chat.close()
 	while s.game.phase != RintisGame.Phase.OVER or s._sheet == null:
 		await process_frame
 		if s._awaiting:
@@ -56,6 +62,13 @@ func _drive() -> void:
 				main.room._ws.close()
 	if s.game.rng.seed_hex.sha256_text() != s.game.rng.commitment() or s.game.rng.seed_hex == "":
 		return _fail("kunci dadu tidak dibuka")
+	# Pesan sebelum sambungan putus masih ada, dan yang belum dibaca terhitung.
+	var texts: Array = main.room.chat.map(func(m: Dictionary) -> String: return m.text)
+	if not (texts.has("Halo dari Ani") and texts.has("Halo dari Budi")):
+		return _fail("isi chat: %s" % [texts])
+	s._chat.open()
+	if main.room.chat_unread() != 0 or s._chat._messages.get_child_count() != 2 or s._chat._input.text != "":
+		return _fail("panel chat tidak sesuai isinya")
 	var rolls := s.game.rolls.size()
 	var winner: String = s.game.players[s.game.winner].name
 	# Main lagi: kembali ke ruang tunggu yang sama, lalu mulai permainan baru.

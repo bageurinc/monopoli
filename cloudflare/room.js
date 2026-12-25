@@ -14,6 +14,10 @@ const THINK = 60_000; // waktu untuk satu keputusan
 const GONE = 20_000; // tenggang bagi pemain yang sambungannya putus
 const BOT_PAUSE = 600;
 const IDLE = 60 * 60_000; // ruang tunggu dan permainan yang sudah selesai
+const CHAT_LENGTH = 120; // sama dengan MAX_LENGTH di scripts/ui/chat_box.gd
+const CHAT_KEPT = 40; // pesan terakhir yang dikirim ke pemain yang baru tersambung
+const CHAT_BURST = 5; // pesan per pemain dalam CHAT_WINDOW
+const CHAT_WINDOW = 10_000;
 const PAUSED = 24 * 60 * 60_000; // permainan yang ditinggal semua pemain
 
 const ERRORS = {
@@ -32,6 +36,12 @@ function playTime(events) {
 	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.3 + 0.41 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
 }
 
+/** Emoji dibuang karena huruf di versi Chrome tidak punya gambarnya. */
+function cleanChat(raw) {
+	const text = raw.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{RI}\u20e3\ufe0f]/gu, '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim();
+	return [...text].slice(0, CHAT_LENGTH).join('').trim();
+}
+
 function randomHex(bytes) {
 	return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -39,6 +49,7 @@ function randomHex(bytes) {
 export class Room extends DurableObject {
 	constructor(ctx, env) {
 		super(ctx, env);
+		this.said = new Map(); // kunci kursi ke waktu pesan-pesan terakhirnya
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 		ctx.blockConcurrencyWhile(async () => {
 			this.room = await ctx.storage.get('room');
@@ -97,6 +108,7 @@ export class Room extends DurableObject {
 			case 'leave': return this.leave(ws, slot);
 			case 'again': return this.again();
 			case 'char': return this.pickChar(slot, m.char);
+			case 'chat': return this.chat(ws, slot, m.text);
 		}
 		if (this.room.state !== 'lobby' || slot !== this.hostSlot()) return;
 		switch (m.t) {
@@ -173,7 +185,31 @@ export class Room extends DurableObject {
 		await this.save();
 		ws.send(JSON.stringify({ t: 'joined', code: room.code, key: seat.key }));
 		this.sendRoom();
+		this.sendChat(ws, room.chat ?? [], true);
 		if (this.game) this.sendGame(ws, [], true);
+	}
+
+	/** Pesan untuk semua orang di ruangan. Ikut terhapus saat ruangan ditutup. */
+	async chat(ws, slot, raw) {
+		if (typeof raw !== 'string') return;
+		const { room } = this;
+		const { key, name, char } = room.seats[slot];
+		const text = cleanChat(raw);
+		const now = Date.now();
+		const recent = (this.said.get(key) ?? []).filter((at) => now - at < CHAT_WINDOW);
+		const note = !text ? 'Tulis pesannya dulu. Emoji belum bisa dikirim.' : recent.length >= CHAT_BURST ? 'Pelan-pelan, tunggu beberapa detik.' : '';
+		if (note) return this.send(ws, { t: 'chat_no', text: raw, note });
+		this.said.set(key, [...recent, now]);
+		const message = { id: (room.chat?.at(-1)?.id ?? 0) + 1, key, slot, name, char, text };
+		room.chat = [...(room.chat ?? []), message].slice(-CHAT_KEPT);
+		await this.save();
+		for (const other of this.ctx.getWebSockets()) this.sendChat(other, [message]);
+	}
+
+	/** Kunci kursi pengirim tidak ikut dikirim, karena bisa dipakai merebut kursinya. */
+	sendChat(ws, messages, sync = false) {
+		const mine = ws.deserializeAttachment();
+		if (mine) this.send(ws, { t: 'chat', sync, list: messages.map(({ key, ...m }) => ({ ...m, mine: key === mine })) });
 	}
 
 	/** Menghubungkan kursi dengan akun Google, supaya hasilnya masuk riwayat dan peringkat. */

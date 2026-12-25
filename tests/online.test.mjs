@@ -118,6 +118,37 @@ async function rejoin([a, b, c]) {
 	return [a, back, c];
 }
 
+/** Chat sampai ke semua orang, dibersihkan, dibatasi, dan masih ada setelah menyambung lagi. */
+async function chat([a, b, c]) {
+	const said = (x) => x.chat.map((m) => m.text);
+	b.send({ t: 'chat', text: '  Halo\u0007\n semua \u{1F44D}\u{1F3FD} ' });
+	await Promise.all([a, b, c].map((x) => x.until(() => x.chat.length === 1)));
+	assert.deepEqual(a.chat[0], { id: 1, slot: 1, name: 'Ani 2', char: 5, text: 'Halo semua', mine: false });
+	assert.equal(b.chat[0].mine, true);
+	assert.ok(!JSON.stringify([...a.inbox, ...c.inbox]).includes(b.key), 'kunci kursi tidak boleh bocor');
+	a.send({ t: 'chat', text: 5 });
+	a.send({ t: 'chat', text: '\u{1F602}' });
+	await a.until(() => a.refused);
+	assert.equal(a.refused.text, '\u{1F602}');
+	a.refused = null;
+	a.send({ t: 'chat', text: 'x'.repeat(500) });
+	for (let i = 2; i <= 6; i++) a.send({ t: 'chat', text: `pesan ${i}` });
+	await a.until(() => a.refused);
+	assert.equal(a.refused.text, 'pesan 6');
+	await c.until(() => c.chat.length === 6);
+	assert.deepEqual(said(c), ['Halo semua', 'x'.repeat(120), 'pesan 2', 'pesan 3', 'pesan 4', 'pesan 5']);
+	const outsider = new WebSocket(`${base}/api/rooms/${a.code}/ws`);
+	await new Promise((resolve) => { outsider.onopen = resolve; });
+	outsider.send(JSON.stringify({ t: 'chat', text: 'penyusup' }));
+	outsider.close();
+	b.ws.close();
+	const back = await client('').open(b.code, b.key);
+	await back.until(() => back.chat && back.game);
+	assert.deepEqual(said(back), said(c));
+	assert.deepEqual(back.chat.map((m) => m.mine), [true, false, false, false, false, false]);
+	return [a, back, c];
+}
+
 async function timeouts() {
 	const a = await client('Ani').open('new');
 	const b = await client('Budi').open(a.code);
@@ -150,7 +181,7 @@ async function timeouts() {
 
 let clients;
 for (const mode of ['klasik', 'cepat']) {
-	clients = await rejoin(await lobby(mode));
+	clients = await chat(await rejoin(await lobby(mode)));
 	const steps = await play(clients);
 	const { state } = clients[0].game;
 	console.log(`permainan ${mode} selesai dalam ${steps} langkah: ${state.end_reason}`);

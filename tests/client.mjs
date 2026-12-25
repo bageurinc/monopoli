@@ -14,6 +14,8 @@ export class Client {
 			const m = JSON.parse(e.data);
 			if (m.t === 'room') this.room = m;
 			if (m.t === 'game') this.game = m;
+			if (m.t === 'chat') this.chat = m.sync ? m.list : [...this.chat, ...m.list];
+			if (m.t === 'chat_no') this.refused = m;
 			if (m.t === 'points') this.points = m.points;
 			if (m.t === 'joined') Object.assign(this, { code: m.code, key: m.key });
 			if (m.t === 'error') this.error = m;

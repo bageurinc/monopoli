@@ -26,6 +26,7 @@ var shown_cash: Array[int] = []
 var _players_row: HBoxContainer
 var _sheet: Sheet
 var _sheet_layer: Control
+var _chat: ChatBox  ## null untuk permainan di satu perangkat
 var _awaiting := false
 var _offer_amount := 0
 
@@ -57,8 +58,10 @@ func _ready() -> void:
 	var second := Ui.row(0)
 	v.add_child(second)
 	var menu_btn := Ui.round_button("menu", Ui.MANGO, 124, open_menu)
-	menu_btn.size_flags_vertical = SIZE_SHRINK_BEGIN
-	second.add_child(menu_btn)
+	var left := Ui.col(18)
+	left.size_flags_vertical = SIZE_SHRINK_BEGIN
+	left.add_child(menu_btn)
+	second.add_child(left)
 	second.add_child(Ui.spacer())
 	var pill := Ui.card(34, 14)
 	pill.size_flags_vertical = SIZE_SHRINK_BEGIN
@@ -100,6 +103,11 @@ func _ready() -> void:
 	add_child(_sheet_layer)
 	_fx = Effects.new()
 	add_child(_fx)
+	if online:
+		_chat = ChatBox.new(online, func() -> void: main.sfx("step"))
+		_chat.toast_top = 330.0
+		add_child(_chat)
+		left.add_child(_chat.round_button(124))
 	_build_chips()
 	_fit()
 	resized.connect(_fit)
@@ -803,6 +811,8 @@ func _rent_table(i: int, current := -1) -> Control:
 # --- Lembar ----------------------------------------------------------------
 
 func _open(s: Sheet) -> void:
+	if _chat and game.phase != RintisGame.Phase.OVER:
+		_chat.close()
 	if _sheet != null:
 		_sheet.queue_free()
 	_sheet = s
@@ -813,6 +823,8 @@ func _open(s: Sheet) -> void:
 
 
 func close_sheet() -> bool:
+	if _chat and _chat.close():
+		return true
 	if _sheet == null or game.phase == RintisGame.Phase.OVER:
 		return false
 	_sheet.close()
@@ -1068,6 +1080,7 @@ func _show_results() -> void:
 		online.points_arrived.connect(show_points)
 		show_points.call()
 		s.body.add_child(gained)
+		s.body.add_child(_chat.wide_button())
 	var h := Ui.row(16)
 	h.add_child(Ui.button("Ke menu", func() -> void: exit_pressed.emit(), "plain"))
 	h.add_child(Ui.button("Main lagi", func() -> void: replay_pressed.emit(), "primary", "play"))
