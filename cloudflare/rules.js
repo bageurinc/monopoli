@@ -656,7 +656,7 @@ export class Game {
 		const pl = this.players[p];
 		this.tiles.forEach((t, i) => {
 			if (t.owner !== p) return;
-			pl.cash += t.level * half(this.defs[i].build ?? 0);
+			this.cash(-1, p, t.level * half(this.defs[i].build ?? 0));
 			t.level = 0;
 			t.owner = creditor;
 			if (creditor < 0) t.pawned = false;

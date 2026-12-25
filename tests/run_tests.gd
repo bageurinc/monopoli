@@ -347,3 +347,31 @@ func test_save_does_not_change_outcome() -> void:
 		b.apply(Bot.choose(b))
 	eq(b.winner, a.winner, "pemenang sama")
 	eq(b.rolls, a.rolls, "lemparan sama")
+
+
+## Layar menghitung uang dari kejadian "cash", jadi jumlahnya harus selalu cocok,
+## termasuk saat pemain yang punya bangunan bangkrut.
+func test_cash_events_match_cash() -> void:
+	var wrong := 0
+	var bankrupt := 0
+	for n in 40:
+		var g := RintisGame.new()
+		g.start(range(4).map(func(i: int) -> Dictionary: return {"name": "P%d" % i, "bot": true, "token": i, "char": i}), 0, "kas%d" % n, Board.MODES[n % 2])
+		var shown := g.players.map(func(p: Dictionary) -> int: return p.cash)
+		for s in 1500:
+			for e in g.take_events():
+				if e.t == "cash":
+					if e.from >= 0:
+						shown[e.from] -= e.amount
+					if e.to >= 0:
+						shown[e.to] += e.amount
+				elif e.t == "bankrupt":
+					bankrupt += 1
+			if shown != g.players.map(func(p: Dictionary) -> int: return p.cash):
+				wrong += 1
+				break
+			if g.phase == RintisGame.Phase.OVER:
+				break
+			g.apply(Bot.choose(g))
+	check(bankrupt > 10, "ada pemain yang bangkrut")
+	eq(wrong, 0, "permainan yang uangnya tidak cocok dengan kejadian")

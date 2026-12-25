@@ -685,7 +685,7 @@ func _bankrupt(p: int, creditor: int) -> void:
 		if tiles[i].owner != p:
 			continue
 		if tiles[i].level > 0:
-			players[p].cash += tiles[i].level * (board.build_cost(i) / 2)
+			_cash(-1, p, tiles[i].level * (board.build_cost(i) / 2))
 			tiles[i].level = 0
 		tiles[i].owner = creditor
 		if creditor < 0:
