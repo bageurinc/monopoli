@@ -914,8 +914,16 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 
 
 ## Dadu dilempar ke sisi dalam papan dekat bidak dan berhenti di angka dari mesin aturan.
-func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
+## power 0 menggulirkannya pelan dari dekat, 1 melemparnya tinggi dengan banyak pantulan.
+func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5, on_throw := Callable()) -> void:
 	await follow(p)
+	if on_throw.is_valid():
+		on_throw.call()
+	time *= lerpf(0.75, 1.45, power)
+	var land := lerpf(0.6, 0.4, power)
+	var bounces := roundi(lerpf(1.0, 4.0, power))
+	var height := lerpf(0.45, 2.5, power)
+	var spin := lerpf(4.0, 21.0, power)
 	var i := token_tile[p]
 	var side := Basis(Vector3.UP, side_yaw(i))
 	var mid := tile_pos(i) + side * Vector3(0.0, 0, 2.35)
@@ -925,17 +933,18 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 	for k in 2:
 		var die := _dice[k]
 		var to := mid + side * Vector3((k - 0.5) * 1.52 * _die_size(), 0.626 * _die_size(), 0.35 * k)
-		var from := to + side * Vector3(-2.5 + k, 6.5, 4.0)
+		var from := to + side * Vector3(lerpf(-1.2, -4.2, power) + k, lerpf(2.6, 9.5, power), lerpf(2.4, 5.6, power))
 		var final := Basis(Vector3.UP, (_map_yaw() if _whole() else CAM_YAW) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
 		die.visible = true
 		var tw := create_tween()
 		tw.tween_method(func(t: float) -> void:
-			var fall := minf(t / 0.55, 1.0)
-			var bounce := absf(sin((t - 0.55) / 0.45 * PI * 2)) * 1.1 * (1.0 - t) * 2.0 if t > 0.55 else 0.0
+			var fall := minf(t / land, 1.0)
+			var after := maxf((t - land) / (1.0 - land), 0.0)
+			var bounce := absf(sin(after * PI * bounces)) * height * (1.0 - after) * (1.0 - after)
 			var slide := 1.0 - (1.0 - t) * (1.0 - t)
 			die.position = Vector3(lerpf(from.x, to.x, slide), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, slide))
-			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * _die_size()), 0.0, 1.0, time)
+			die.basis = (Basis(axis, (1.0 - slide) * spin) * final).scaled(Vector3.ONE * _die_size()), 0.0, 1.0, time)
 		tws.append(tw)
 	await tws[1].finished
 

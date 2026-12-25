@@ -131,15 +131,40 @@ func _fit() -> void:
 
 
 var _primary: Button
+var _meter: ThrowMeter
+## Tenaga lemparan pemain di perangkat ini, 0 pelan sampai 1 kencang.
+var _power := 0.5
+
+
+## Tombol dadu: tahan untuk mengisi tenaga, lepas untuk melempar.
+func _throwable(b: Button, caption: Label = null, shaken: Control = null) -> void:
+	_meter = ThrowMeter.attach(b, caption, shaken)
+	_meter.thrown.connect(func(power: float) -> void:
+		_power = power
+		if power >= 0.34 and not main.settings.get("held", false):
+			main.settings.held = true
+			main.save_settings()
+		act({"do": "roll"}))
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.is_pressed() or e.is_echo():
+	if e.is_echo():
+		return
+	if e.keycode in [KEY_SPACE, KEY_ENTER]:
+		var meter: ThrowMeter = _meter if is_instance_valid(_meter) else null
+		if meter and not e.is_pressed():
+			if meter.held:
+				meter.stop()
+				meter.thrown.emit(meter.power)
+		elif e.is_pressed() and _sheet == null:
+			if meter:
+				meter.begin()
+			elif is_instance_valid(_primary) and not _primary.disabled:
+				_primary.pressed.emit()
+		return
+	if not e.is_pressed():
 		return
 	match e.keycode:
-		KEY_SPACE, KEY_ENTER:
-			if _sheet == null and is_instance_valid(_primary) and not _primary.disabled:
-				_primary.pressed.emit()
 		KEY_ESCAPE:
 			if not close_sheet() and _sheet == null:
 				open_menu()
@@ -408,8 +433,11 @@ func _play_events() -> void:
 				_say(_turn_text(e.p))
 				await _wait(0.3)
 			"roll":
-				main.sfx("dice")
-				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed())
+				# Bot melempar dengan tenaga acak. Tenaga pemain lain tidak dikirim.
+				var own: bool = e.p == online.me if online else not game.players[e.p].bot
+				var power := _power if own else randf_range(0.15, 0.85) if game.players[e.p].bot else 0.5
+				_power = 0.5
+				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed(), power, func() -> void: main.sfx("dice", lerpf(-7.0, 4.0, power)))
 				_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
@@ -594,7 +622,10 @@ func _dock(color: Color, center: Control, action: Dictionary, caption: String) -
 	h.add_child(Ui.spacer())
 	var mid := Ui.col(10)
 	h.add_child(mid)
-	var big := Ui.round_button("", color, 300, act.bind(action))
+	var throwing: bool = action.get("do") == "roll"
+	var big := Ui.round_button("", color, 300, func() -> void:
+		if not throwing:
+			act(action))
 	big.disabled = action.is_empty()
 	_primary = big
 	center.set_anchors_and_offsets_preset(PRESET_CENTER)
@@ -608,8 +639,17 @@ func _dock(color: Color, center: Control, action: Dictionary, caption: String) -
 	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 34
 	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
 	cap.size_flags_horizontal = SIZE_SHRINK_CENTER
-	cap.add_child(Ui.label(caption, 36, Ui.INK, 700))
+	var cap_label := Ui.centered(Ui.label(caption, 36, Ui.INK, 700))
+	cap.add_child(cap_label)
+	if throwing:
+		_throwable(big, cap_label, center)
 	mid.add_child(cap)
+	# Petunjuk ini hilang setelah pemain pernah menahan tombolnya.
+	if throwing and not main.settings.get("held", false):
+		var hint := Ui.centered(Ui.label("Tahan untuk lebih kencang", 27, Color.WHITE, 700))
+		hint.add_theme_constant_override("outline_size", 12)
+		hint.add_theme_color_override("font_outline_color", Ui.INK)
+		mid.add_child(hint)
 	h.add_child(Ui.spacer())
 	h.add_child(Ui.round_button("history", Ui.GREEN, 148, open_dice_log))
 
@@ -684,7 +724,9 @@ func _show_actions(p: int) -> void:
 				action_box.add_child(_player_heading(p, pl.name, "Di penjara, percobaan %d dari 3" % (pl.server + 1)))
 				_buttons([_btn("Bayar 50 jt", {"do": "pay_server"}, "dark", "", pl.cash >= Board.SERVER_FEE),
 					_btn("Kartu (%d)" % pl.passes, {"do": "use_pass"}, "dark", "", pl.passes > 0)])
-				action_box.add_child(_btn("Coba dadu kembar", {"do": "roll"}, "primary", "dices"))
+				var b := Ui.button("Coba dadu kembar", func() -> void: pass, "primary", "dices", 36)
+				action_box.add_child(b)
+				_throwable(b)
 			else:
 				_dock(Ui.CORAL, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
 		RintisGame.Phase.BUY:

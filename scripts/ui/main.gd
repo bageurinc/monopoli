@@ -2,6 +2,7 @@ extends Control
 ## Berpindah antar layar, menyimpan pengaturan, dan memutar suara.
 
 const SETTINGS_PATH := "user://settings.json"
+const VOLUME := -8.0  ## desibel
 const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "turn", "dice"]
 
 var settings := {"sound": true, "pace": "santai", "still": false}
@@ -37,7 +38,7 @@ func _ready() -> void:
 	for s in SOUNDS:
 		var a := AudioStreamPlayer.new()
 		a.stream = load("res://assets/sfx/%s.wav" % s)
-		a.volume_db = -8
+		a.volume_db = VOLUME
 		add_child(a)
 		_players[s] = a
 	var invited := OnlineRoom.invited_code()
@@ -59,8 +60,9 @@ func _fit_window() -> void:
 			show_menu.call_deferred()
 
 
-func sfx(sound: String) -> void:
+func sfx(sound: String, louder := 0.0) -> void:
 	if settings.sound:
+		_players[sound].volume_db = VOLUME + louder
 		_players[sound].play()
 
 
