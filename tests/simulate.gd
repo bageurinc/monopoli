@@ -21,6 +21,7 @@ func _init() -> void:
 	var rounds: Array[int] = []
 	var rolls := 0
 	var takeovers := 0
+	var challenges := 0
 	var stuck := 0
 	var pick := RandomNumberGenerator.new()
 	pick.seed = 11 + first
@@ -43,6 +44,7 @@ func _init() -> void:
 			var a := Bot.choose(g)
 			takeovers += int(a.do == "takeover")
 			g.apply(a)
+			challenges += g.events.filter(func(e: Dictionary) -> bool: return e.t == "challenge").size()
 			g.events.clear()
 			steps += 1
 		if g.phase != RintisGame.Phase.OVER:
@@ -63,8 +65,8 @@ func _init() -> void:
 	if mode == Board.QUICK and only < 0:
 		for c in Characters.LIST.size():
 			print("  %s menang %.1f%%" % [Characters.LIST[c].name, 100.0 * char_wins.get(c, 0) / maxi(char_games.get(c, 0), 1)])
-	print("  putaran: median %d, p90 %d; rata-rata %.0f lemparan dan %.1f ambil alih; tidak selesai %d" % [
-		rounds[rounds.size() / 2], rounds[int(rounds.size() * 0.9)], float(rolls) / games, float(takeovers) / games, stuck])
+	print("  putaran: median %d, p90 %d; rata-rata %.0f lemparan dan %.1f ambil alih, %.1f tantangan; tidak selesai %d" % [
+		rounds[rounds.size() / 2], rounds[int(rounds.size() * 0.9)], float(rolls) / games, float(takeovers) / games, float(challenges) / games, stuck])
 	for r: String in reasons:
 		print("  %s: %.0f%%" % [r, 100.0 * reasons[r] / games])
 	quit()

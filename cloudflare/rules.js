@@ -58,7 +58,7 @@ export function money(v) {
 }
 
 const SAVED = ['mode', 'players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
-	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'takeover', 'payments', 'rolls', 'winner', 'end_reason'];
+	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'takeover', 'challenge', 'last_challenge', 'payments', 'rolls', 'winner', 'end_reason'];
 const TILE_ACTIONS = new Set(['build', 'sell_level', 'pawn', 'redeem', 'offer']);
 const AMOUNT_ACTIONS = new Set(['bid', 'offer']);
 
@@ -73,7 +73,7 @@ export class Game {
 		Object.assign(g, {
 			mode, players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
 			doubles: 0, can_reroll: false, built_this_turn: [], trade_used: false, auction: {}, trade: {}, takeover: -1,
-			payments: [], rolls: [], winner: -1, end_reason: '',
+			challenge: -1, last_challenge: 0, payments: [], rolls: [], winner: -1, end_reason: '',
 		});
 		for (const idx of g.rng.shuffled(setup.length)) {
 			g.players.push({
@@ -90,7 +90,9 @@ export class Game {
 	static fromDict(d) {
 		const g = new Game();
 		g.rng = new FairRandom(d.seed, d.counter);
-		for (const key of SAVED) g[key] = d[key];
+		// Ruangan sebelum versi 0.8 belum mengenal tantangan.
+		Object.assign(g, { challenge: -1, last_challenge: 0 });
+		for (const key of SAVED) if (key in d) g[key] = d[key];
 		if (d.v === 1) {
 			// Simpanan versi 0.4 hanya mengenal aturan Klasik.
 			g.mode = 'klasik';
@@ -111,6 +113,10 @@ export class Game {
 	perk(p, what) {
 		const c = board.characters[this.players[p].char];
 		return this.quick() && c.perk === what ? c.value : 100;
+	}
+
+	challengePercent(what) {
+		return board.challenges[this.challenge]?.[what] ?? 100;
 	}
 
 	toDict() {
@@ -177,12 +183,12 @@ export class Game {
 		const def = this.defs[i];
 		return def.kind === CITY && t.owner === p && !t.pawned && t.level < board.max_level
 			&& (this.quick() ? !this.built_this_turn.length : this.clusterCount(p, def.cluster) >= 2) && p === this.current
-			&& (this.phase === Phase.ROLL || this.phase === Phase.MANAGE)
+			&& (this.phase === Phase.ROLL || this.phase === Phase.MANAGE) && !board.challenges[this.challenge]?.no_build
 			&& !this.built_this_turn.includes(i) && this.players[p].cash >= this.buildCost(p, i);
 	}
 
 	buildCost(p, i) {
-		return percent(this.defs[i].build, this.perk(p, 'build'));
+		return percent(percent(this.defs[i].build, this.perk(p, 'build')), this.challengePercent('build'));
 	}
 
 	canOffer(p, i) {
@@ -442,6 +448,7 @@ export class Game {
 		this.takeover = -1;
 		this.built_this_turn = [];
 		let n = this.current;
+		let newRound = false;
 		do {
 			n += 1;
 			if (n >= this.players.length) {
@@ -451,11 +458,40 @@ export class Game {
 					return;
 				}
 				this.round_no += 1;
+				newRound = true;
 			}
 		} while (this.players[n].out);
 		this.current = n;
 		this.phase = Phase.ROLL;
+		if (newRound) this.newRound();
 		this.emit({ t: 'turn', p: n });
+	}
+
+	newRound() {
+		this.challenge = -1;
+		if (!this.quick() || this.round_no < board.challenge_from || this.round_no - this.last_challenge < board.challenge_gap
+			|| this.round_no === this.round_limit || this.rng.nextInt(2) === 0) return;
+		this.last_challenge = this.round_no;
+		this.challenge = this.nextCard('tantangan', board.challenges.length);
+		const def = board.challenges[this.challenge];
+		this.emit({ t: 'challenge', id: this.challenge });
+		this.log(`Tantangan: ${def.name}`);
+		for (const p of this.alive()) {
+			if ('levy' in def) this.cash(p, -1, percent(this.players[p].cash, def.levy));
+			if ('ruin' in def) this.ruin(p, def.ruin);
+		}
+	}
+
+	ruin(p, which) {
+		const own = this.tiles.flatMap((t, i) => (t.owner === p && t.level > 0 && t.level < board.max_level ? [i] : []));
+		if (!own.length) return;
+		const top = Math.max(...own.map((i) => this.tiles[i].level));
+		const hit = which === 'tinggi' ? own.filter((i) => this.tiles[i].level === top) : own;
+		const i = hit[this.rng.nextInt(hit.length)];
+		this.tiles[i].level -= 1;
+		this.emit({ t: 'build', p, tile: i, level: this.tiles[i].level });
+		this.cash(-1, p, half(this.defs[i].build));
+		this.log(`Bangunan ${this.players[p].name} di ${this.defs[i].name} rusak`);
 	}
 
 	proceed() {
@@ -519,15 +555,19 @@ export class Game {
 		this.processPayments();
 	}
 
-	drawCard(deck) {
-		const cur = this.current;
-		const d = this.decks[deck];
+	nextCard(deck, count) {
+		const d = (this.decks[deck] ??= { order: [], next: 0 });
 		if (d.next >= d.order.length) {
-			d.order = this.rng.shuffled(d.order.length);
+			d.order = this.rng.shuffled(count);
 			d.next = 0;
 		}
-		const card = board.decks[deck][d.order[d.next]];
 		d.next += 1;
+		return d.order[d.next - 1];
+	}
+
+	drawCard(deck) {
+		const cur = this.current;
+		const card = board.decks[deck][this.nextCard(deck, board.decks[deck].length)];
 		this.emit({ t: 'card', p: cur, deck, text: card.text });
 		if ('cash' in card) {
 			if (card.cash > 0) this.cash(-1, cur, card.cash);
@@ -561,7 +601,7 @@ export class Game {
 			return board.net_rent[this.tiles.filter((x, k) => this.defs[k].kind === NET && x.owner === t.owner).length];
 		}
 		const full = t.level === 0 && this.clusterCount(t.owner, def.cluster) === 3;
-		return percent(def.rent[t.level] * (full ? 2 : 1), this.perk(t.owner, 'rent_in'));
+		return percent(percent(def.rent[t.level] * (full ? 2 : 1), this.challengePercent('rent')), this.perk(t.owner, 'rent_in'));
 	}
 
 	toll(p, i) {

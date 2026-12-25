@@ -56,6 +56,61 @@ func coins(from: Vector2, to: Vector2, count: int, time: float) -> void:
 		tw.tween_callback(c.queue_free)
 
 
+## Hujan deras untuk tantangan Banjir.
+func rain(time: float) -> void:
+	_tint(Color(0.12, 0.22, 0.34, 0.35), time)
+	var p := CPUParticles2D.new()
+	var drop := GradientTexture2D.new()
+	drop.width = 4
+	drop.height = 46
+	drop.gradient = Gradient.new()
+	drop.gradient.colors = PackedColorArray([Color(0.85, 0.93, 1.0, 0.75), Color(0.85, 0.93, 1.0, 0.75)])
+	p.texture = drop
+	p.amount = 160
+	p.lifetime = 1.0
+	p.preprocess = 1.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(size.x * 0.7, 40)
+	p.position = Vector2(size.x / 2, -60)
+	p.direction = Vector2(-0.12, 1)
+	p.spread = 0
+	p.gravity = Vector2.ZERO
+	p.initial_velocity_min = size.y * 1.1
+	p.initial_velocity_max = size.y * 1.6
+	p.angle_min = 7
+	p.angle_max = 7
+	_behind(p)
+	var tw := p.create_tween()
+	tw.tween_interval(time)
+	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(p.queue_free)
+
+
+## Layar meredup untuk tantangan Mati Lampu.
+func blackout(time: float) -> void:
+	_tint(Color(0.04, 0.05, 0.14, 0.6), time)
+
+
+## Cuaca berada di atas papan tetapi di bawah kartu dan tombol.
+func _behind(n: CanvasItem) -> void:
+	get_parent().add_child(n)
+	get_parent().move_child(n, 0)
+
+
+func _tint(color: Color, time: float) -> void:
+	var c := ColorRect.new()
+	c.color = color
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.modulate.a = 0.0
+	_behind(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(time)
+	tw.tween_property(c, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(c.queue_free)
+
+
 func confetti() -> void:
 	for color in COLORS:
 		var p := CPUParticles2D.new()

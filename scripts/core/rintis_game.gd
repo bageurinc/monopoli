@@ -8,7 +8,8 @@ extends RefCounted
 ## Klasik: lelang, tawar-menawar, dan membangun setelah punya 2 kota sekluster.
 ## Cepat: tanpa lelang dan tawar-menawar. Kota lawan bisa diambil alih, boleh
 ## membangun di kota mana pun, karakter punya kemampuan, dan menguasai 3 warna
-## atau satu sisi papan langsung menang.
+## atau satu sisi papan langsung menang. Sesekali datang tantangan yang menimpa
+## semua pemain (Board.CHALLENGES).
 
 enum Phase { ROLL, BUY, AUCTION, DEBT, MANAGE, TRADE, OVER, TAKEOVER }
 
@@ -24,6 +25,9 @@ const MAX_SERVER_TURNS := 3
 ## Harga ambil alih, kelipatan dari nilai kota beserta bangunannya.
 const TAKEOVER_FACTOR := 2
 const WIN_CLUSTERS := 3
+## Tantangan paling cepat datang di putaran ini, dengan jeda minimal antar tantangan.
+const CHALLENGE_FROM := 3
+const CHALLENGE_GAP := 2
 
 var mode := Board.CLASSIC:
 	set(v):
@@ -46,6 +50,9 @@ var auction := {}
 var trade := {}
 ## Kota yang baru disinggahi dan bisa ditawarkan untuk diambil alih, -1 bila tidak ada.
 var takeover := -1
+## Nomor tantangan di Board.CHALLENGES yang berlaku di putaran ini, -1 bila tidak ada.
+var challenge := -1
+var last_challenge := 0  ## putaran datangnya tantangan terakhir
 var payments: Array[Dictionary] = []
 var rolls: Array[Dictionary] = []
 var winner := -1
@@ -103,6 +110,11 @@ func perk(p: int, what: String) -> int:
 	return Characters.percent(players[p].char, what) if quick() else 100
 
 
+## Persentase dari tantangan putaran ini untuk "rent" atau "build", 100 bila tidak ada.
+func challenge_percent(what: String) -> int:
+	return Board.CHALLENGES[challenge].get(what, 100) if challenge >= 0 else 100
+
+
 func alive() -> Array[int]:
 	var out: Array[int] = []
 	for i in players.size():
@@ -154,6 +166,8 @@ func build_block_reason(p: int, i: int) -> String:
 		return "Butuh 2 kota sewarna"
 	if p != current or phase not in [Phase.ROLL, Phase.MANAGE]:
 		return "Tunggu giliranmu"
+	if challenge >= 0 and Board.CHALLENGES[challenge].has("no_build"):
+		return "Izin dipersulit putaran ini"
 	if i in built_this_turn or (quick() and not built_this_turn.is_empty()):
 		return "Maksimal 1 bangunan per giliran" if quick() else "Maksimal 1 tingkat per giliran"
 	if players[p].cash < build_cost(p, i):
@@ -162,7 +176,7 @@ func build_block_reason(p: int, i: int) -> String:
 
 
 func build_cost(p: int, i: int) -> int:
-	return Board.percent(board.build_cost(i), perk(p, "build"))
+	return Board.percent(Board.percent(board.build_cost(i), perk(p, "build")), challenge_percent("build"))
 
 
 func can_offer(p: int, i: int) -> bool:
@@ -437,6 +451,7 @@ func _next_turn() -> void:
 	takeover = -1
 	built_this_turn.clear()
 	var n := current
+	var new_round := false
 	while true:
 		n += 1
 		if n >= players.size():
@@ -445,11 +460,57 @@ func _next_turn() -> void:
 				_finish_by_wealth()
 				return
 			round_no += 1
+			new_round = true
 		if not players[n].out:
 			break
 	current = n
 	phase = Phase.ROLL
+	if new_round:
+		_new_round()
 	_emit({"t": "turn", "p": current})
+
+
+## Tantangan lama berakhir, dan mungkin datang yang baru. Hanya terjadi di awal
+## putaran supaya urutan main tidak berpengaruh, dan tidak di putaran terakhir
+## karena tidak ada waktu lagi untuk memperbaiki.
+func _new_round() -> void:
+	challenge = -1
+	if (not quick() or round_no < CHALLENGE_FROM or round_no - last_challenge < CHALLENGE_GAP
+			or round_no == round_limit or rng.next_int(2) == 0):
+		return
+	last_challenge = round_no
+	challenge = _next_card("tantangan", Board.CHALLENGES.size())
+	var def := Board.CHALLENGES[challenge]
+	_emit({"t": "challenge", "id": challenge})
+	_log("Tantangan: %s" % def.name)
+	for p in alive():
+		if def.has("levy"):
+			_cash(p, -1, Board.percent(players[p].cash, def.levy))
+		if def.has("ruin"):
+			_ruin(p, def.ruin)
+
+
+## Satu bangunan pemain p turun satu tingkat, dan bantuan darurat mengganti
+## separuh biaya bangunnya. Ikon Kota tahan bencana.
+func _ruin(p: int, which: String) -> void:
+	var hit: Array[int] = []
+	var top := 1
+	for i in Board.SIZE:
+		var level: int = tiles[i].level
+		if tiles[i].owner != p or level < 1 or level >= Board.MAX_LEVEL:
+			continue
+		if which == "tinggi" and level > top:
+			hit.clear()
+			top = level
+		if which != "tinggi" or level == top:
+			hit.append(i)
+	if hit.is_empty():
+		return
+	var i := hit[rng.next_int(hit.size())]
+	tiles[i].level -= 1
+	_emit({"t": "build", "p": p, "tile": i, "level": tiles[i].level})
+	_cash(-1, p, board.build_cost(i) / 2)
+	_log("Bangunan %s di %s rusak" % [players[p].name, board.tiles[i].name])
 
 
 func _continue() -> void:
@@ -510,14 +571,19 @@ func _land() -> void:
 	_process_payments()
 
 
+## Kartu teratas dari tumpukan berisi count kartu, dikocok ulang bila habis.
+func _next_card(deck: String, count: int) -> int:
+	var d: Dictionary = decks.get_or_add(deck, {"order": [], "next": 0})
+	if d.next >= d.order.size():
+		d.order = rng.shuffled(count)
+		d.next = 0
+	d.next += 1
+	return d.order[d.next - 1]
+
+
 ## true bila kartu memindahkan pemain dan petak baru sudah diproses.
 func _draw_card(deck: String) -> bool:
-	var d: Dictionary = decks[deck]
-	if d.next >= d.order.size():
-		d.order = rng.shuffled(d.order.size())
-		d.next = 0
-	var card: Dictionary = Board.DECKS[deck][d.order[d.next]]
-	d.next += 1
+	var card: Dictionary = Board.DECKS[deck][_next_card(deck, Board.DECKS[deck].size())]
 	_emit({"t": "card", "p": current, "deck": deck, "text": card.text})
 	if card.has("cash"):
 		if card.cash > 0:
@@ -570,7 +636,7 @@ func rent(i: int) -> int:
 	# Kluster lengkap: sewa lahan kosong dua kali lipat.
 	if t.level == 0 and cluster_count(t.owner, def.cluster) == 3:
 		r *= 2
-	return Board.percent(r, perk(t.owner, "rent_in"))
+	return Board.percent(Board.percent(r, challenge_percent("rent")), perk(t.owner, "rent_in"))
 
 
 ## Sewa yang benar-benar dibayar pemain p, setelah kemampuan karakternya.
@@ -771,7 +837,7 @@ static func money(v: int) -> String:
 
 const _SAVED: Array[String] = ["mode", "players", "tiles", "decks", "phase", "current", "round_no",
 	"round_limit", "doubles", "can_reroll", "built_this_turn", "trade_used", "auction",
-	"trade", "takeover", "payments", "rolls", "winner", "end_reason"]
+	"trade", "takeover", "challenge", "last_challenge", "payments", "rolls", "winner", "end_reason"]
 
 
 func to_dict() -> Dictionary:
@@ -794,6 +860,8 @@ static func from_dict(d: Dictionary) -> RintisGame:
 		_upgrade(d)
 	if d.get("v", 0) != 2:
 		return null
+	# Simpanan sebelum versi 0.8 belum mengenal tantangan.
+	d.merge({"challenge": -1, "last_challenge": 0})
 	var g := RintisGame.new()
 	g.rng = FairRandom.new(d.seed) if d.seed != "" else FairRandom.hidden(d.commitment)
 	g.rng.counter = d.counter

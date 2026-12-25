@@ -63,7 +63,7 @@
 		},
 		{
 			"perk": "start",
-			"value": 120
+			"value": 115
 		},
 		{
 			"perk": "fee",
@@ -71,7 +71,7 @@
 		},
 		{
 			"perk": "takeover",
-			"value": 70
+			"value": 65
 		}
 	],
 	"boards": {
@@ -964,5 +964,51 @@
 				"per_level": 15
 			}
 		]
-	}
+	},
+	"challenges": [
+		{
+			"name": "Izin Dipersulit",
+			"icon": "file-lock",
+			"no_build": true,
+			"text": "Berkas izin menumpuk di meja petugas. Putaran ini tidak ada yang bisa membangun."
+		},
+		{
+			"name": "Banjir",
+			"icon": "cloud-rain",
+			"ruin": "acak",
+			"text": "Air naik semalaman. Satu bangunan acak milik tiap pemain turun satu tingkat."
+		},
+		{
+			"name": "Gempa Bumi",
+			"icon": "activity",
+			"ruin": "tinggi",
+			"text": "Tanah berguncang. Bangunan tertinggi milik tiap pemain turun satu tingkat."
+		},
+		{
+			"name": "Mati Lampu",
+			"icon": "zap-off",
+			"rent": 50,
+			"text": "Listrik padam, toko sepi. Putaran ini semua sewa tinggal separuh."
+		},
+		{
+			"name": "Harga Semen Naik",
+			"icon": "trending-up",
+			"build": 150,
+			"text": "Bahan bangunan langka. Putaran ini biaya bangun naik 50%."
+		},
+		{
+			"name": "Musim Mudik",
+			"icon": "luggage",
+			"rent": 150,
+			"text": "Semua kota penuh pemudik. Putaran ini semua sewa naik 50%."
+		},
+		{
+			"name": "Iuran Dadakan",
+			"icon": "hand-coins",
+			"levy": 10,
+			"text": "Ada iuran mendadak. Tiap pemain membayar 10% dari uang tunainya."
+		}
+	],
+	"challenge_from": 3,
+	"challenge_gap": 2
 }

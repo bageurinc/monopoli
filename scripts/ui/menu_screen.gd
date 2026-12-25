@@ -83,6 +83,7 @@ static func rules_sheet() -> Sheet:
 		["trophy", "Mode Cepat: menang langsung", "Kuasai 3 warna, atau semua kota di satu sisi papan. Kota yang digadai tidak dihitung."],
 		["flag", "Mode Cepat: ambil alih", "Setelah membayar sewa, kota lawan boleh direbut dengan membayar dua kali nilai kota dan bangunannya. Kota yang sudah punya Ikon Kota aman."],
 		["users", "Mode Cepat: karakter", "Tiap karakter punya satu kemampuan kecil. Semuanya gratis dan terbuka sejak awal. Di Klasik karakter hanya penampilan."],
+		["zap", "Mode Cepat: tantangan", "Mulai putaran 3 bisa datang banjir, gempa, izin dipersulit, dan lainnya. Selalu menimpa semua pemain sekaligus di awal putaran."],
 		["dices", "Jalan", "Lempar dua dadu: ketuk untuk pelan, tahan lalu lepas untuk kencang. Angkanya tetap acak. Dadu kembar berarti jalan lagi, tetapi tiga kali kembar langsung ke Penjara. Lewat Mulai dapat 300 jt di Mode Cepat dan 200 jt di Klasik."],
 		["banknote", "Kota", "Berhenti di kota kosong? Beli, atau lewati. Di Klasik, kota yang dilewati dilelang. Lawan yang berhenti di kotamu membayar sewa."],
 		["house", "Bangun", "Mulai dari Warung, lalu Ruko, Gedung, dan Ikon Kota (bangunan khas kota itu). Mode Cepat: di kota mana pun, satu bangunan per giliran. Klasik: butuh 2 dari 3 kota sewarna, satu tingkat per kota tiap giliran."],

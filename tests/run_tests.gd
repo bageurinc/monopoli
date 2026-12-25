@@ -252,6 +252,101 @@ func test_win_side() -> void:
 	eq([g.phase, g.winner], [RintisGame.Phase.OVER, 0], "menang satu sisi")
 
 
+## Memulai putaran berikutnya dengan tantangan tertentu.
+func strike(g: RintisGame, challenge_name: String) -> void:
+	var id := Board.CHALLENGES.find_custom(func(c: Dictionary) -> bool: return c.name == challenge_name)
+	while true:
+		g.round_no = 5
+		g.last_challenge = 0
+		g.decks.tantangan = {"order": [id], "next": 0}
+		g._new_round()
+		if g.challenge >= 0:
+			return
+
+
+func test_challenge_ruin_hits_everyone_once() -> void:
+	for name in ["Banjir", "Gempa Bumi"]:
+		var g := quick_game([0, 1, 2])
+		for i in [1, 2, 3]:
+			g.tiles[i].owner = 0
+			g.tiles[i].level = i
+		g.tiles[31].owner = 1
+		g.tiles[31].level = Board.MAX_LEVEL
+		g.tiles[30].owner = 1
+		g.tiles[30].level = 1
+		g.tiles[29].owner = 2
+		var cash := g.players.map(func(p: Dictionary) -> int: return p.cash)
+		var worth := g.net_worth(0)
+		strike(g, name)
+		eq(g.tiles[1].level + g.tiles[2].level + g.tiles[3].level, 5, "satu tingkat hilang")
+		if name == "Gempa Bumi":
+			eq(g.tiles[3].level, 2, "yang tertinggi kena")
+		eq([g.tiles[30].level, g.tiles[31].level], [0, Board.MAX_LEVEL], "Ikon Kota tahan bencana")
+		eq(g.players[1].cash, cash[1] + g.board.build_cost(30) / 2, "bantuan separuh biaya")
+		check(g.net_worth(0) < worth, "tetap rugi")
+		eq(g.players[2].cash, cash[2], "tanpa bangunan tidak kena")
+		eq(g.phase, RintisGame.Phase.ROLL, "giliran tetap dimulai")
+
+
+func test_challenge_changes_prices_for_one_round() -> void:
+	var g := quick_game([1, 0])
+	g.tiles[31].owner = 0
+	g.tiles[31].level = 1
+	var rent := g.rent(31)
+	var cost := g.build_cost(0, 31)
+	strike(g, "Mati Lampu")
+	check(g.rent(31) < rent * 0.55, "sewa separuh")
+	strike(g, "Musim Mudik")
+	check(g.rent(31) > rent * 1.45, "sewa naik")
+	strike(g, "Harga Semen Naik")
+	eq([g.rent(31), g.build_cost(0, 31)], [rent, Board.percent(cost, 150)], "biaya bangun naik")
+	strike(g, "Izin Dipersulit")
+	check(not g.apply({"do": "build", "tile": 31}), "tidak bisa membangun")
+	g.phase = RintisGame.Phase.MANAGE
+	g.apply({"do": "end_turn"})
+	check(g.challenge >= 0, "pemain berikutnya juga kena")
+	g.phase = RintisGame.Phase.MANAGE
+	g.apply({"do": "end_turn"})
+	eq([g.challenge, g.current], [-1, 0], "berakhir setelah satu putaran")
+	check(g.apply({"do": "build", "tile": 31}), "bisa membangun lagi")
+	eq(g.rent(31) > rent, true, "sewa normal")
+
+
+func test_challenge_levy_is_proportional() -> void:
+	var g := quick_game([1, 0, 2])
+	for p in 3:
+		g.players[p].cash = [1000, 100, 0][p]
+	strike(g, "Iuran Dadakan")
+	eq(g.players.map(func(p: Dictionary) -> int: return p.cash), [900, 90, 0], "10% uang tunai")
+
+
+func test_challenge_schedule() -> void:
+	var seen := {}
+	for s in 60:
+		var mode: String = Board.MODES[s % 2]
+		var g := new_game(3, 20, "tantangan%d" % s, mode)
+		var last := 0
+		while g.phase != RintisGame.Phase.OVER:
+			var before := g.round_no
+			g.apply(Bot.choose(g))
+			for e in g.take_events():
+				if e.t != "challenge":
+					continue
+				seen[e.id] = true
+				check(mode == Board.QUICK, "Klasik tanpa tantangan")
+				check(g.round_no == before + 1 and g.round_no >= 3 and g.round_no < 20 and g.round_no - last >= 2, "jadwal")
+				last = g.round_no
+	eq(seen.size(), Board.CHALLENGES.size(), "semua tantangan muncul")
+
+
+func test_save_without_challenges() -> void:
+	var d := quick_game([0, 1]).to_dict()
+	d.erase("challenge")
+	d.erase("last_challenge")
+	var g := RintisGame.from_dict(d)
+	eq([g.challenge, g.last_challenge], [-1, 0], "simpanan versi 0.7")
+
+
 func test_classic_ignores_quick_rules() -> void:
 	var g := new_game(2)
 	for c in 3:

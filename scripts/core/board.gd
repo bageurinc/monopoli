@@ -140,6 +140,21 @@ const DECKS := {
 	],
 }
 
+## Tantangan Mode Cepat: menimpa semua pemain sekaligus di awal putaran. Yang
+## mengubah harga berlaku satu putaran, jadi setiap pemain kena tepat satu giliran.
+## Efek: no_build (tidak bisa membangun), build dan rent (persen biaya bangun dan
+## sewa), levy (iuran, persen uang tunai), ruin (satu bangunan tiap pemain turun
+## satu tingkat; "tinggi" memilih yang tertinggi, "acak" memilih acak).
+const CHALLENGES: Array[Dictionary] = [
+	{"name": "Izin Dipersulit", "icon": "file-lock", "no_build": true, "text": "Berkas izin menumpuk di meja petugas. Putaran ini tidak ada yang bisa membangun."},
+	{"name": "Banjir", "icon": "cloud-rain", "ruin": "acak", "text": "Air naik semalaman. Satu bangunan acak milik tiap pemain turun satu tingkat."},
+	{"name": "Gempa Bumi", "icon": "activity", "ruin": "tinggi", "text": "Tanah berguncang. Bangunan tertinggi milik tiap pemain turun satu tingkat."},
+	{"name": "Mati Lampu", "icon": "zap-off", "rent": 50, "text": "Listrik padam, toko sepi. Putaran ini semua sewa tinggal separuh."},
+	{"name": "Harga Semen Naik", "icon": "trending-up", "build": 150, "text": "Bahan bangunan langka. Putaran ini biaya bangun naik 50%."},
+	{"name": "Musim Mudik", "icon": "luggage", "rent": 150, "text": "Semua kota penuh pemudik. Putaran ini semua sewa naik 50%."},
+	{"name": "Iuran Dadakan", "icon": "hand-coins", "levy": 10, "text": "Ada iuran mendadak. Tiap pemain membayar 10% dari uang tunainya."},
+]
+
 
 static var _boards := {}
 

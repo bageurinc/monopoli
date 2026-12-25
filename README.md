@@ -14,6 +14,7 @@ Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online deng
 | Rebut kota | Setelah membayar sewa, boleh diambil alih seharga 2x nilai kota, kecuali yang sudah punya Ikon Kota | Tidak ada |
 | Lelang dan tawar-menawar | Tidak ada | Ada |
 | Kemampuan karakter | Berlaku | Tidak berlaku |
+| Tantangan | Ada | Tidak ada |
 | Batas putaran | 12, 20, atau tanpa batas | 15, 25, atau tanpa batas |
 
 Kota tumbuh dari lahan ke warung, ruko, gedung, lalu Ikon Kota, bangunan khas kota itu.
@@ -24,21 +25,39 @@ Semua karakter gratis dan terbuka sejak awal. Kemampuannya kecil dan hanya berla
 
 | Karakter | Kemampuan | Menang, 2 pemain | 3 pemain | 4 pemain |
 |---|---|---|---|---|
-| Mandor | Biaya bangun lebih murah 15% | 51,3% | 35,4% | 25,6% |
-| Juragan | Menerima sewa 10% lebih besar | 49,8% | 32,6% | 26,1% |
-| Kurir | Membayar sewa 12% lebih murah | 46,3% | 35,0% | 24,9% |
-| Pelaut | Bonus lewat Mulai 20% lebih besar | 52,1% | 33,3% | 25,7% |
-| Pengacara | Bebas pajak dan lolos dari petak Masuk Penjara | 50,8% | 31,2% | 23,4% |
-| Makelar | Ambil alih kota lebih murah 30% | 49,4% | 32,2% | 24,4% |
+| Mandor | Biaya bangun lebih murah 15% | 53,1% | 35,5% | 25,6% |
+| Juragan | Menerima sewa 10% lebih besar | 46,0% | 31,9% | 25,2% |
+| Kurir | Membayar sewa 12% lebih murah | 47,7% | 32,5% | 25,4% |
+| Pelaut | Bonus lewat Mulai 15% lebih besar | 51,5% | 35,2% | 24,4% |
+| Pengacara | Bebas pajak dan lolos dari petak Masuk Penjara | 52,9% | 32,7% | 24,6% |
+| Makelar | Ambil alih kota lebih murah 35% | 48,9% | 32,0% | 24,8% |
 
 Angka dari 3.600 permainan antarbot per jumlah pemain, 20 putaran. Nilai seimbangnya 50%, 33,3%, dan 25%. Kemampuan diatur di `scripts/core/characters.gd`.
 
-Dalam simulasi yang sama, 1% sampai 8% permainan 20 putaran berakhir lewat menang kilat (3 warna atau satu sisi). Sisanya hampir semua ditentukan kekayaan.
+Dalam simulasi yang sama, 1% sampai 7% permainan 20 putaran berakhir lewat menang kilat (3 warna atau satu sisi). Sisanya hampir semua ditentukan kekayaan.
+
+## Tantangan
+
+Mulai putaran 3, Mode Cepat bisa kedatangan tantangan mendadak, rata-rata 5 sampai 6 kali dalam 20 putaran.
+
+| Tantangan | Akibat untuk semua pemain |
+|---|---|
+| Izin Dipersulit | Tidak ada yang bisa membangun selama satu putaran |
+| Banjir | Satu bangunan acak milik tiap pemain turun satu tingkat |
+| Gempa Bumi | Bangunan tertinggi milik tiap pemain turun satu tingkat |
+| Mati Lampu | Sewa tinggal separuh selama satu putaran |
+| Harga Semen Naik | Biaya bangun naik 50% selama satu putaran |
+| Musim Mudik | Sewa naik 50% selama satu putaran |
+| Iuran Dadakan | Tiap pemain membayar 10% uang tunainya |
+
+- Tantangan datang di awal putaran, jadi tiap pemain kena tepat satu giliran. Jaraknya minimal 2 putaran, dan tidak pernah di putaran terakhir.
+- Saat bencana, bantuan darurat mengganti separuh biaya bangun. Ikon Kota tahan bencana.
+- Daftarnya di `Board.CHALLENGES` (`scripts/core/board.gd`), jadwalnya di `RintisGame._new_round`.
 
 ## Kenapa adil
 
 - Semua pemain, termasuk bot, memakai aturan dan jalur aksi yang sama (`RintisGame.apply`).
-- Dadu dan kocokan kartu berasal dari satu kunci acak. SHA-256 kunci itu tampil sejak awal, dan kunci aslinya dibuka setelah permainan selesai (`scripts/core/fair_random.gd`).
+- Dadu, kocokan kartu, dan tantangan berasal dari satu kunci acak. SHA-256 kunci itu tampil sejak awal, dan kunci aslinya dibuka setelah permainan selesai (`scripts/core/fair_random.gd`).
 - Urutan main diacak. Pemain yang jalan belakangan mendapat tambahan modal 50 jt per urutan.
 - Tidak ada pembelian apa pun yang memengaruhi permainan.
 
@@ -51,7 +70,7 @@ Peluang menang empat bot identik di mode Klasik, 1.500 permainan 20 putaran:
 | 3 | 23,6% | 24,7% |
 | 4 | 19,4% | 22,6% |
 
-Di mode Cepat, urutan 1 sampai 4 menang 24,8%, 26,4%, 24,8%, dan 24,1% (3.600 permainan 20 putaran).
+Di mode Cepat, urutan 1 sampai 4 menang 25,8%, 24,0%, 26,2%, dan 24,0% (3.600 permainan 20 putaran).
 
 ## Menjalankan
 

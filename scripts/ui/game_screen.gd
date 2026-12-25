@@ -69,7 +69,14 @@ func _ready() -> void:
 	(pill.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
 	round_label = Ui.label("", 34, Ui.INK, 700)
 	pill.add_child(round_label)
-	second.add_child(pill)
+	var middle := Ui.col(12)
+	middle.size_flags_vertical = SIZE_SHRINK_BEGIN
+	middle.add_child(pill)
+	second.add_child(middle)
+	_challenge_btn = Ui.button("", func() -> void: _open_challenge(), "warm", "zap", 32)
+	_challenge_btn.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_challenge_btn.visible = false
+	middle.add_child(_challenge_btn)
 	second.add_child(Ui.spacer())
 	_map_btn = Ui.round_button("map", Ui.BLUE, 124, func() -> void:
 		board.cut(func() -> void: board.overview = not board.overview))
@@ -125,6 +132,8 @@ func _ready() -> void:
 
 
 var _map_btn: Button
+## Tantangan yang sedang berlaku; ketuk untuk membaca isinya.
+var _challenge_btn: Button
 var _zoom_in: Button
 var _zoom_out: Button
 var _fx: Effects
@@ -279,6 +288,11 @@ func _refresh_chips() -> void:
 			name_labels[p].text = "Kamu" if p == online.me else game.players[p].name
 			if online.seat_of(game.players[p].token).get("away", false) and not out:
 				name_labels[p].text += " (bot)"
+	_challenge_btn.visible = game.challenge >= 0 and game.phase != RintisGame.Phase.OVER
+	if game.challenge >= 0:
+		var def := Board.CHALLENGES[game.challenge]
+		_challenge_btn.text = def.name
+		_challenge_btn.icon = Ui.icon(def.icon)
 	_refresh_round()
 
 
@@ -440,6 +454,7 @@ func _play_events() -> void:
 			"turn":
 				_refresh_chips()
 				board.highlight = -1
+				board.refresh_rents()  # sewa berubah saat tantangan datang atau berakhir
 				await board.follow(e.p)
 				if e.p == online.me if online else not game.players[e.p].bot:
 					main.sfx("turn")
@@ -465,6 +480,8 @@ func _play_events() -> void:
 				await _animate_cash(e)
 			"card":
 				await _show_card(e)
+			"challenge":
+				await _show_challenge(Board.CHALLENGES[e.id])
 			"own":
 				board.sync_tile(e.tile)
 				board.refresh_rents()
@@ -480,8 +497,14 @@ func _play_events() -> void:
 			"build":
 				# Pembangunan sendiri dilihat dari dekat; milik lawan lebih singkat.
 				var mine: bool = e.p == online.me if online else not game.players[e.p].bot
+				var ruined: bool = game.challenge >= 0 and Board.CHALLENGES[game.challenge].has("ruin") and list.any(func(x: Dictionary) -> bool: return x.t == "challenge")
+				if ruined:
+					main.sfx("bad")
 				await board.build_up(e.tile, _levels[e.tile], _speed() * (1.0 if mine else 0.7), mine)
-				main.sfx("build")
+				if ruined:
+					_fx.stamp("RUSAK", board.tile_screen(e.tile), Ui.CORAL, 0.8 * _speed())
+				else:
+					main.sfx("build")
 				if e.level == Board.MAX_LEVEL:
 					_fx.stamp("IKON KOTA", board.tile_screen(e.tile), Ui.GREEN, 1.0 * _speed())
 				await _wait(0.3)
@@ -594,6 +617,36 @@ func _show_card(e: Dictionary) -> void:
 	# Kartu sudah cukup lama untuk dibaca, jadi tidak ikut melambat.
 	await _wait((2.0 if game.players[e.p].bot else 2.6) / maxf(_speed(), 1.0))
 	_clear_actions()
+
+
+func _show_challenge(def: Dictionary) -> void:
+	main.sfx("bad")
+	_clear_actions()
+	_use_card()
+	action_box.add_child(_heading(def.icon, def.name, "Tantangan untuk semua pemain", Ui.CORAL))
+	action_box.add_child(Ui.label(def.text, 38, Ui.INK, 700, true))
+	if def.has("ruin"):
+		action_box.add_child(Ui.label(RUIN_NOTE, 30, Ui.INK_SOFT, 600, true))
+	_refresh_chips()
+	if def.name == "Banjir":
+		_fx.rain(3.0)
+	elif def.name == "Mati Lampu":
+		_fx.blackout(3.0)
+	await _wait(3.2 / maxf(_speed(), 1.0))
+	_clear_actions()
+
+
+const RUIN_NOTE := "Bantuan darurat mengganti separuh biaya bangunnya. Ikon Kota tahan bencana, dan yang belum punya bangunan tidak kena."
+
+
+func _open_challenge() -> void:
+	var def := Board.CHALLENGES[game.challenge]
+	var s := Sheet.new(def.name, def.icon, Ui.CORAL, Color.WHITE)
+	s.body.add_child(Ui.label(def.text, 38, Ui.INK, 600, true))
+	if def.has("ruin"):
+		s.body.add_child(Ui.label(RUIN_NOTE, 34, Ui.INK_SOFT, 600, true))
+	s.body.add_child(Ui.label("Tantangan selalu menimpa semua pemain sekaligus dan diacak dengan kunci yang sama seperti dadu.", 32, Ui.INK_SOFT, 500, true))
+	_open(s)
 
 
 # --- Panel aksi ------------------------------------------------------------

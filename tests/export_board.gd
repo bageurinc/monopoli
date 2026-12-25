@@ -15,7 +15,8 @@ func _init() -> void:
 		"sides": Board.SIDES.map(func(s: Vector2i) -> Array: return [s.x, s.y]),
 		"takeover_factor": RintisGame.TAKEOVER_FACTOR, "win_clusters": RintisGame.WIN_CLUSTERS,
 		"characters": Characters.LIST.map(func(c: Dictionary) -> Dictionary: return {"perk": c.perk, "value": c.value}),
-		"boards": boards, "decks": Board.DECKS,
+		"boards": boards, "decks": Board.DECKS, "challenges": Board.CHALLENGES,
+		"challenge_from": RintisGame.CHALLENGE_FROM, "challenge_gap": RintisGame.CHALLENGE_GAP,
 	}
 	var f := FileAccess.open("res://cloudflare/board.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(data, "\t", false) + "\n")
