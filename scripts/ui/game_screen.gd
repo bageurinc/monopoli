@@ -284,8 +284,9 @@ func _build_chips() -> void:
 		chip.mouse_filter = MOUSE_FILTER_STOP
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.gui_input.connect(func(e: InputEvent) -> void:
-			if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) \
-					or (e is InputEventScreenTouch and e.pressed):
+			# Sentuhan juga datang sebagai klik mouse. Kalau keduanya ditangani, klik
+			# yang kedua mengenai latar lembar yang baru terbuka dan menutupnya.
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				open_assets(p))
 		var h := Ui.row(12)
 		h.add_child(Ui.badge(Ui.char_icon(pl.char), 72, Ui.PLAYER_COLORS[pl.token]))

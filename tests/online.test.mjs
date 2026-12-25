@@ -3,7 +3,7 @@
 // Uji batas waktu hanya dijalankan dengan argumen "cepat", untuk server yang
 // konstanta THINK dan GONE-nya dipendekkan.
 import assert from 'node:assert/strict';
-import { FairRandom, Game, Phase, sha256 } from '../cloudflare/rules.js';
+import { Game, Phase, sha256 } from '../cloudflare/rules.js';
 import { choose } from '../cloudflare/bot.js';
 import { Client } from './client.mjs';
 
@@ -97,7 +97,8 @@ async function play(clients) {
 	assert.equal(sha256(state.seed), state.commitment);
 	assert.equal(sha256(state.seed), clients[1].inbox.find((m) => m.t === 'game').state.commitment);
 	const again = Game.start(state.players.map(() => ({ name: 'x', bot: false })), state.round_limit, state.seed, state.mode);
-	assert.equal(new FairRandom(state.seed, again.rng.counter).die(), state.rolls[0].d1, 'dadu pertama bisa dihitung ulang');
+	again.apply({ do: 'roll' });
+	assert.deepEqual([again.rolls[0].d1, again.rolls[0].d2], [state.rolls[0].d1, state.rolls[0].d2], 'lemparan pertama bisa dihitung ulang');
 	const games = clients.map((c, i) => c.inbox.slice(mark[i]).filter((m) => m.t === 'game' && m.events.length).map((m) => JSON.stringify([m.n, m.events, m.state])));
 	assert.deepEqual(games[1].slice(-50), games[0].slice(-50), 'semua pemain menerima hal yang sama');
 	return steps;
