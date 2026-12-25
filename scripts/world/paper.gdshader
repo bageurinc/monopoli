@@ -9,8 +9,17 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float blank = 0.0;
 // Kemajuan merakit, 0 sampai 1. CUSTOM0 berisi titik tumpu dan jadwal bagian.
 uniform float grow = 1.0;
+// Orang berjalan: INSTANCE_CUSTOM berisi putaran langkah, ayunan, dan lambaian.
+uniform bool walker = false;
 varying vec3 at;
 varying vec3 face;
+
+vec3 swing(vec3 p, float hip, float a) {
+	float c = cos(a);
+	float s = sin(a);
+	float y = p.y - hip;
+	return vec3(p.x, hip + y * c - p.z * s, y * s + p.z * c);
+}
 
 void vertex() {
 	if (grow < 1.0) {
@@ -28,6 +37,41 @@ void vertex() {
 		VERTEX = CUSTOM0.xyz + off;
 	}
 	at = VERTEX;
+	float part = COLOR.a;
+	if (part > 0.92 && part < 0.99) {
+		bool loose = part > 0.965;
+		if (walker) {
+			float side = VERTEX.x > 0.0 ? 1.0 : -1.0;
+			float a = sin(INSTANCE_CUSTOM.x) * side * INSTANCE_CUSTOM.y;
+			if (loose) {
+				a *= -0.7;
+				if (side > 0.0) {
+					a = mix(a, 2.7 + 0.35 * sin(TIME * 9.0), INSTANCE_CUSTOM.z);
+				}
+				VERTEX = swing(VERTEX, 0.4, -a);
+			} else {
+				VERTEX = swing(VERTEX, 0.2, a * 0.62);
+			}
+		} else {
+			vec3 home = MODEL_MATRIX[3].xyz;
+			if (loose) {
+				// Angin datang bergelombang melintasi papan.
+				vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+				float gust = 0.6 + 0.4 * sin(TIME * 0.5 - w.x * 0.12);
+				float h = max(VERTEX.y, 0.0) * 0.045 * gust;
+				VERTEX.x += h * sin(TIME * 1.5 - w.x * 0.45 + w.z * 0.2);
+				VERTEX.z += h * 0.7 * sin(TIME * 1.2 + w.z * 0.5);
+				VERTEX.y += h * 0.35 * sin(TIME * 2.3 + w.x * 1.7 + w.z * 1.3);
+			} else {
+				// Perahu tertambat: maju mundur, naik turun, dan oleng.
+				float t = TIME + home.x * 0.7 + home.z * 0.5;
+				float tall = VERTEX.y;
+				VERTEX.x += 0.13 * sin(t * 0.55) + tall * 0.07 * sin(t * 1.4 + 0.8);
+				VERTEX.z += tall * 0.09 * sin(t * 1.05);
+				VERTEX.y += 0.028 * sin(t * 1.4);
+			}
+		}
+	}
 	face = abs(NORMAL);
 }
 

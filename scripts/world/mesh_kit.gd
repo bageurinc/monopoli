@@ -11,7 +11,14 @@ const RIVER := Color("5fb0bd", 0.25) # arus searah sumbu x lokal
 const SEA := Color("5fb0bd", 0.5) # ombak kecil yang bergeser pelan
 const POND := Color("5fb0bd", 0.75) # riak diam di tempat
 
+## Penanda gerakan lewat alpha: perahu tertambat yang terayun, dan daun tertiup
+## angin. Pada orang (walker di paper.gdshader) keduanya berarti kaki dan tangan.
+const AFLOAT := 0.95
+const LEAFY := 0.98
+
 var xf := Transform3D.IDENTITY
+## Penanda untuk bentuk berikutnya, 0 berarti diam.
+var tag := 0.0
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
@@ -88,7 +95,7 @@ func _flat(p: Array, color: Color, inner: Vector3, shade := 0.0) -> void:
 func _add(v: Vector3, n: Vector3, c: Color, uv := Vector2.ZERO, uv2 := Vector2.ZERO) -> void:
 	_v.append(v)
 	_n.append(n)
-	_c.append(c)
+	_c.append(Color(c, tag) if tag > 0.0 else c)
 	_uv.append(uv)
 	_uv2.append(uv2)
 	_part_of.append(_part)
@@ -407,20 +414,27 @@ func windows(pos: Vector3, s: Vector3, cols: int, rows: int, color: Color, side_
 
 func pine(pos: Vector3, s := 1.0, color := Color("2f9e6e")) -> MeshKit:
 	cyl(pos, 0.09 * s, 0.35 * s, Color("8a5a34"), 5)
+	tag = LEAFY
 	cone(pos + Vector3(0, 0.3 * s, 0), 0.5 * s, 0.75 * s, color.darkened(0.08), 6)
 	cone(pos + Vector3(0, 0.7 * s, 0), 0.4 * s, 0.7 * s, color, 6)
-	return cone(pos + Vector3(0, 1.1 * s, 0), 0.28 * s, 0.6 * s, color.lightened(0.08), 6)
+	cone(pos + Vector3(0, 1.1 * s, 0), 0.28 * s, 0.6 * s, color.lightened(0.08), 6)
+	tag = 0.0
+	return self
 
 
 func tree(pos: Vector3, s := 1.0, color := Color("5cb544")) -> MeshKit:
 	cyl(pos, 0.08 * s, 0.5 * s, Color("8a5a34"), 5)
+	tag = LEAFY
 	dome(pos + Vector3(0, 0.4 * s, 0), 0.42 * s, color, 0.9, true, 7)
-	return dome(pos + Vector3(0.22 * s, 0.35 * s, 0.12 * s), 0.27 * s, color.lightened(0.1), 0.9, true, 6)
+	dome(pos + Vector3(0.22 * s, 0.35 * s, 0.12 * s), 0.27 * s, color.lightened(0.1), 0.9, true, 6)
+	tag = 0.0
+	return self
 
 
 func palm(pos: Vector3, s := 1.0) -> MeshKit:
 	cyl(pos, 0.07 * s, 1.15 * s, Color("a8733f"), 5, 0.045 * s)
 	var top := pos + Vector3(0, 1.15 * s, 0)
+	tag = LEAFY
 	for k in 7:
 		var a := TAU * k / 7
 		var d := Vector3(cos(a), 0, sin(a))
@@ -429,6 +443,7 @@ func palm(pos: Vector3, s := 1.0) -> MeshKit:
 		var e := top + d * 0.62 * s - Vector3(0, 0.14 * s, 0)
 		for up in [-1.0, 1.0]:
 			poly([top, m + side, e, m - side], Color("3fae52") if k % 2 else Color("57c262"), m - Vector3(0, up, 0))
+	tag = 0.0
 	return dome(top - Vector3(0, 0.14 * s, 0), 0.08 * s, Color("7a4a25"), 1.0, true, 5)
 
 

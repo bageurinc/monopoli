@@ -233,7 +233,8 @@ static func _manado(k: MeshKit) -> void:
 	k.palm(Vector3(0.8, 0.05, -0.65), 1.05)
 
 
-static func _ship(k: MeshKit, p: Vector3, s: float, hull: Color, sail: Color) -> void:
+static func _ship(k: MeshKit, p: Vector3, s: float, hull: Color, sail: Color, moored := true) -> void:
+	k.tag = MeshKit.AFLOAT if moored else 0.0
 	k.at(p, 0.0, s)
 	k.box(Vector3(0, 0.05, 0), Vector3(1.1, 0.28, 0.42), hull, Color("d9a566"))
 	k.hip(Vector3(0, 0.05, 0), Vector3(0.9, 0.05, 0.4), hull, 1.0)
@@ -248,6 +249,7 @@ static func _ship(k: MeshKit, p: Vector3, s: float, hull: Color, sail: Color) ->
 			k.poly([Vector3(x - 0.02, 0.45, 0), Vector3(x - 0.02, 1.5, 0), Vector3(x - 0.42, 0.5, 0.12)], sail, Vector3(x, 0.8, f))
 	for f in [-1.0, 1.0]:
 		k.poly([Vector3(0.38, 1.35, 0), Vector3(0.4, 0.5, 0), Vector3(0.95, 0.45, 0)], sail, Vector3(0.6, 0.8, f))
+	k.tag = 0.0
 	k.home()
 
 
@@ -336,11 +338,13 @@ static func _banjarmasin(k: MeshKit) -> void:
 	k.windows(Vector3(0, 0.18, -0.3), Vector3(1.5, 0.4, 0.75), 5, 1, WOOD)
 	k.hip(Vector3(0, 0.58, -0.3), Vector3(1.75, 0.22, 0.95), Color("7b4a2e"), 0.6)
 	k.gable(Vector3(0, 0.62, -0.3), Vector3(0.6, 0.95, 0.75), Color("8f5836"), Color("e0a75a"))
+	k.tag = MeshKit.AFLOAT
 	for d: Array in [[-0.45, RED], [0.45, GOLD]]:
 		k.hip(Vector3(d[0], 0.04, 0.6), Vector3(0.62, 0.14, 0.26), WOOD, 1.15)
 		for j in 3:
 			k.dome(Vector3(d[0] - 0.16 + j * 0.13, 0.16, 0.6), 0.075, [LEAF, d[1], Color("f28a30")][j], 1.0, true, 5)
 		k.person(Vector3(d[0] + 0.24, 0.1, 0.6), d[1], 0.8)
+	k.tag = 0.0
 
 
 static func _masuk_penjara(k: MeshKit) -> void:
@@ -794,6 +798,23 @@ static func token(id: int, color: Color) -> ArrayMesh:
 			k.box(Vector3(0.38, 0.0, 0.1), Vector3(0.15, 0.28, 0.42), Color("8a5a34"))
 			k.box(Vector3(0.38, 0.28, 0.1), Vector3(0.05, 0.05, 0.16), GOLD)
 	k.home()
+	return k.mesh()
+
+
+## Orang yang berjalan. Kaki dan tangan diayun oleh paper.gdshader.
+static func walker(shirt: Color) -> ArrayMesh:
+	var k := MeshKit.new()
+	for s in [-1.0, 1.0]:
+		k.tag = MeshKit.AFLOAT
+		k.box(Vector3(s * 0.052, 0, 0), Vector3(0.075, 0.2, 0.085), DARK)
+		k.box(Vector3(s * 0.052, 0, 0.02), Vector3(0.08, 0.045, 0.13), Color("5a3a22"))
+		k.tag = MeshKit.LEAFY
+		k.cyl(Vector3(s * 0.125, 0.22, 0), 0.028, 0.19, shirt.darkened(0.14), 6)
+		k.dome(Vector3(s * 0.125, 0.18, 0), 0.03, SKIN, 1.0, true, 5)
+	k.tag = 0.0
+	k.lathe(Vector3(0, 0.17, 0), [Vector2(0.1, 0), Vector2(0.115, 0.06), Vector2(0.105, 0.2), Vector2(0.05, 0.27), Vector2(0, 0.28)], 10, shirt)
+	k.dome(Vector3(0, 0.42, 0), 0.105, SKIN, 1.0, true, 9)
+	k.dome(Vector3(0, 0.53, -0.012), 0.112, HAIR, 0.95, false, 9)
 	return k.mesh()
 
 
