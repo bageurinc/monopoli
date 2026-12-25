@@ -1,8 +1,11 @@
+import { accounts } from './accounts.js';
+
 export { Room } from './room.js';
 
 export default {
 	async fetch(request, env) {
 		const url = new URL(request.url);
+		if (url.pathname === '/api/me' || url.pathname === '/api/ranks') return accounts(request, env, url);
 		if (url.pathname.startsWith('/api/')) return room(request, env, url);
 		return wasm(request, env, url);
 	},

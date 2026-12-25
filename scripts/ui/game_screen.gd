@@ -1060,6 +1060,14 @@ func _show_results() -> void:
 		h.add_child(w)
 		row.add_child(h)
 		s.body.add_child(row)
+	if online:
+		var gained := Ui.centered(Ui.label("", 36, Ui.INK, 700, true))
+		var show_points := func() -> void:
+			gained.visible = online.points >= 0
+			gained.text = "+%d poin peringkat" % online.points if online.points > 0 else "Tersimpan di riwayatmu, tanpa poin peringkat"
+		online.points_arrived.connect(show_points)
+		show_points.call()
+		s.body.add_child(gained)
 	var h := Ui.row(16)
 	h.add_child(Ui.button("Ke menu", func() -> void: exit_pressed.emit(), "plain"))
 	h.add_child(Ui.button("Main lagi", func() -> void: replay_pressed.emit(), "primary", "play"))

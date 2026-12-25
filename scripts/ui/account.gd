@@ -1,22 +1,27 @@
 class_name Account
 extends Node
-## Identitas pemain lewat login Google (versi Chrome), memakai Firebase
-## Authentication. Hanya nama dan ID akun yang disimpan, dan hanya di perangkat ini.
-## Login hanya untuk nama dan simpanan per akun. Ruangan online tidak memercayai
-## login ini; tiap kursi dijaga kunci acak dari server. Kalau nanti ada data per
-## akun di server, server wajib memeriksa sendiri token login.
+## Akun pemain lewat login Google (versi Chrome), memakai Firebase Authentication,
+## dan permintaan data akun ke server. Server memeriksa sendiri token login di
+## setiap permintaan; ID di perangkat ini hanya memilih simpanan yang dipakai.
 
 signal changed
+signal name_changed
+signal _token_arrived(token: String)
 
 const PATH := "user://account.json"
 
 var id := ""
 var display_name := ""
-var _callback: JavaScriptObject
+var _signed_in_callback: JavaScriptObject
+var _token_callback: JavaScriptObject
 
 
 func _ready() -> void:
-	if not available() or not FileAccess.file_exists(PATH):
+	if not available():
+		return
+	_signed_in_callback = JavaScriptBridge.create_callback(_on_signed_in)
+	_token_callback = JavaScriptBridge.create_callback(func(args: Array) -> void: _token_arrived.emit(str(args[0])))
+	if not FileAccess.file_exists(PATH):
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 	if d is Dictionary:
@@ -34,31 +39,75 @@ func signed_in() -> bool:
 
 func sign_in() -> void:
 	var auth := JavaScriptBridge.get_interface("petakAuth")
-	if auth == null:
-		return
-	_callback = JavaScriptBridge.create_callback(_on_signed_in)
-	var firebase: Dictionary = ProjectSettings.get_setting("application/config/firebase", {})
-	auth.open(JSON.stringify(firebase), _callback)
+	if auth:
+		auth.open(_config(), _signed_in_callback)
 
 
 func sign_out() -> void:
 	var auth := JavaScriptBridge.get_interface("petakAuth")
 	if auth:
-		auth.signOut()
+		auth.signOut(_config())
 	id = ""
 	display_name = ""
 	DirAccess.remove_absolute(PATH)
 	changed.emit()
 
 
-func _on_signed_in(args: Array) -> void:
-	id = str(args[0])
-	display_name = str(args[1]).left(12)
+func set_display_name(text: String) -> void:
+	display_name = text
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"id": id, "name": display_name}))
 		f.close()
+	name_changed.emit()
+
+
+## Token login untuk server. "" bila belum masuk atau sesinya sudah habis.
+func token() -> String:
+	var auth := JavaScriptBridge.get_interface("petakAuth") if available() else null
+	if not signed_in() or auth == null:
+		return ""
+	auth.token(_config(), _token_callback)
+	return await _token_arrived
+
+
+## Meminta data ke server. Hasilnya selalu punya "status": kode HTTP, 0 bila
+## server tidak terjangkau, atau 401 bila harus masuk lagi.
+func fetch(path: String, body: Variant = null) -> Dictionary:
+	var headers: PackedStringArray = []
+	if signed_in():
+		var t: String = await token()
+		if t != "":
+			headers.append("Authorization: Bearer " + t)
+	var http := HTTPRequest.new()
+	http.timeout = 15
+	# Di Chrome isinya sudah dibuka oleh browser.
+	http.accept_gzip = not available()
+	add_child(http)
+	var method := HTTPClient.METHOD_GET if body == null else HTTPClient.METHOD_PUT
+	var sent := http.request(OnlineRoom.server().replace("ws", "http") + path, headers, method, "" if body == null else JSON.stringify(body))
+	var answer: Array = await http.request_completed if sent == OK else [sent, 0, [], PackedByteArray()]
+	http.queue_free()
+	var text := (answer[3] as PackedByteArray).get_string_from_utf8()
+	var d: Variant = JSON.parse_string(text) if text != "" else null
+	var out: Dictionary = OnlineRoom.whole_numbers(d) if d is Dictionary else {}
+	out.status = answer[1] if d is Dictionary else 0
+	return out
+
+
+func _config() -> String:
+	return JSON.stringify(ProjectSettings.get_setting("application/config/firebase", {}))
+
+
+func _on_signed_in(args: Array) -> void:
+	id = str(args[0])
+	set_display_name(str(args[1]).left(12))
 	changed.emit()
+	# Nama yang pernah dipilih pemain didahulukan dari nama Google.
+	var uid := id
+	var me: Dictionary = await fetch("/api/me")
+	if id == uid and me.get("name", "") not in ["", display_name]:
+		set_display_name(me.name)
 
 
 ## Tiap akun punya simpanan sendiri; tamu memakai simpanan umum.

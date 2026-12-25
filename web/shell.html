@@ -68,9 +68,9 @@ window.petakAuth = (function () {
 	function loadFirebase(config) {
 		firebase = firebase || addScript('firebase-auth.js', () => { firebase = null; }).then(() => {
 			const f = petakFirebase;
-			// Sesi Firebase tidak disimpan. Game hanya menyimpan ID dan nama.
+			// Sesi disimpan di browser ini, supaya token untuk server bisa diminta lagi.
 			return f.initializeAuth(f.initializeApp(config), {
-				persistence: f.inMemoryPersistence,
+				persistence: f.browserLocalPersistence,
 				popupRedirectResolver: f.browserPopupRedirectResolver,
 			});
 		});
@@ -134,11 +134,20 @@ window.petakAuth = (function () {
 				text.textContent = 'Login Google belum diaktifkan. Kamu tetap bisa main sebagai tamu.';
 				return;
 			}
-			text.textContent = 'Namamu dipakai di papan, dan permainan tersimpan untuk akunmu di browser ini.';
+			text.textContent = 'Hasil main online-mu masuk riwayat dan peringkat. Nama yang tampil di sana bisa kamu ubah di Profil.';
 			openFirebase(config, done);
 		},
-		signOut() {
-			if (firebase) firebase.then((auth) => auth.signOut());
+		// Token login untuk server, '' bila sesinya tidak ada atau tidak terjangkau.
+		token(firebaseConfig, done) {
+			const wait = new Promise((resolve) => { setTimeout(resolve, 10000, ''); });
+			const ask = loadFirebase(JSON.parse(firebaseConfig)).then(async (auth) => {
+				await auth.authStateReady();
+				return auth.currentUser ? auth.currentUser.getIdToken() : '';
+			}).catch(() => '');
+			Promise.race([ask, wait]).then(done);
+		},
+		signOut(firebaseConfig) {
+			loadFirebase(JSON.parse(firebaseConfig)).then((auth) => auth.signOut()).catch(() => {});
 		},
 	};
 })();

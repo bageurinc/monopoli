@@ -84,15 +84,34 @@ node tests/online.test.mjs ws://localhost:8787                     # uji ruangan
 tests/online_client.sh ws://localhost:8787                         # dua layar game sampai selesai, beberapa menit
 ```
 
+## Profil, riwayat, dan peringkat
+
+Pemain yang masuk dengan Google punya profil: nama, jumlah menang, dan 20 permainan online terakhir. Hanya permainan online yang dicatat, karena hanya itu yang dihitung server. Tamu tetap bisa main, tanpa riwayat dan poin.
+
+- Tiap lawan yang dikalahkan memberi 10 poin, tiap lawan yang mengalahkan atau seri memberi 3. Lawan dihitung hanya bila ia juga masuk dengan Google.
+- Yang meninggalkan permainan mendapat 0. Melawan orang yang sama, 5 permainan per hari yang berpoin.
+- Peringkat bulanan mulai dari nol tiap tanggal 1 (WIB). Ada juga peringkat sepanjang masa.
+- `cloudflare/accounts.js` memeriksa token Firebase di setiap permintaan, lalu membaca dan menulis D1 `petak-rintis`. Tabelnya di `cloudflare/migrations/`. ID akun tidak pernah dikirim ke pemain lain.
+- Hasil yang gagal disimpan tetap ada di ruangan dan dicoba lagi tiap jam, sampai 24 kali.
+
+```sh
+node tests/accounts.test.mjs                                       # login, poin, dan data, tanpa server
+npx wrangler@4 d1 migrations apply petak-rintis --local -c cloudflare/wrangler.jsonc
+npx wrangler@4 dev -c cloudflare/wrangler.jsonc --var AUTH_KEYS:http://localhost:8788
+node tests/accounts.test.mjs ws://localhost:8787                   # satu permainan online sampai tercatat
+```
+
+Sebelum memasang versi yang punya migrasi baru, jalankan `d1 migrations apply` dengan `--remote`.
+
 ## Versi Chrome dan login Google
 
 Alamat game: https://petak-rintis.bageur-inc.workers.dev (Cloudflare Worker `petak-rintis`, berkasnya di `cloudflare/`).
 
-Setiap push ke `main` menguji aturan dan membangun versi Chrome lewat `.github/workflows/web.yml`. Hasilnya dipasang otomatis ke Cloudflare hanya jika repo punya rahasia `CLOUDFLARE_API_TOKEN` (izin Workers Scripts: Edit).
+Setiap push ke `main` menguji aturan dan membangun versi Chrome lewat `.github/workflows/web.yml`. Hasilnya dipasang otomatis ke Cloudflare hanya jika repo punya rahasia `CLOUDFLARE_API_TOKEN` (izin Workers Scripts: Edit dan D1: Edit).
 
 Login Google memakai Firebase Authentication. Isi `config/firebase` di `project.godot` dengan `firebaseConfig` dari Firebase Console. Nilainya memang ikut terkirim ke browser dan bukan rahasia. Alamat game di atas harus ada di Authentication > Settings > Authorized domains. Kunci service account tidak dipakai dan jangan dimasukkan ke repo.
 
-`web/firebase-auth.js` adalah paket npm `firebase` 13.5.1 yang digabung dengan esbuild, berisi hanya fungsi yang dipakai `web/shell.html`.
+Sesi login disimpan Firebase di browser pemain. `web/firebase-auth.js` adalah paket npm `firebase` 13.5.1 yang digabung dengan esbuild, berisi hanya fungsi yang dipakai `web/shell.html`.
 
 ## Ekspor Android
 

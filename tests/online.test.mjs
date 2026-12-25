@@ -5,64 +5,21 @@
 import assert from 'node:assert/strict';
 import { FairRandom, Game, Phase, sha256 } from '../cloudflare/rules.js';
 import { choose } from '../cloudflare/bot.js';
+import { Client } from './client.mjs';
 
 const base = process.argv[2] ?? 'ws://localhost:8787';
 const quick = process.argv.includes('cepat');
 
-class Client {
-	constructor(name) {
-		this.name = name;
-		this.inbox = [];
-	}
-
-	async open(code, key = '') {
-		this.ws = new WebSocket(`${base}/api/rooms/${code}/ws`);
-		this.closed = new Promise((resolve) => { this.ws.onclose = resolve; });
-		this.ws.onmessage = (e) => {
-			const m = JSON.parse(e.data);
-			if (m.t === 'room') this.room = m;
-			if (m.t === 'game') this.game = m;
-			if (m.t === 'joined') Object.assign(this, { code: m.code, key: m.key });
-			if (m.t === 'error') this.error = m;
-			this.inbox.push(m);
-			this.poke?.();
-		};
-		await new Promise((resolve, reject) => { this.ws.onopen = resolve; this.ws.onerror = () => reject(new Error('gagal tersambung')); });
-		this.send({ t: 'join', v: this.version ?? 2, name: this.name, key });
-		await this.until(() => this.key || this.error);
-		return this;
-	}
-
-	send(m) {
-		this.ws.send(typeof m === 'string' ? m : JSON.stringify(m));
-	}
-
-	async until(cond, ms = 15000) {
-		const end = Date.now() + ms;
-		while (!cond()) {
-			if (Date.now() > end) throw new Error(`${this.name} menunggu terlalu lama: ${cond}`);
-			await new Promise((resolve) => { this.poke = resolve; setTimeout(resolve, 200); });
-		}
-	}
-
-	act(a, n = this.game.n) {
-		this.send({ t: 'act', n, a });
-	}
-
-	get rules() {
-		return Game.fromDict(structuredClone(this.game.state));
-	}
-}
-
+const client = (name) => new Client(name, base);
 const seats = (c) => c.room.seats.map((s) => s?.name ?? null);
 
 async function lobby(mode) {
-	const a = await new Client('Ani').open('new');
+	const a = await client('Ani').open('new');
 	assert.match(a.code, /^\d{6}$/);
-	const lost = await new Client('X').open(a.code === '000000' ? '000001' : '000000');
+	const lost = await client('X').open(a.code === '000000' ? '000001' : '000000');
 	assert.equal(lost.error.reason, 'missing');
-	const b = await new Client('  Ani\u0007 ').open(a.code);
-	const c = await new Client('Nama yang panjang sekali').open(a.code);
+	const b = await client('  Ani\u0007 ').open(a.code);
+	const c = await client('Nama yang panjang sekali').open(a.code);
 	await a.until(() => a.room?.seats[2]);
 	assert.deepEqual(seats(a), ['Ani', 'Ani 2', 'Nama yang pa', null]);
 	b.send({ t: 'start' });
@@ -71,7 +28,7 @@ async function lobby(mode) {
 	a.send({ t: 'bot', slot: 3 });
 	await a.until(() => a.room.seats[3]);
 	assert.equal(a.room.state, 'lobby', 'hanya pembuat ruangan yang bisa memulai');
-	const late = await new Client('D').open(a.code);
+	const late = await client('D').open(a.code);
 	assert.equal(late.error.reason, 'full');
 	a.send({ t: 'remove', slot: 3 });
 	a.send({ t: 'limit', limit: 7 });
@@ -90,7 +47,7 @@ async function lobby(mode) {
 	await a.until(() => a.room.seats[1].char === 5);
 	if (mode === 'cepat') a.send({ t: 'mode', mode });
 	await a.until(() => a.room.mode === mode);
-	const old = new Client('Lama');
+	const old = client('Lama');
 	old.version = 1;
 	await old.open(a.code);
 	assert.equal(old.error.reason, 'old');
@@ -98,7 +55,7 @@ async function lobby(mode) {
 	await Promise.all([a, b, c].map((x) => x.until(() => x.game)));
 	assert.equal(a.game.state.mode, mode);
 	assert.equal(a.game.state.players.find((p) => p.token === 1).char, 5);
-	const outsider = await new Client('E').open(a.code);
+	const outsider = await client('E').open(a.code);
 	assert.equal(outsider.error.reason, 'started');
 	return [a, b, c];
 }
@@ -150,20 +107,20 @@ async function rejoin([a, b, c]) {
 	const n = b.game.n;
 	b.ws.close();
 	await a.until(() => a.room.seats[1].online === false);
-	const back = await new Client('siapa saja').open(b.code, b.key);
+	const back = await client('siapa saja').open(b.code, b.key);
 	await back.until(() => back.game && back.room);
 	assert.equal(back.game.n, n);
 	assert.equal(back.game.sync, true);
 	assert.equal(back.room.you, 1);
 	assert.equal(back.room.seats[1].name, 'Ani 2');
-	const thief = await new Client('Z').open(b.code, 'kunci-palsu');
+	const thief = await client('Z').open(b.code, 'kunci-palsu');
 	assert.equal(thief.error.reason, 'started');
 	return [a, back, c];
 }
 
 async function timeouts() {
-	const a = await new Client('Ani').open('new');
-	const b = await new Client('Budi').open(a.code);
+	const a = await client('Ani').open('new');
+	const b = await client('Budi').open(a.code);
 	a.send({ t: 'start' });
 	await a.until(() => a.game && b.game);
 	const [me, other] = a.game.you === 0 ? [a, b] : [b, a];
@@ -177,7 +134,7 @@ async function timeouts() {
 	me.send({ t: 'leave' });
 	await me.closed;
 	await other.until(() => other.room.seats[me.room.you].away);
-	const back = await new Client('').open(me.code, me.key);
+	const back = await client('').open(me.code, me.key);
 	await back.until(() => back.game && back.room && !back.room.seats[back.room.you].away);
 	// Semua pergi: permainan berhenti menunggu.
 	const n = back.game.n;
@@ -185,7 +142,7 @@ async function timeouts() {
 	await back.until(() => !back.room.seats[other.room.you].online);
 	back.ws.close();
 	await new Promise((resolve) => { setTimeout(resolve, 9000); });
-	const last = await new Client('').open(me.code, me.key);
+	const last = await client('').open(me.code, me.key);
 	await last.until(() => last.game);
 	assert.ok(last.game.n <= n + 1, `berhenti di ${last.game.n}, tadinya ${n}`);
 	last.ws.close();

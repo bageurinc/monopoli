@@ -7,6 +7,7 @@ signal joined
 signal room_changed
 signal failed(text: String)
 signal game_arrived
+signal points_arrived
 
 const SESSION := "user://online.json"
 const NATIVE_SERVER := "wss://petak-rintis.bageur-inc.workers.dev"
@@ -21,6 +22,7 @@ var me := -1  ## urutan main pemain ini di RintisGame.players
 var step := 0
 var connected := false
 var queue: Array[Dictionary] = []
+var points := -1  ## poin peringkat dari permainan yang baru selesai, -1 bila tidak ada
 var _key := ""
 var _name := ""
 var _ws: WebSocketPeer
@@ -182,7 +184,7 @@ func _receive(text: String) -> void:
 	var parsed: Variant = JSON.parse_string(text)
 	if not parsed is Dictionary:
 		return
-	var m: Dictionary = _whole_numbers(parsed)
+	var m: Dictionary = whole_numbers(parsed)
 	match m.t:
 		"joined":
 			code = m.code
@@ -196,10 +198,15 @@ func _receive(text: String) -> void:
 			joined.emit()
 		"room":
 			room = m
+			if m.state == "lobby":
+				points = -1
 			room_changed.emit()
 		"game":
 			queue.append(m)
 			game_arrived.emit()
+		"points":
+			points = m.points
+			points_arrived.emit()
 		"error":
 			if m.reason != "replaced":
 				forget_session()
@@ -221,13 +228,13 @@ func next_update() -> Dictionary:
 
 
 ## JSON hanya mengenal pecahan, sedangkan semua angka di permainan ini bulat.
-static func _whole_numbers(v: Variant) -> Variant:
+static func whole_numbers(v: Variant) -> Variant:
 	match typeof(v):
 		TYPE_FLOAT:
 			return int(v)
 		TYPE_ARRAY:
-			return (v as Array).map(_whole_numbers)
+			return (v as Array).map(whole_numbers)
 		TYPE_DICTIONARY:
 			for k: Variant in v:
-				v[k] = _whole_numbers(v[k])
+				v[k] = whole_numbers(v[k])
 	return v

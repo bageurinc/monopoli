@@ -45,7 +45,10 @@ func _ready() -> void:
 		v.add_child(Ui.button("Kembali ke ruangan %s" % room_code, func() -> void: rejoin_pressed.emit(), "primary", "users", 42))
 	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save or room_code != "" else "primary", "dices", 46))
 	v.add_child(Ui.button("Main online", func() -> void: online_pressed.emit(), "warm", "users", 46))
-	v.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 46))
+	var h := Ui.row(24)
+	h.add_child(Ui.button("Peringkat", func() -> void: add_child(RanksSheet.new(account)), "plain", "trophy", 42))
+	h.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 42))
+	v.add_child(h)
 	if Account.available():
 		v.add_child(_account_button())
 	var note := Ui.card(36, 22)
@@ -57,7 +60,11 @@ func _ready() -> void:
 
 func _account_button() -> Button:
 	if account.signed_in():
-		return Ui.button("%s, keluar dari akun" % account.display_name, account.sign_out, "plain", "user", 40)
+		var b := Ui.button("", func() -> void: add_child(ProfileSheet.new(account)), "white", "user", 46)
+		var show_name := func() -> void: b.text = "Profil %s" % account.display_name
+		account.name_changed.connect(show_name)
+		show_name.call()
+		return b
 	return Ui.button("Masuk dengan Google", account.sign_in, "white", "user", 46)
 
 

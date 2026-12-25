@@ -239,6 +239,8 @@ func _lobby() -> void:
 		_list.add_child(SetupScreen.mode_row(mode, func(x: String) -> void: room.send({"t": "mode", "mode": x})))
 	_list.add_child(Ui.label(("" if host else "Mode %s. " % SetupScreen.MODE_TEXT[mode][0]) + SetupScreen.MODE_TEXT[mode][2], 31, Ui.INK_SOFT, 500, true))
 	_list.add_child(_limit_row(host))
+	if Account.available() and not room.my_seat().get("member", false):
+		_list.add_child(Ui.label("Kamu main sebagai tamu. Masuk dengan Google di menu utama supaya hasilmu masuk riwayat dan peringkat.", 31, Ui.INK_SOFT, 500, true))
 	_footer.add_child(_back("Keluar", _cancel))
 	var text := "Mulai main"
 	if not host:
@@ -282,6 +284,8 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 		notes.append("Kamu")
 	if seat.host:
 		notes.append("Pembuat ruangan")
+	if seat.get("member", false):
+		notes.append("Akun Google")
 	if not seat.online:
 		notes.append("Terputus")
 	if room.room.mode == Board.QUICK and i == room.room.you:

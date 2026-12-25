@@ -42,21 +42,24 @@ jobs:
           git diff --exit-code cloudflare/board.json
           godot --headless --path . -s tests/parity.gd
           node tests/parity.test.mjs
+          node tests/accounts.test.mjs
           mkdir -p build/web
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.wasm
       - name: Siapkan berkas untuk Cloudflare
         run: cloudflare/siapkan.sh
-      - name: Uji ruangan online
+      - name: Uji ruangan online dan akun
         run: |
-          npx --yes wrangler@4 dev -c cloudflare/wrangler.jsonc --port 8787 > /tmp/server.log 2>&1 &
+          npx --yes wrangler@4 d1 migrations apply petak-rintis --local -c cloudflare/wrangler.jsonc
+          npx --yes wrangler@4 dev -c cloudflare/wrangler.jsonc --port 8787 --var AUTH_KEYS:http://localhost:8788 > /tmp/server.log 2>&1 &
           curl -s --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8787/
-          node tests/online.test.mjs ws://localhost:8787 || { cat /tmp/server.log; exit 1; }
+          { node tests/online.test.mjs ws://localhost:8787 && node tests/accounts.test.mjs ws://localhost:8787; } || { cat /tmp/server.log; exit 1; }
       - name: Pasang ke Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            npx --yes wrangler@4 d1 migrations apply petak-rintis --remote -c cloudflare/wrangler.jsonc
             npx --yes wrangler@4 deploy -c cloudflare/wrangler.jsonc
           else
             echo "::notice::Belum dipasang otomatis: rahasia CLOUDFLARE_API_TOKEN belum ada di repo ini."

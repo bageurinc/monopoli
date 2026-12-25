@@ -133,7 +133,15 @@ func _open_room(code: String, player_name: String, key := "") -> void:
 	room = OnlineRoom.new()
 	add_child(room)
 	(screen as OnlineScreen).watch(room)
+	room.joined.connect(_introduce.bind(room))
 	room.open(code, player_name, key)
+
+
+## Memberi tahu server akun pemain, supaya hasilnya masuk riwayat dan peringkat.
+func _introduce(to: OnlineRoom) -> void:
+	var token: String = await account.token()
+	if token != "" and is_instance_valid(to):
+		to.send({"t": "auth", "token": token})
 
 
 func _play_online() -> void:
