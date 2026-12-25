@@ -16,6 +16,7 @@ const QUICK_START_CASH = 1500;
 const SEAT_BONUS = 50;
 const AUCTION_STEP = 10;
 const MAX_SERVER_TURNS = 3;
+const BROKEN_DIE_ODDS = 15;
 
 const mod = (a, n) => ((a % n) + n) % n;
 /** Persentase dibulatkan ke 5 jt, sama dengan Board.percent. */
@@ -199,12 +200,13 @@ export class Game {
 
 	roll() {
 		if (this.phase !== Phase.ROLL) return false;
-		const d1 = this.rng.die();
-		const d2 = this.rng.die();
 		const pl = this.players[this.current];
+		const broken = pl.server < 0 && this.rng.nextInt(100) < BROKEN_DIE_ODDS;
+		const d1 = this.rng.die();
+		const d2 = broken ? 0 : this.rng.die();
 		this.rolls.push({ p: this.current, d1, d2, round: this.round_no });
 		this.emit({ t: 'roll', p: this.current, d1, d2 });
-		const isDouble = d1 === d2;
+		const isDouble = d2 > 0 && d1 === d2;
 		this.can_reroll = false;
 		if (pl.server >= 0) {
 			pl.server += 1;

@@ -11,14 +11,14 @@ const ISLAND := Vector2(HX + DEPTH + 0.7, HZ + DEPTH + 0.7)
 const LAND := ISLAND + Vector2(4.2, 4.2)
 
 const FOLLOW_SIZE := 21.0
-const FOLLOW_PITCH := 0.9
+const FOLLOW_PITCH := 0.68
 ## Arah kamera saat bermain selalu tetap. Kamera yang ikut berputar di tiap
 ## sudut papan membuat pusing.
 const CAM_YAW := PI / 4
 ## Batas piksel 3D per frame. Layar besar atau Retina bisa empat kali lebih.
 const MAX_PIXELS := 2.6e6
 ## Waktu redam kamera, dalam detik.
-const CAM_SMOOTH := 0.55
+const CAM_SMOOTH := 0.45
 ## Selama jari menggeser atau mencubit, kamera mengikuti hampir seketika.
 const GRAB_SMOOTH := 0.08
 const OVERVIEW_SIZE := 56.0
@@ -40,8 +40,13 @@ var highlight := -1:
 	set = _set_highlight
 var overview := false:
 	set(v):
+		if overview == v:
+			return
 		overview = v
-		_orient_labels()
+		_reset_view()
+		if is_inside_tree():
+			for q in _tokens.size():
+				create_tween().tween_property(_tokens[q], "scale", Vector3.ONE * _piece(), 0.35)
 ## Mode kamera diam: seluruh papan terlihat dan kamera tidak pernah bergerak
 ## sendiri.
 var still := false:
@@ -67,6 +72,7 @@ var _band_icons: Array[Sprite3D] = []
 var _tiles_root: Node3D
 var _flags: Array[MeshInstance3D] = []
 var _dice: Array[MeshInstance3D] = []
+var _cup: MeshInstance3D
 var _ring: MeshInstance3D
 var _pointer: Node3D
 var _fountains: Array[MeshInstance3D] = []
@@ -85,8 +91,8 @@ var _follow := -1
 var _focus := Vector3.INF
 var _pan := Vector3.ZERO
 var _grab := 0.0
-## Titik pandang kamera sebelum geseran manual.
-var _anchor := Vector3.ZERO
+var _yaw_step := 0
+var _yaw_drag := 0.0
 var _veil: ColorRect
 var _cuts := 0
 var _unveil: Tween
@@ -128,6 +134,10 @@ func _ready() -> void:
 		d.scale = Vector3.ONE * 1.15
 		add_child(d)
 		_dice.append(d)
+	_cup = MeshInstance3D.new()
+	_cup.mesh = Models.dice_cup()
+	_cup.visible = false
+	add_child(_cup)
 
 
 # --- Geometri papan --------------------------------------------------------
@@ -184,8 +194,8 @@ func _build_environment() -> void:
 	sun.shadow_bias = 0.05
 	add_child(sun)
 	_cam = Camera3D.new()
-	_cam.fov = 24
-	_cam.near = 5
+	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_cam.near = 1.0
 	_cam.far = 260
 	add_child(_cam)
 	_cam.make_current()
@@ -606,10 +616,14 @@ func setup(g: RintisGame) -> void:
 		sync_tile(i)
 	for d in _dice:
 		d.visible = false
+	_cup.visible = false
 	_menu_spin = false
 	overview = false
 	_follow = g.current
+	_yaw_step = 0
+	_yaw_drag = 0.0
 	_reset_view()
+	_orient_labels()
 	_snap()
 
 
@@ -623,6 +637,7 @@ func show_menu() -> void:
 		t.visible = false
 	for d in _dice:
 		d.visible = false
+	_cup.visible = false
 	for i in Board.SIZE:
 		_flags[i].visible = false
 		_plates[i].material_override = _flat(_plate_color(i))
@@ -818,22 +833,17 @@ func _slot(p: int, i: int) -> Vector3:
 
 # --- Gerak -----------------------------------------------------------------
 
-## Mengarahkan kamera ke pemain. Kalau bidaknya sudah terlihat nyaman, kamera
-## tidak bergerak. Kalau jauh, gambar memudar sebentar lalu berpindah, karena
-## menyapu papan dengan cepat adalah pemicu mual.
+## Mengarahkan kamera ke pemain secara halus tanpa memutar sudut isometrik.
 func follow(p: int) -> void:
-	if _focus.is_finite():
-		await cut(func() -> void:
-			_focus = Vector3.INF
-			_follow = p)
+	_focus = Vector3.INF
+	_follow = p
+	_pan = Vector3.ZERO
+	if _whole():
 		return
-	if _whole() or (_pan == Vector3.ZERO and _chase(_anchor, _ground(p)).is_equal_approx(_anchor)):
-		_follow = p
-		return
-	await cut(func() -> void: _follow = p)
+	await _arrive(_follow_target())
 
 
-## Mendekat ke lokasi pembangunan dengan memudar. Tanpa close, kamera hanya
+## Mendekat ke lokasi pembangunan secara halus. Tanpa close, kamera hanya
 ## berpindah kalau lokasinya di luar layar.
 func visit(site: Vector3, close: bool) -> void:
 	if _whole():
@@ -842,12 +852,24 @@ func visit(site: Vector3, close: bool) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if not close and at.x > vp.x * 0.14 and at.x < vp.x * 0.86 and at.y > vp.y * 0.2 and at.y < vp.y * 0.74:
 		return
-	await cut(func() -> void: _focus = site * Vector3(1, 0, 1))
+	_focus = site * Vector3(1, 0, 1)
+	_pan = Vector3.ZERO
+	await _arrive(_focus)
 
 
-## Titik yang diikuti kamera.
-func _subject() -> Vector3:
-	return _focus if _focus.is_finite() else _ground(_follow)
+## Titik pandang mode ikuti: ditarik sedikit ke tengah papan supaya geseran lebih pendek.
+func _follow_target() -> Vector3:
+	if _focus.is_finite():
+		return _focus
+	var pull := _ground(_follow) * (0.78 if _wide() else 0.84)
+	# Geser sedikit ke bawah layar supaya bidak tidak tertutup tombol aksi.
+	return pull + Basis(Vector3.UP, _iso_yaw()) * Vector3(0, 0, 1.4)
+
+
+func _arrive(target: Vector3) -> void:
+	var limit := _time + 0.85
+	while _time < limit and is_inside_tree() and not _whole() and _cam_target.distance_to(target) > 2.0:
+		await get_tree().process_frame
 
 
 ## Memudar, menjalankan perubahan, lalu tampil lagi di sudut pandang baru.
@@ -859,9 +881,13 @@ func cut(change: Callable) -> void:
 
 ## Mendekat ke pemain yang sedang jalan, atau kembali ke papan penuh.
 func toggle_map_zoom() -> void:
-	await _fade(func() -> void:
+	var change := func() -> void:
 		map_zoom = 0.45 if map_zoom > 0.95 else 1.0
-		_pan = _clamp_pan(_ground(game.current)))
+		_pan = _clamp_pan(_ground(game.current))
+	if still:
+		await _fade(change)
+	else:
+		change.call()
 
 
 func _reset_view() -> void:
@@ -887,8 +913,6 @@ func _fade(change: Callable) -> void:
 func _snap() -> void:
 	if _menu_spin:
 		return
-	# Titik pandang ditarik ke tengah papan supaya lebih banyak papan terlihat.
-	_anchor = _chase(_subject() * (0.8 if _wide() else 0.86), _subject()) if not _focus.is_finite() else _subject()
 	var goal := _camera_goal()
 	_cam_target = goal.target
 	_cam_yaw = goal.yaw
@@ -917,20 +941,6 @@ func _ground(p: int) -> Vector3:
 	return _tokens[p].position * Vector3(1, 0, 1)
 
 
-## Kamera diam selama bidak ada di dalam jendela nyaman di tengah layar, dan
-## bergeser secukupnya saat bidak sampai di tepinya.
-func _chase(from: Vector3, at: Vector3) -> Vector3:
-	var size := _follow_size()
-	var vp := get_viewport().get_visible_rect().size
-	var half_x := size * vp.x / vp.y * 0.26
-	var depth := size / sin(FOLLOW_PITCH)
-	var turn := Basis(Vector3.UP, CAM_YAW)
-	var d := turn.inverse() * (at - from)
-	# Bagian bawah layar tertutup tombol, jadi jendelanya lebih pendek di sana.
-	var keep := Vector3(clampf(d.x, -half_x, half_x), 0, clampf(d.z, -depth * 0.2, depth * 0.1))
-	return from + turn * (d - keep)
-
-
 func walk(p: int, from: int, steps: int, step_time: float) -> void:
 	await follow(p)
 	for k in absi(steps):
@@ -944,12 +954,7 @@ func walk(p: int, from: int, steps: int, step_time: float) -> void:
 func jump(p: int, i: int, time: float) -> void:
 	await follow(p)
 	token_tile[p] = i
-	var to := _slot(p, i)
-	var at := to * Vector3(1, 0, 1)
-	if not _whole() and not _chase(_anchor, at).is_equal_approx(_anchor):
-		# Tujuannya jauh: kamera pindah dulu, lalu bidak mendarat di sana.
-		await cut(func() -> void: _tokens[p].position = to + Basis(Vector3.UP, side_yaw(i)) * Vector3(0, 0, 3.0))
-	await _hop(p, to, time, 3.0)
+	await _hop(p, _slot(p, i), time, 3.0)
 	settle(0.2)
 
 
@@ -976,27 +981,62 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 	node.scale = Vector3.ONE * _piece()
 
 
-## Dadu dilempar ke sisi dalam papan dekat bidak dan berhenti di angka dari mesin aturan.
-## power 0 menggulirkannya pelan dari dekat, 1 melemparnya tinggi dengan banyak pantulan.
+## Dadu dikocok di dalam gelas lalu ditumpahkan ke sisi dalam papan.
+## Bila d2 == 0, satu dadu pecah di dalam gelas sehingga hanya d1 yang keluar.
 func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 	await follow(p)
 	thrown.emit(power)
-	time *= lerpf(0.75, 1.45, power)
-	var land := lerpf(0.6, 0.4, power)
-	var bounces := roundi(lerpf(1.0, 4.0, power))
-	var height := lerpf(0.45, 2.5, power)
-	var spin := lerpf(4.0, 21.0, power)
+	var broken := d2 <= 0
+	var count := 1 if broken else 2
+	var ds := _die_size()
 	var i := token_tile[p]
 	var side := Basis(Vector3.UP, side_yaw(i))
 	var mid := tile_pos(i) + side * Vector3(0.0, 0, 2.35)
 	mid.x = clampf(mid.x, -HX + T + 1.1, HX - T - 1.1)
 	mid.z = clampf(mid.z, -HZ + T + 1.1, HZ - T - 1.1)
+	# Fase 1: gelas muncul dan mengocok dadu sesuai tenaga lemparan.
+	var cup_pos := mid + side * Vector3(0.0, 1.8 * ds, 2.0)
+	var shake_time := time * lerpf(0.26, 0.42, power)
+	var shakes := lerpf(3.0, 7.0, power)
+	var amp := lerpf(0.16, 0.42, power)
+	for d in _dice:
+		d.visible = false
+	_cup.visible = true
+	_cup.position = cup_pos
+	_cup.scale = Vector3.ONE * (0.05 * ds)
+	var shake_tw := create_tween()
+	shake_tw.tween_method(func(t: float) -> void:
+		var pop := minf(t / 0.25, 1.0)
+		_cup.scale = Vector3.ONE * (ds * 1.15 * pop)
+		var w := sin(t * PI * shakes)
+		_cup.position = cup_pos + side * Vector3(w * amp, absf(w) * amp * 0.65, 0.0)
+		_cup.basis = side * Basis(Vector3.BACK, w * 0.35 * lerpf(0.6, 1.25, power)), 0.0, 1.0, shake_time)
+	await shake_tw.finished
+	# Fase 2: gelas terbalik menumpahkan dadu, lalu menghilang.
+	var pour_pos := cup_pos + side * Vector3(0.0, 0.35 * ds, -0.5)
+	var pour_tw := create_tween()
+	pour_tw.tween_method(func(t: float) -> void:
+		var tilt := minf(t / 0.35, 1.0)
+		var vanish := maxf((t - 0.55) / 0.45, 0.0)
+		_cup.position = cup_pos.lerp(pour_pos, tilt) + Vector3(0, vanish * 1.2, 0)
+		_cup.basis = side * Basis(Vector3.RIGHT, -tilt * 2.15)
+		_cup.scale = Vector3.ONE * (ds * 1.15 * (1.0 - vanish)), 0.0, 1.0, time * 0.45)
+	pour_tw.tween_callback(func() -> void: _cup.visible = false)
+	if broken:
+		_scraps(pour_pos, Color("f0ebe2"))
+	# Fase 3: dadu meluncur dari mulut gelas dan memantul ke papan.
+	var roll_time := time * lerpf(0.65, 1.2, power)
+	var land := lerpf(0.55, 0.38, power)
+	var bounces := roundi(lerpf(1.0, 4.0, power))
+	var height := lerpf(0.45, 2.2, power)
+	var spin := lerpf(4.0, 21.0, power)
 	var tws: Array[Tween] = []
-	for k in 2:
+	for k in count:
 		var die := _dice[k]
-		var to := mid + side * Vector3((k - 0.5) * 1.52 * _die_size(), 0.626 * _die_size(), 0.35 * k)
-		var from := to + side * Vector3(lerpf(-1.2, -4.2, power) + k, lerpf(2.6, 9.5, power), lerpf(2.4, 5.6, power))
-		var final := Basis(Vector3.UP, (_map_yaw() if _whole() else CAM_YAW) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
+		var offset_x := 0.0 if broken else (k - 0.5) * 1.52 * ds
+		var to := mid + side * Vector3(offset_x, 0.626 * ds, 0.35 * k)
+		var from := pour_pos + side * Vector3(offset_x * 0.35, -0.2 * ds, -0.35)
+		var final := Basis(Vector3.UP, (_map_yaw() if still else _iso_yaw()) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
 		die.visible = true
 		var tw := create_tween()
@@ -1006,9 +1046,9 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 			var bounce := absf(sin(after * PI * bounces)) * height * (1.0 - after) * (1.0 - after)
 			var slide := 1.0 - (1.0 - t) * (1.0 - t)
 			die.position = Vector3(lerpf(from.x, to.x, slide), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, slide))
-			die.basis = (Basis(axis, (1.0 - slide) * spin) * final).scaled(Vector3.ONE * _die_size()), 0.0, 1.0, time)
+			die.basis = (Basis(axis, (1.0 - slide) * spin) * final).scaled(Vector3.ONE * ds), 0.0, 1.0, roll_time)
 		tws.append(tw)
-	await tws[1].finished
+	await tws[-1].finished
 
 
 # --- Kamera ----------------------------------------------------------------
@@ -1023,11 +1063,37 @@ func _map_yaw() -> float:
 	return PI / 2 if _wide() else 0.0
 
 
+func _iso_yaw() -> float:
+	return CAM_YAW + _yaw_step * PI / 2.0
+
+
+func rotate_camera(step: int) -> void:
+	if still:
+		return
+	_yaw_step += step
+	_orient_labels()
+
+
+func drag_yaw(delta_rad: float) -> void:
+	if still:
+		return
+	_grab = 0.25
+	_yaw_drag += delta_rad
+
+
+func end_drag_yaw() -> void:
+	if is_zero_approx(_yaw_drag):
+		return
+	_yaw_step += roundi(_yaw_drag / (PI / 2.0))
+	_yaw_drag = 0.0
+	_orient_labels()
+
+
 ## Tulisan di dua sisi yang dekat kamera dibalik supaya terbaca.
 func _orient_labels() -> void:
 	if not is_inside_tree():
 		return
-	var yaw := _map_yaw() if _whole() else CAM_YAW
+	var yaw := _map_yaw() if still else _iso_yaw()
 	for i in _names.size():
 		var flip := absf(angle_difference(side_yaw(i), yaw)) > PI / 2 + 0.1
 		if _names[i] == null:
@@ -1045,18 +1111,24 @@ func _orient_labels() -> void:
 
 
 func _camera_goal() -> Dictionary:
-	if _whole() or _follow < 0:
+	if still:
 		return {"target": _pan, "yaw": _map_yaw(), "size": _fit_size() * map_zoom, "pitch": 1.08}
-	return {"target": _anchor + _pan, "yaw": CAM_YAW, "size": _follow_size(), "pitch": FOLLOW_PITCH}
+	var yaw := _iso_yaw() + _yaw_drag
+	if overview or _follow < 0:
+		return {"target": _pan, "yaw": yaw, "size": _fit_size() * map_zoom, "pitch": FOLLOW_PITCH}
+	return {"target": _follow_target() + _pan, "yaw": yaw, "size": _follow_size(), "pitch": FOLLOW_PITCH}
 
 
 func _follow_size() -> float:
-	return FOLLOW_SIZE * (0.62 if _focus.is_finite() else zoom * (0.95 if _wide() else 1.0))
+	return FOLLOW_SIZE * (0.68 if _focus.is_finite() else zoom * (0.95 if _wide() else 1.0))
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
 func _fit_size() -> float:
 	var vp := get_viewport().get_visible_rect().size
+	if not still:
+		var span := (ISLAND.x + ISLAND.y) * 1.4142
+		return maxf((span + 4.0) * vp.y / vp.x, span * sin(FOLLOW_PITCH) + 12.0)
 	if _wide():
 		return maxf((ISLAND.y * 2 + 2) * vp.y / vp.x, ISLAND.x * 2 + 8)
 	return maxf((ISLAND.x * 2 + 0.6) * vp.y / vp.x, ISLAND.y * 2 + 14)
@@ -1111,8 +1183,6 @@ func _process(dt: float) -> void:
 		_cam_size = 34.0 if _wide() else 46.0
 		_pitch = 0.62
 	else:
-		if not _whole() and _cuts == 0:
-			_anchor = _chase(_anchor, _subject())
 		var goal := _camera_goal()
 		_grab = maxf(_grab - dt, 0.0)
 		var smooth := GRAB_SMOOTH if _grab > 0.0 else CAM_SMOOTH
@@ -1125,9 +1195,9 @@ func _process(dt: float) -> void:
 		_cam_size = r[0].y
 		_pitch = r[0].z
 		_vel = r[1]
-	var dist := _cam_size / (2.0 * tan(deg_to_rad(_cam.fov / 2)))
+	_cam.size = _cam_size
 	var dir := Basis(Vector3.UP, _cam_yaw) * Vector3(0, sin(_pitch), cos(_pitch))
-	_cam.position = _cam_target + dir * dist
+	_cam.position = _cam_target + dir * 75.0
 	_cam.look_at(_cam_target)
 	# Menu layar lebar ada di kiri, jadi papan digeser ke kanan.
 	var vp := get_viewport().get_visible_rect().size
@@ -1177,7 +1247,8 @@ func _clamp_pan(at: Vector3) -> Vector3:
 
 
 func dice_screen() -> Vector2:
-	return _cam.unproject_position((_dice[0].position + _dice[1].position) / 2 + Vector3(0, 1.4, 0))
+	var pos := (_dice[0].position + _dice[1].position) / 2 if _dice[1].visible else _dice[0].position
+	return _cam.unproject_position(pos + Vector3(0, 1.4, 0))
 
 
 ## Posisi layar di atas petak.

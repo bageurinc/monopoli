@@ -853,6 +853,19 @@ static func die() -> ArrayMesh:
 	return k.mesh()
 
 
+## Gelas kocok dadu bergaya kayu dengan cincin kuningan.
+static func dice_cup() -> ArrayMesh:
+	var k := MeshKit.new()
+	k.lathe(Vector3.ZERO, [
+		Vector2(0.0, 0.0), Vector2(0.56, 0.0), Vector2(0.62, 0.16),
+		Vector2(0.76, 1.52), Vector2(0.82, 1.72), Vector2(0.7, 1.72),
+		Vector2(0.56, 0.2), Vector2(0.0, 0.2),
+	], 14, Color("9c6336"))
+	k.cyl(Vector3(0, 0.18, 0), 0.65, 0.1, GOLD, 14)
+	k.cyl(Vector3(0, 1.54, 0), 0.81, 0.11, GOLD, 14)
+	return k.mesh()
+
+
 ## Orientasi agar angka v menghadap ke atas.
 static func die_basis(v: int) -> Basis:
 	match v:

@@ -22,6 +22,8 @@ const QUICK_START_CASH := 1500
 const SEAT_BONUS := 50
 const AUCTION_STEP := 10
 const MAX_SERVER_TURNS := 3
+## Peluang (persen) salah satu dadu pecah saat dikocok sehingga hanya 1 dadu yang keluar.
+const BROKEN_DIE_ODDS := 15
 ## Harga ambil alih, kelipatan dari nilai kota beserta bangunannya.
 const TAKEOVER_FACTOR := 2
 const WIN_CLUSTERS := 3
@@ -188,12 +190,13 @@ func can_offer(p: int, i: int) -> bool:
 func _roll() -> bool:
 	if phase != Phase.ROLL:
 		return false
-	var d1 := rng.die()
-	var d2 := rng.die()
 	var pl := players[current]
+	var broken: bool = pl.server < 0 and rng.next_int(100) < BROKEN_DIE_ODDS
+	var d1 := rng.die()
+	var d2 := 0 if broken else rng.die()
 	rolls.append({"p": current, "d1": d1, "d2": d2, "round": round_no})
 	_emit({"t": "roll", "p": current, "d1": d1, "d2": d2})
-	var is_double := d1 == d2
+	var is_double := d2 > 0 and d1 == d2
 	can_reroll = false
 	if pl.server >= 0:
 		pl.server += 1

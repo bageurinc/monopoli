@@ -470,3 +470,23 @@ func test_cash_events_match_cash() -> void:
 			g.apply(Bot.choose(g))
 	check(bankrupt > 10, "ada pemain yang bangkrut")
 	eq(wrong, 0, "permainan yang uangnya tidak cocok dengan kejadian")
+
+
+func test_broken_die() -> void:
+	var broken := 0
+	var jail_broken := 0
+	for n in 200:
+		var g := new_game(2, 0, "pecah%d" % n)
+		g.apply({"do": "roll"})
+		var r: Dictionary = g.rolls[0]
+		if r.d2 == 0:
+			broken += 1
+			check(r.d1 >= 1 and r.d1 <= 6, "dadu tunggal tetap 1..6")
+			check(not g.can_reroll, "dadu pecah tidak bisa kembar")
+		var j := new_game(2, 0, "penjara%d" % n)
+		j.players[0].server = 0
+		j.apply({"do": "roll"})
+		if j.rolls[0].d2 == 0:
+			jail_broken += 1
+	check(broken > 10 and broken < 60, "dadu pecah terjadi sekitar 15%% (dapat %d/200)" % broken)
+	eq(jail_broken, 0, "di penjara tidak pernah dadu pecah")

@@ -9,6 +9,7 @@ signal replay_pressed
 ## Lama gerakan dibanding kecepatan normal. Santai adalah bawaan; server ruangan
 ## memberi jeda sesuai santai (playTime di cloudflare/room.js).
 const PACES := {"santai": 1.5, "normal": 1.0, "cepat": 0.6}
+const PACE_LABELS := {"santai": "1x", "normal": "1.5x", "cepat": "2x"}
 
 var game: RintisGame
 var online: OnlineRoom  ## null untuk permainan di satu perangkat
@@ -29,6 +30,9 @@ var _sheet_layer: Control
 var _chat: ChatBox  ## null untuk permainan di satu perangkat
 var _awaiting := false
 var _offer_amount := 0
+var _skippable := false
+var _skipped := false
+var _recent_logs: Array[String] = []
 
 
 func _ready() -> void:
@@ -58,9 +62,13 @@ func _ready() -> void:
 	var second := Ui.row(0)
 	v.add_child(second)
 	var menu_btn := Ui.round_button("menu", Ui.MANGO, 124, open_menu)
+	_pace_btn = Ui.button("", _cycle_pace, "plain", "play", 28)
+	_pace_btn.custom_minimum_size = Vector2(124, 68)
+	_refresh_pace()
 	var left := Ui.col(18)
 	left.size_flags_vertical = SIZE_SHRINK_BEGIN
 	left.add_child(menu_btn)
+	left.add_child(_pace_btn)
 	second.add_child(left)
 	second.add_child(Ui.spacer())
 	var pill := Ui.card(34, 14)
@@ -79,12 +87,16 @@ func _ready() -> void:
 	middle.add_child(_challenge_btn)
 	second.add_child(Ui.spacer())
 	_map_btn = Ui.round_button("map", Ui.BLUE, 124, func() -> void:
-		board.cut(func() -> void: board.overview = not board.overview))
+		board.overview = not board.overview)
 	_map_btn.visible = not main.settings.still
+	_rot_btn = Ui.round_button("rotate-cw", Ui.BLUE, 124, func() -> void:
+		board.rotate_camera(1))
+	_rot_btn.visible = not main.settings.still
 	var views := Ui.col(18)
 	views.size_flags_vertical = SIZE_SHRINK_BEGIN
 	views.custom_minimum_size.x = 124
 	views.add_child(_map_btn)
+	views.add_child(_rot_btn)
 	_zoom_in = Ui.round_button("zoom-in", Ui.BLUE, 124, board.toggle_map_zoom)
 	_zoom_out = Ui.round_button("zoom-out", Ui.BLUE, 124, board.toggle_map_zoom)
 	views.add_child(_zoom_in)
@@ -132,6 +144,8 @@ func _ready() -> void:
 
 
 var _map_btn: Button
+var _rot_btn: Button
+var _pace_btn: Button
 ## Tantangan yang sedang berlaku; ketuk untuk membaca isinya.
 var _challenge_btn: Button
 var _zoom_in: Button
@@ -169,6 +183,15 @@ func _throwable(b: Button, caption: Label = null, shaken: Control = null) -> voi
 		act({"do": "roll"}))
 
 
+func _input(e: InputEvent) -> void:
+	if not _skippable:
+		return
+	if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed) \
+			or (e is InputEventKey and e.pressed and not e.is_echo() and e.keycode in [KEY_SPACE, KEY_ENTER]):
+		_skipped = true
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_echo():
 		return
@@ -194,10 +217,16 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			if _sheet == null:
 				if _map_btn.visible:
 					_map_btn.pressed.emit()
+		KEY_Q:
+			if _sheet == null:
+				board.rotate_camera(-1)
+		KEY_E:
+			if _sheet == null:
+				board.rotate_camera(1)
 
 
 ## Geser untuk melihat sekeliling, cubit atau putar roda mouse untuk
-## memperbesar, ketuk petak untuk detailnya.
+## memperbesar, klik kanan untuk memutar, ketuk petak untuk detailnya.
 func _board_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
@@ -208,6 +237,8 @@ func _board_input(e: InputEvent) -> void:
 		_touch_move(e)
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		board.zoom_at(e.position, e.position, 0.92 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.92)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not e.pressed:
+		board.end_drag_yaw()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_drag = 0.0
@@ -215,6 +246,8 @@ func _board_input(e: InputEvent) -> void:
 			var i := board.pick(e.position)
 			if i >= 0:
 				open_tile(i)
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		board.drag_yaw(-e.relative.x * 0.006)
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_drag += e.relative.length()
 		if _drag >= 24.0 and _touches.size() < 2:
@@ -248,7 +281,12 @@ func _build_chips() -> void:
 		var chip := PanelContainer.new()
 		chip.size_flags_horizontal = SIZE_EXPAND_FILL
 		chip.custom_minimum_size.y = 118
-		chip.mouse_filter = MOUSE_FILTER_IGNORE
+		chip.mouse_filter = MOUSE_FILTER_STOP
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		chip.gui_input.connect(func(e: InputEvent) -> void:
+			if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) \
+					or (e is InputEventScreenTouch and e.pressed):
+				open_assets(p))
 		var h := Ui.row(12)
 		h.add_child(Ui.badge(Ui.char_icon(pl.char), 72, Ui.PLAYER_COLORS[pl.token]))
 		var c := Ui.col(-4)
@@ -410,6 +448,31 @@ func _wait(t: float) -> void:
 	await get_tree().create_timer(t * _speed()).timeout
 
 
+func _wait_skippable(seconds: float) -> void:
+	_skipped = false
+	var t := 0.0
+	while t < seconds and is_inside_tree():
+		_skippable = t >= 0.35
+		if _skipped:
+			break
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	_skippable = false
+	_skipped = false
+
+
+func _cycle_pace() -> void:
+	var names := PACES.keys()
+	main.settings.pace = names[(names.find(main.settings.pace) + 1) % names.size()]
+	main.save_settings()
+	_refresh_pace()
+
+
+func _refresh_pace() -> void:
+	if _pace_btn:
+		_pace_btn.text = PACE_LABELS.get(main.settings.pace, "1x")
+
+
 func _speed() -> float:
 	var pace: float = PACES[main.settings.pace]
 	# Menyusul server hanya kalau sudah tertinggal beberapa langkah.
@@ -466,8 +529,13 @@ func _play_events() -> void:
 				var power := _power if own else randf_range(0.15, 0.85) if game.players[e.p].bot else 0.5
 				_power = 0.5
 				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed(), power)
-				_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
-				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
+				if e.d2 == 0:
+					main.sfx("bad")
+					_fx.stamp("%d (dadu pecah!)" % e.d1, board.dice_screen(), Ui.CORAL, 0.9 * _speed())
+					_say("%s: 1 dadu pecah! Keluar %d" % [game.players[e.p].name, e.d1])
+				else:
+					_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
+					_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
 				await board.walk(e.p, e.from, e.steps, 0.27 * _speed())
@@ -574,8 +642,17 @@ func _on_throw(power: float) -> void:
 
 
 func _say(text: String) -> void:
-	log_label.text = text
-	_log_pill.visible = text != ""
+	if text == "":
+		_recent_logs.clear()
+		log_label.text = ""
+		_log_pill.visible = false
+		return
+	if _recent_logs.is_empty() or _recent_logs[-1] != text:
+		_recent_logs.append(text)
+		if _recent_logs.size() > 2:
+			_recent_logs.remove_at(0)
+	log_label.text = "\n".join(_recent_logs)
+	_log_pill.visible = true
 	_log_pill.reset_size()
 
 
@@ -614,8 +691,9 @@ func _show_card(e: Dictionary) -> void:
 	action_box.add_child(_heading("gift" if inov else "handshake", "Kartu Kejutan" if inov else "Kartu Gotong Royong",
 		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("ff9d5c"), Ui.INK))
 	action_box.add_child(Ui.label(e.text, 38, Ui.INK, 700, true))
+	action_box.add_child(Ui.centered(Ui.label("Ketuk untuk lanjut", 26, Ui.INK_SOFT, 600)))
 	# Kartu sudah cukup lama untuk dibaca, jadi tidak ikut melambat.
-	await _wait((2.0 if game.players[e.p].bot else 2.6) / maxf(_speed(), 1.0))
+	await _wait_skippable((2.0 if game.players[e.p].bot else 2.6) / maxf(_speed(), 1.0) * _speed())
 	_clear_actions()
 
 
@@ -627,12 +705,13 @@ func _show_challenge(def: Dictionary) -> void:
 	action_box.add_child(Ui.label(def.text, 38, Ui.INK, 700, true))
 	if def.has("ruin"):
 		action_box.add_child(Ui.label(RUIN_NOTE, 30, Ui.INK_SOFT, 600, true))
+	action_box.add_child(Ui.centered(Ui.label("Ketuk untuk lanjut", 26, Ui.INK_SOFT, 600)))
 	_refresh_chips()
 	if def.name == "Banjir":
 		_fx.rain(3.0)
 	elif def.name == "Mati Lampu":
 		_fx.blackout(3.0)
-	await _wait(3.2 / maxf(_speed(), 1.0))
+	await _wait_skippable(3.2 / maxf(_speed(), 1.0) * _speed())
 	_clear_actions()
 
 
@@ -743,6 +822,31 @@ func _buildable(p: int) -> int:
 	return n
 
 
+func _has_manage_action(p: int) -> bool:
+	if _buildable(p) > 0:
+		return true
+	var pl := game.players[p]
+	for i in Board.SIZE:
+		var t := game.tiles[i]
+		if t.owner == p and t.pawned and pl.cash >= game.board.redeem_cost(i):
+			return true
+		if not game.quick() and t.owner >= 0 and t.owner != p and game.can_offer(p, i):
+			return true
+	return false
+
+
+func _auto_end_turn(p: int) -> void:
+	_dock(Ui.GREEN, Ui.icon_rect("check", 184), {"do": "end_turn"}, "Selesai giliran")
+	await get_tree().create_timer(0.4).timeout
+	if is_inside_tree() and _awaiting and _sheet == null and game.phase == RintisGame.Phase.MANAGE and game.actor() == p and not _has_manage_action(p):
+		act({"do": "end_turn"})
+
+
+func _cash_after_label(cash: int, cost: int) -> Label:
+	var left := cash - cost
+	return Ui.label("Sisa uang setelah bayar: %s" % RintisGame.money(left), 28, Ui.CORAL if left < 100 else Ui.INK_SOFT, 600, true)
+
+
 func _heading(icon_name: String, title: String, sub: String, bg: Color, fg := Color.WHITE) -> Control:
 	var h := Ui.row(20)
 	h.add_child(Ui.badge(icon_name, 92, bg, fg))
@@ -801,12 +905,16 @@ func _show_actions(p: int) -> void:
 				_dock(Ui.CORAL, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
 		RintisGame.Phase.BUY:
 			var i: int = pl.pos
+			var price := game.board.price(i)
 			action_box.add_child(_tile_heading(i, _tile_sub(i)))
 			action_box.add_child(_rent_table(i))
+			if pl.cash >= price:
+				action_box.add_child(_cash_after_label(pl.cash, price))
 			_buttons([_btn("Lewati", {"do": "decline"}, "plain") if game.quick() else _btn("Lelang", {"do": "decline"}, "plain", "gavel"),
-				_btn("Beli %d jt" % game.board.price(i), {"do": "buy"}, "primary", "", pl.cash >= game.board.price(i))])
-			if pl.cash < game.board.price(i) and game.raisable(p) >= game.board.price(i):
+				_btn("Beli %d jt" % price, {"do": "buy"}, "primary", "", pl.cash >= price)])
+			if pl.cash < price and game.raisable(p) >= price:
 				action_box.add_child(Ui.label("Uang kurang. Gadai atau jual bangunan lewat Aset.", 28, Ui.INK_SOFT, 600, true))
+				action_box.add_child(Ui.button("Kelola aset", open_assets, "plain", "building-2", 34))
 		RintisGame.Phase.AUCTION:
 			var au := game.auction
 			var lead: String = "Belum ada tawaran" if au.leader < 0 else "%s memimpin, %s" % [game.players[au.leader].name, RintisGame.money(au.bid)]
@@ -824,13 +932,17 @@ func _show_actions(p: int) -> void:
 			_buttons([Ui.button("Jual aset", open_assets, "plain", "building-2", 36),
 				_btn("Bayar", {"do": "settle"}, "primary", "", pl.cash >= due)])
 		RintisGame.Phase.MANAGE:
-			_dock(Ui.GREEN, Ui.icon_rect("check", 184), {"do": "end_turn"}, "Selesai giliran")
+			if not _has_manage_action(p):
+				_auto_end_turn(p)
+			else:
+				_dock(Ui.GREEN, Ui.icon_rect("check", 184), {"do": "end_turn"}, "Selesai giliran")
 		RintisGame.Phase.TAKEOVER:
 			var i := game.takeover
 			var cost := game.takeover_cost(p, i)
 			action_box.add_child(_tile_heading(i, "Milik %s, %s" % [game.players[game.tiles[i].owner].name, Board.LEVEL_NAMES[game.tiles[i].level]]))
 			var win := i in game.winning_tiles(p)
-			action_box.add_child(Ui.label("Ambil alih kota ini dan langsung menang!" if win else "Ambil alih kota ini%s? Uangmu %s." % [" beserta bangunannya" if game.tiles[i].level > 0 else "", RintisGame.money(pl.cash)], 34, Ui.CORAL if win else Ui.INK, 700, true))
+			action_box.add_child(Ui.label("Ambil alih kota ini dan langsung menang!" if win else "Ambil alih kota ini%s?" % (" beserta bangunannya" if game.tiles[i].level > 0 else ""), 34, Ui.CORAL if win else Ui.INK, 700, true))
+			action_box.add_child(_cash_after_label(pl.cash, cost))
 			_buttons([_btn("Lewati", {"do": "skip_takeover"}, "plain"), _btn("Bayar %s" % RintisGame.money(cost), {"do": "takeover"}, "warm", "flag")])
 		RintisGame.Phase.TRADE:
 			var tr := game.trade
@@ -930,10 +1042,13 @@ func open_tile(i: int) -> void:
 		else:
 			if is_city:
 				var why := game.build_block_reason(p, i)
-				var text := why if why != "" else "Bangun %s, %d jt" % [Board.LEVEL_NAMES[t.level + 1], game.build_cost(p, i)]
+				var bcost := game.build_cost(p, i)
+				var text := why if why != "" else "Bangun %s, %d jt" % [Board.LEVEL_NAMES[t.level + 1], bcost]
 				var b := Ui.button(text, run.bind({"do": "build", "tile": i}), "primary", "house")
 				b.disabled = why != ""
 				s.body.add_child(b)
+				if why == "":
+					s.body.add_child(_cash_after_label(game.players[p].cash, bcost))
 			if t.level > 0:
 				s.body.add_child(Ui.button("Jual satu tingkat, dapat %d jt" % (game.board.build_cost(i) / 2), run.bind({"do": "sell_level", "tile": i}), "plain", "minus"))
 			else:
@@ -980,8 +1095,8 @@ func _special_text(i: int) -> String:
 	return "Langsung pindah ke Penjara tanpa menerima uang dari Mulai."
 
 
-func open_assets() -> void:
-	var p := _human_player()
+func open_assets(target := -1) -> void:
+	var p := target if target >= 0 else _human_player()
 	var pl := game.players[p]
 	var s := Sheet.new("Aset %s" % pl.name, Ui.char_icon(pl.char), Ui.PLAYER_COLORS[pl.token])
 	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Bebas Penjara: %d." % [RintisGame.money(game.net_worth(p)), RintisGame.money(pl.cash), pl.passes], 34, Ui.INK_SOFT, 600, true))
@@ -991,13 +1106,13 @@ func open_assets() -> void:
 	for i in Board.SIZE:
 		if game.tiles[i].owner == p:
 			any = true
-			s.body.add_child(_asset_row(p, i))
+			s.body.add_child(_asset_row(p, i, s))
 	if not any:
 		s.body.add_child(Ui.label("Belum punya kota. Beli saat berhenti di petak kosong.", 36, Ui.INK, 500, true))
 	_open(s)
 
 
-func _asset_row(p: int, i: int) -> Control:
+func _asset_row(p: int, i: int, s: Sheet) -> Control:
 	var t := game.tiles[i]
 	var b := Button.new()
 	b.focus_mode = FOCUS_NONE
@@ -1016,7 +1131,14 @@ func _asset_row(p: int, i: int) -> Control:
 	var state: String = "Digadai" if t.pawned else ("Transportasi" if game.board.tiles[i].kind == Board.Kind.NET else Board.LEVEL_NAMES[t.level])
 	c.add_child(Ui.label("%s, sewa %d jt" % [state, game.rent(i)], 30, Ui.INK_SOFT, 600))
 	h.add_child(c)
-	if game.can_build(p, i):
+	if p == _human_actor() and game.can_manage(p) and game.can_build(p, i):
+		var build_btn := Ui.button("%d jt" % game.build_cost(p, i), func() -> void:
+			s.close()
+			act({"do": "build", "tile": i}), "primary", "arrow-up", 30)
+		build_btn.size_flags_horizontal = SIZE_SHRINK_END
+		build_btn.size_flags_vertical = SIZE_SHRINK_CENTER
+		h.add_child(build_btn)
+	elif game.can_build(p, i):
 		h.add_child(Ui.badge("arrow-up", 72, Ui.GREEN, Color.WHITE))
 	h.add_child(Ui.icon_rect("arrow-right", 44, Ui.INK_SOFT))
 	return b
@@ -1030,10 +1152,14 @@ func open_dice_log() -> void:
 
 func _fill_dice_log(v: VBoxContainer) -> void:
 	var count: Array[int] = [0, 0, 0, 0, 0, 0]
+	var total := 0
 	for r in game.rolls:
 		count[r.d1 - 1] += 1
-		count[r.d2 - 1] += 1
-	var total := maxi(game.rolls.size() * 2, 1)
+		total += 1
+		if r.d2 > 0:
+			count[r.d2 - 1] += 1
+			total += 1
+	total = maxi(total, 1)
 	v.add_child(Ui.label("%d lemparan. Rata-rata jangka panjang tiap angka adalah 17%%." % game.rolls.size(), 34, Ui.INK_SOFT, 600, true))
 	var peak: int = maxi(count.max(), 1)
 	var bars := Ui.row(18)
@@ -1056,7 +1182,7 @@ func _fill_dice_log(v: VBoxContainer) -> void:
 		var n := 0
 		for r in game.rolls:
 			if r.p == p:
-				last.append("%d+%d" % [r.d1, r.d2])
+				last.append("%d (pecah)" % r.d1 if r.d2 == 0 else "%d+%d" % [r.d1, r.d2])
 				sum += r.d1 + r.d2
 				n += 1
 		var h := Ui.row(18)
@@ -1088,13 +1214,12 @@ func open_menu() -> void:
 	s.body.add_child(Ui.button("Kamera: %s" % ("diam" if main.settings.still else "ikuti bidak"), func() -> void:
 		toggle.call("still")
 		_map_btn.visible = not main.settings.still
+		_rot_btn.visible = not main.settings.still
 		board.cut(func() -> void:
 			board.overview = false
 			board.still = main.settings.still), "plain", "map"))
 	s.body.add_child(Ui.button("Gerakan: %s" % main.settings.pace, func() -> void:
-		var names := PACES.keys()
-		main.settings.pace = names[(names.find(main.settings.pace) + 1) % names.size()]
-		main.save_settings()
+		_cycle_pace()
 		open_menu(), "plain", "play"))
 	if online:
 		s.body.add_child(Ui.label("Ruangan %s. Kalau kamu keluar, bot menggantikanmu dan kamu bisa kembali lewat menu utama." % online.code, 32, Ui.INK_SOFT, 600, true))
