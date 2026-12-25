@@ -8,6 +8,8 @@ signal room_changed
 signal failed(text: String)
 signal game_arrived
 signal points_arrived
+signal chat_arrived(fresh: Array)  ## kosong bila seluruh isi chat disamakan ulang
+signal chat_refused(text: String, note: String)
 
 const SESSION := "user://online.json"
 const NATIVE_SERVER := "wss://petak-rintis.bageur-inc.workers.dev"
@@ -15,6 +17,7 @@ const NATIVE_SERVER := "wss://petak-rintis.bageur-inc.workers.dev"
 const PROTOCOL := 2
 const PING_MS := 20000
 const MAX_RETRY_MS := 8000
+const CHAT_KEPT := 40
 
 var code := ""
 var room := {}  ## {state, limit, seats: [{name, bot, host, away, online} atau null], you}
@@ -23,6 +26,9 @@ var step := 0
 var connected := false
 var queue: Array[Dictionary] = []
 var points := -1  ## poin peringkat dari permainan yang baru selesai, -1 bila tidak ada
+var chat: Array = []  ## {id, slot, name, char, text, mine}
+var chat_seen := 0  ## id pesan terakhir yang sudah dibaca
+var chat_draft := ""  ## ketikan yang belum dikirim, bertahan saat berpindah layar
 var _key := ""
 var _name := ""
 var _ws: WebSocketPeer
@@ -112,6 +118,15 @@ func my_seat() -> Dictionary:
 
 func is_host() -> bool:
 	return my_seat().get("host", false)
+
+
+func chat_unread() -> int:
+	return chat.filter(func(m: Dictionary) -> bool: return m.id > chat_seen and not m.mine).size()
+
+
+func chat_read() -> void:
+	if not chat.is_empty():
+		chat_seen = chat.back().id
 
 
 ## Sisa detik untuk keputusan yang sedang ditunggu, -1 bila tidak ada batas.
@@ -207,6 +222,11 @@ func _receive(text: String) -> void:
 		"points":
 			points = m.points
 			points_arrived.emit()
+		"chat":
+			chat = (m.list if m.sync else chat + m.list).slice(-CHAT_KEPT)
+			chat_arrived.emit([] if m.sync else m.list)
+		"chat_no":
+			chat_refused.emit(m.text, m.note)
 		"error":
 			if m.reason != "replaced":
 				forget_session()

@@ -16,6 +16,7 @@ var _page := Page.HOME
 var _list: VBoxContainer
 var _footer := Ui.row(18)
 var _m: MarginContainer
+var _chat: ChatBox
 
 
 func _ready() -> void:
@@ -54,6 +55,8 @@ func watch(r: OnlineRoom) -> void:
 	r.room_changed.connect(_on_room_changed)
 	r.failed.connect(_on_failed)
 	r.game_arrived.connect(_on_game)
+	_chat = ChatBox.new(r)
+	add_child(_chat)
 	# Permainan berikutnya bisa saja sudah dimulai selagi hasil masih dibaca.
 	if not r.queue.is_empty():
 		_on_game.call_deferred()
@@ -74,6 +77,8 @@ func _on_room_changed() -> void:
 
 func _on_failed(text: String) -> void:
 	message = text
+	_chat.queue_free()
+	_chat = null
 	room.queue_free()
 	room = null
 	_page = Page.CODE if typed != "" else Page.HOME
@@ -211,6 +216,8 @@ func _cancel() -> void:
 
 ## Tombol kembali Android: mundur satu halaman.
 func go_back() -> void:
+	if _chat and _chat.close():
+		return
 	if _page == Page.CODE:
 		_page = Page.HOME
 		_rebuild()
@@ -228,6 +235,7 @@ func _lobby() -> void:
 	code_box.add_child(cv)
 	_list.add_child(code_box)
 	_list.add_child(Ui.button("Bagikan link undangan", _share, "dark", "users"))
+	_list.add_child(_chat.wide_button())
 	var count := 0
 	for i in 4:
 		var seat: Variant = room.room.seats[i]
