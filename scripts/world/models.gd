@@ -52,7 +52,7 @@ static func landmark(tile_name: String) -> ArrayMesh:
 		"Pontianak": _pontianak(k)
 		"Jayapura": _jayapura(k)
 		"Raja Ampat": _raja_ampat(k)
-	return k.mesh()
+	return k.mesh(true)
 
 
 static func _gapura(k: MeshKit) -> void:
@@ -668,7 +668,7 @@ static func building(level: int, accent: Color) -> ArrayMesh:
 				k.at(Vector3(-0.32, 2.51, -0.1), a * TAU / 3)
 				k.box(Vector3(0, 0, 0.2), Vector3(0.05, 0.24, 0.14), accent)
 			k.home()
-	return k.mesh()
+	return k.mesh(true)
 
 
 ## Alas emas untuk landmark yang sudah dibangun.

@@ -7,10 +7,26 @@ uniform sampler2D paper : repeat_enable, filter_linear_mipmap;
 uniform vec4 tint : source_color = vec4(1.0);
 // 1.0 menampilkan model sebagai maket polos yang belum dicat.
 uniform float blank = 0.0;
+// Kemajuan merakit, 0 sampai 1. CUSTOM0 berisi titik tumpu dan jadwal bagian.
+uniform float grow = 1.0;
 varying vec3 at;
 varying vec3 face;
 
 void vertex() {
+	if (grow < 1.0) {
+		float time = fract(CUSTOM0.w) / 0.99;
+		float t = clamp((grow - floor(CUSTOM0.w) / 255.0) / time, 0.0, 1.0);
+		vec3 off = VERTEX - CUSTOM0.xyz;
+		if (time > 0.21) {
+			// Dinding tinggi naik dari fondasinya.
+			off *= vec3(smoothstep(0.0, 0.12, t), t, smoothstep(0.0, 0.12, t));
+		} else {
+			// Bagian kecil turun dan mengembang di tempatnya.
+			off *= t * (1.0 + 1.4 * (1.0 - t) * t);
+			off.y += (1.0 - t) * (1.0 - t) * 0.6;
+		}
+		VERTEX = CUSTOM0.xyz + off;
+	}
 	at = VERTEX;
 	face = abs(NORMAL);
 }

@@ -103,6 +103,7 @@ func _ready() -> void:
 	_build_chips()
 	_fit()
 	resized.connect(_fit)
+	board.knocked.connect(_on_knock)
 	board.setup(game)
 	if online:
 		_run_online()
@@ -436,9 +437,10 @@ func _play_events() -> void:
 				board.refresh_rents()
 				await _wait(0.4)
 			"build":
+				# Pembangunan sendiri dilihat dari dekat; milik lawan lebih singkat.
+				var mine: bool = e.p == online.me if online else not game.players[e.p].bot
+				await board.build_up(e.tile, _levels[e.tile], _speed() * (1.0 if mine else 0.7), mine)
 				main.sfx("build")
-				board.sync_tile(e.tile)
-				board.highlight = e.tile
 				if e.level == Board.MAX_LEVEL:
 					_fx.stamp("LANDMARK", board.tile_screen(e.tile), Ui.GREEN, 1.0 * _speed())
 				await _wait(0.3)
@@ -467,11 +469,14 @@ func _play_events() -> void:
 				await _wait(0.5)
 	for i in Board.SIZE:
 		_was_free[i] = game.tiles[i].owner < 0
+		_levels[i] = game.tiles[i].level
 	_refresh_chips()
 	await _warn_near_win()
 
 
 var _was_free := {}
+## Tingkat bangunan yang sedang tampil di papan.
+var _levels := {}
 var _warned := {}
 
 
@@ -494,6 +499,10 @@ func _warn_near_win() -> void:
 
 func _turn_text(p: int) -> String:
 	return "Giliranmu" if online and p == online.me else "Giliran %s" % game.players[p].name
+
+
+func _on_knock() -> void:
+	main.sfx("step")
 
 
 func _say(text: String) -> void:

@@ -27,6 +27,8 @@ const GROUND := Color("a7bd78")
 const PRICE := Color("b4541f")
 const PLATE := Color("f3e6cc")
 
+signal knocked
+
 var game: RintisGame
 var map: Board
 var token_tile: Array[int] = []
@@ -72,6 +74,8 @@ var _vel_target := Vector3.ZERO
 ## Kecepatan sudut, ukuran pandang, dan kemiringan kamera.
 var _vel := Vector3.ZERO
 var _follow := -1
+## Lokasi pembangunan yang sedang didekati kamera, INF bila tidak ada.
+var _focus := Vector3.INF
 var _pan := Vector3.ZERO
 var _grab := 0.0
 ## Titik pandang kamera sebelum geseran manual.
@@ -195,6 +199,7 @@ func _build_scenery() -> void:
 	add_child(sea)
 
 	var k := MeshKit.new()
+	k.coarse = true
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	# Pulau: badan tebal, trotoar, lalu pita batik di tepinya.
@@ -260,7 +265,6 @@ func use_board(board: Board) -> void:
 	if map == board:
 		return
 	map = board
-	_levels.clear()
 	if _tiles_root:
 		_tiles_root.queue_free()
 	_tiles_root = Node3D.new()
@@ -469,14 +473,16 @@ func _text(parent: Node3D, text: String, pos: Vector3, fs: int, color: Color, ma
 	l.font_size = fs
 	l.outline_size = 0
 	l.modulate = color
-	l.pixel_size = 0.0062
-	var w := l.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * l.pixel_size
-	if w > max_w:
-		l.pixel_size *= max_w / w
+	_fit_text(l, max_w)
 	l.position = pos
 	l.rotation.x = -PI / 2
 	parent.add_child(l)
 	return l
+
+
+func _fit_text(l: Label3D, max_w: float) -> void:
+	var w := l.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x
+	l.pixel_size = minf(0.0062, max_w / maxf(w, 1.0))
 
 
 func _flat(color: Color) -> ShaderMaterial:
@@ -532,8 +538,9 @@ func setup(g: RintisGame) -> void:
 		_tokens[p].position = _slot(p, token_tile[p])
 		_tokens[p].rotation.y = _heading(token_tile[p])
 		_tokens[p].visible = not g.players[p].out
+	_focus = Vector3.INF
 	for i in Board.SIZE:
-		sync_tile(i, false)
+		sync_tile(i)
 	for d in _dice:
 		d.visible = false
 	_menu_spin = false
@@ -564,7 +571,7 @@ func show_menu() -> void:
 			_signs[i].text = "%d jt" % map.tiles[i].price
 
 
-func sync_tile(i: int, animate := true) -> void:
+func sync_tile(i: int) -> void:
 	if not map.is_ownable(i):
 		return
 	var t := game.tiles[i]
@@ -579,22 +586,88 @@ func sync_tile(i: int, animate := true) -> void:
 	_names[i].modulate = Color.WHITE if t.pawned else Ui.INK
 	_signs[i].modulate = PRICE if t.owner < 0 else (Color.WHITE if t.pawned else Ui.INK)
 	_signs[i].text = "%d jt" % def.price if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
+	_fit_text(_signs[i], 1.8)
 	_flags[i].visible = t.owner >= 0
 	_plates[i].material_override = _flat(color)
 	if def.kind == Board.Kind.CITY:
-		var old: int = _levels.get(i, 0)
-		_levels[i] = t.level
 		_show_level(i, t.level)
-		if animate and old != t.level:
-			var node := _landmarks[i] if t.level == Board.MAX_LEVEL else _buildings[i]
-			var full := node.scale
-			node.scale = Vector3(full.x, 0.05, full.z)
-			create_tween().tween_property(node, "scale", full, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-			if t.level > old:
-				_scraps(node.global_position + Vector3(0, 0.4, 0), map.tile_color(i))
 
 
-var _levels := {}
+## Kertas yang bisa dirakit: atur parameter grow dari 0 sampai 1.
+static func growing(blank := false) -> ShaderMaterial:
+	var m := MeshKit.material(Color.WHITE, blank).duplicate() as ShaderMaterial
+	m.set_shader_parameter("grow", 0.0)
+	return m
+
+
+func _assemble(node: MeshInstance3D, blank: bool, from: float, to: float, time: float) -> void:
+	var m := growing(blank)
+	m.set_shader_parameter("grow", from)
+	node.material_override = m
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void: m.set_shader_parameter("grow", t), from, to, time)
+	await tw.finished
+
+
+## Kota naik dari tingkat old ke tingkatnya sekarang: perancah berdiri, bangunan
+## lama dibongkar, bangunan baru dirakit dari bawah, lalu perancah diturunkan.
+## close mendekatkan kamera; sinyal knocked dikirim tiap palu berbunyi.
+func build_up(i: int, old: int, pace: float, close: bool) -> void:
+	var g := game
+	var level: int = g.tiles[i].level
+	var landmark := level == Board.MAX_LEVEL
+	var node := _landmarks[i] if landmark else _buildings[i]
+	var was := 0 if landmark else mini(old, Board.MAX_LEVEL - 1)
+	if not landmark:
+		node.mesh = _building(was, map.tiles[i].cluster)
+	await visit(node.global_position, close and level > old)
+	if game != g:
+		return
+	highlight = i
+	if level < old:
+		# Dijual: bagiannya dilepas satu per satu.
+		if old == Board.MAX_LEVEL:
+			node = _landmarks[i]
+		await _assemble(node, false, 0.999, 0.0, 0.6 * pace)
+		if game != g:
+			return
+		node.material_override = null
+		sync_tile(i)
+		return
+	var next: Mesh = node.mesh if landmark else _building(level, map.tiles[i].cluster)
+	var site := Construction.new(next.get_aabb().size, level >= 3, pace)
+	node.get_parent().add_child(site)
+	site.position = node.position * Vector3(1, 0, 1)
+	site.raise(true, 0.5 * pace)
+	await _assemble(node, landmark, 0.999, 0.0, 0.5 * pace)
+	if game != g:
+		_abandon(site)
+		return
+	site.dust()
+	sync_tile(i)
+	var time := (2.0 if landmark else 1.3) * pace
+	var knocks := create_tween()
+	for k in 3:
+		knocks.tween_callback(knocked.emit)
+		knocks.tween_interval(time / 3)
+	await _assemble(node, false, 0.0, 0.999, time)
+	if game != g:
+		_abandon(site)
+		return
+	node.material_override = null
+	_scraps(node.global_position + Vector3(0, 0.6, 0), map.tile_color(i))
+	await site.raise(false, 0.35 * pace)
+	_abandon(site)
+	if game == g and _focus.is_finite():
+		await get_tree().create_timer(0.5 * pace).timeout
+		if game == g:
+			await follow(_follow)
+
+
+## Papan bisa sudah diganti kalau pemain keluar di tengah pembangunan.
+func _abandon(site: Variant) -> void:
+	if is_instance_valid(site):
+		site.queue_free()
 
 
 ## Serpihan kertas saat bangunan berdiri.
@@ -636,7 +709,7 @@ func swap_flag(i: int) -> void:
 	var tw := create_tween()
 	tw.tween_property(_flags[i], "rotation:x", -PI / 2, 0.25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
 	tw.tween_callback(func() -> void:
-		sync_tile(i, false)
+		sync_tile(i)
 		_flags[i].rotation.x = 0.0
 		_flags[i].scale = Vector3(1, 0.05, 1))
 	tw.tween_property(_flags[i], "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -647,7 +720,7 @@ func swap_flag(i: int) -> void:
 func refresh_rents() -> void:
 	for i in Board.SIZE:
 		if map.is_ownable(i) and game.tiles[i].owner >= 0:
-			sync_tile(i, false)
+			sync_tile(i)
 
 
 func hide_token(p: int) -> void:
@@ -686,10 +759,32 @@ func _slot(p: int, i: int) -> Vector3:
 ## tidak bergerak. Kalau jauh, gambar memudar sebentar lalu berpindah, karena
 ## menyapu papan dengan cepat adalah pemicu mual.
 func follow(p: int) -> void:
+	if _focus.is_finite():
+		await cut(func() -> void:
+			_focus = Vector3.INF
+			_follow = p)
+		return
 	if _whole() or (_pan == Vector3.ZERO and _chase(_anchor, _ground(p)).is_equal_approx(_anchor)):
 		_follow = p
 		return
 	await cut(func() -> void: _follow = p)
+
+
+## Mendekat ke lokasi pembangunan dengan memudar. Tanpa close, kamera hanya
+## berpindah kalau lokasinya di luar layar.
+func visit(site: Vector3, close: bool) -> void:
+	if _whole():
+		return
+	var at := _cam.unproject_position(site)
+	var vp := get_viewport().get_visible_rect().size
+	if not close and at.x > vp.x * 0.14 and at.x < vp.x * 0.86 and at.y > vp.y * 0.2 and at.y < vp.y * 0.74:
+		return
+	await cut(func() -> void: _focus = site * Vector3(1, 0, 1))
+
+
+## Titik yang diikuti kamera.
+func _subject() -> Vector3:
+	return _focus if _focus.is_finite() else _ground(_follow)
 
 
 ## Memudar, menjalankan perubahan, lalu tampil lagi di sudut pandang baru.
@@ -730,7 +825,7 @@ func _snap() -> void:
 	if _menu_spin:
 		return
 	# Titik pandang ditarik ke tengah papan supaya lebih banyak papan terlihat.
-	_anchor = _chase(_ground(_follow) * (0.8 if _wide() else 0.86), _ground(_follow))
+	_anchor = _chase(_subject() * (0.8 if _wide() else 0.86), _subject()) if not _focus.is_finite() else _subject()
 	var goal := _camera_goal()
 	_cam_target = goal.target
 	_cam_yaw = goal.yaw
@@ -799,7 +894,7 @@ func settle(time: float) -> void:
 	for q in _tokens.size():
 		if game.players[q].out:
 			continue
-		var tw := create_tween()
+		var tw := _tokens[q].create_tween()
 		tw.tween_property(_tokens[q], "position", _slot(q, token_tile[q]), time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
@@ -808,7 +903,7 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 	var from := node.position
 	var yaw0 := node.rotation.y
 	var yaw1 := _heading(token_tile[p])
-	var tw := create_tween()
+	var tw := node.create_tween()
 	tw.tween_method(func(t: float) -> void:
 		node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * height, 0)
 		node.rotation.y = lerp_angle(yaw0, yaw1, t)
@@ -885,7 +980,7 @@ func _camera_goal() -> Dictionary:
 
 
 func _follow_size() -> float:
-	return FOLLOW_SIZE * zoom * (0.95 if _wide() else 1.0)
+	return FOLLOW_SIZE * (0.62 if _focus.is_finite() else zoom * (0.95 if _wide() else 1.0))
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
@@ -946,7 +1041,7 @@ func _process(dt: float) -> void:
 		_pitch = 0.62
 	else:
 		if not _whole() and _cuts == 0:
-			_anchor = _chase(_anchor, _ground(_follow))
+			_anchor = _chase(_anchor, _subject())
 		var goal := _camera_goal()
 		_grab = maxf(_grab - dt, 0.0)
 		var smooth := GRAB_SMOOTH if _grab > 0.0 else CAM_SMOOTH
