@@ -38,6 +38,30 @@ void fragment() {
 	c = mix(c, vec3(0.88, 0.76, 0.58) * mix(0.72, 1.05, light), blank) * tint.rgb;
 	vec2 p = face.y > 0.6 ? at.xz : (face.x > face.z ? at.zy : at.xy);
 	c *= mix(0.80, 1.16, texture(paper, p * 0.23).r);
+	float kind = COLOR.a;
+	if (kind < 0.9 && face.y > 0.6 && blank < 0.5) {
+		vec2 q = at.xz;
+		float t = TIME;
+		if (kind < 0.4) {
+			// Sungai: garis arus terang hanyut searah x, sedikit berkelok.
+			float bend = sin(q.y * 9.0 + t * 1.2) * 0.05;
+			float u = (q.x + bend) * 3.2 - t * 0.45;
+			float lane = 0.5 + 0.5 * sin(q.y * 15.0 + floor(u) * 2.3);
+			float streak = smoothstep(0.0, 0.06, fract(u)) * (1.0 - smoothstep(0.1, 0.24, fract(u)));
+			c = mix(c, c * 1.12 + 0.08, streak * lane * 0.75);
+		} else if (kind < 0.6) {
+			// Teluk: ombak kecil yang bergeser diagonal.
+			float w = sin((q.x + q.y) * 7.0 - t * 1.1) + sin((q.x - q.y) * 5.0 + t * 0.8);
+			c = mix(c, c * 1.12 + 0.07, smoothstep(1.2, 1.7, w) * 0.7);
+		} else {
+			// Kolam: riak lembut yang naik turun di tempat.
+			float w = sin(q.x * 8.0 + t * 0.9) * sin(q.y * 7.0 - t * 0.7);
+			c = mix(c, c * 1.08 + 0.05, smoothstep(0.45, 0.9, w) * 0.6);
+		}
+		// Kilau kecil yang berkedip.
+		float g = sin(q.x * 19.0 + t * 2.0) * sin(q.y * 17.0 - t * 1.6);
+		c += smoothstep(0.88, 1.0, g) * 0.10;
+	}
 	if (UV2.x > 0.0) {
 		vec2 d = min(UV, 1.0 - UV) * UV2;
 		float e = min(d.x, d.y);

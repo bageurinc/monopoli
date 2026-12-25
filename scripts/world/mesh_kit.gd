@@ -6,6 +6,11 @@ extends RefCounted
 
 static var _materials := {}
 
+## Air bergerak. Warnanya sama, alpha memberi tahu paper.gdshader jenis gerakannya.
+const RIVER := Color("5fb0bd", 0.25) # arus searah sumbu x lokal
+const SEA := Color("5fb0bd", 0.5) # ombak kecil yang bergeser pelan
+const POND := Color("5fb0bd", 0.75) # riak diam di tempat
+
 var xf := Transform3D.IDENTITY
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()

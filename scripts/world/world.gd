@@ -65,6 +65,10 @@ var _flags: Array[MeshInstance3D] = []
 var _dice: Array[MeshInstance3D] = []
 var _ring: MeshInstance3D
 var _pointer: Node3D
+var _fountains: Array[MeshInstance3D] = []
+var _puffs: MultiMesh
+var _walker_meshes: Array[MultiMesh] = []
+var _walkers: Array[Dictionary] = []
 var _cam: Camera3D
 var _cam_target := Vector3.ZERO
 var _cam_yaw := CAM_YAW
@@ -396,17 +400,32 @@ func _build_center() -> void:
 		k.dome(Vector3(0, 3.1, 0.78), 0.36, Color("e9a23b"), 1.0, true, 9)
 		k.dome(Vector3(0, 3.16, 0.88), 0.3, Color("86bfc9"), 1.0, true, 9)
 	k.home()
-	for a in 9:
-		var p := Vector3(cos(a * 0.7), 0, sin(a * 0.7)) * 1.55
-		k.dome(p + Vector3(0, 0.4, 0), 0.4 + 0.12 * (a % 3), Color("fffdf8"), 0.8, true, 8)
-	# Dua kolam teratai.
+	# Uap di kaki roket dipisah ke MultiMesh supaya bisa bergulung dan naik.
+	var puff_kit := MeshKit.new()
+	puff_kit.dome(Vector3.ZERO, 1.0, Color("fffdf8"), 0.8, true, 8)
+	_puffs = MultiMesh.new()
+	_puffs.transform_format = MultiMesh.TRANSFORM_3D
+	_puffs.mesh = puff_kit.mesh()
+	_puffs.instance_count = 9
+	var puffs_node := MultiMeshInstance3D.new()
+	puffs_node.multimesh = _puffs
+	add_child(puffs_node)
+	# Dua kolam teratai dengan air mancur yang menyembur naik-turun.
+	var spout_kit := MeshKit.new()
+	spout_kit.dome(Vector3.ZERO, 0.32, Color("cfe6e2"), 1.3, false, 8)
+	var spout_mesh := spout_kit.mesh()
 	for t in [-1.0, 1.0]:
 		var c := Vector3(-1.85 * t, 0, 6.0 * t)
 		k.cyl(c, 1.35, 0.26, Color("cfc8ba"), 14)
-		k.cyl(c + Vector3(0, 0.1, 0), 1.15, 0.18, Color("5fb0bd"), 14)
+		k.cyl(c + Vector3(0, 0.1, 0), 1.15, 0.18, MeshKit.POND, 14)
 		k.cyl(c, 0.3, 0.7, Color("fbf6ec"), 8)
 		k.cyl(c + Vector3(0, 0.7, 0), 0.55, 0.1, Color("fbf6ec"), 10)
-		k.dome(c + Vector3(0, 0.75, 0), 0.32, Color("cfe6e2"), 1.3, false, 8)
+		var spout := MeshInstance3D.new()
+		spout.mesh = spout_mesh
+		spout.position = c + Vector3(0, 0.75, 0)
+		add_child(spout)
+		_fountains.append(spout)
+		_fountain_spray(c + Vector3(0, 1.05, 0))
 		for a in 4:
 			k.dome(c + Vector3(cos(a * 1.6), 0.27, sin(a * 1.6)) * 0.85 + Vector3(0, 0.1, 0), 0.13, Color("e07a9b"), 0.8, false, 5)
 		# Beringin besar.
@@ -418,19 +437,8 @@ func _build_center() -> void:
 		k.box(b + Vector3(0, -0.02, 1.6 * t), Vector3(1.1, 0.3, 0.35), Color("a8733f"))
 		_cart(k, Vector3(2.8 * t, 0.06, 2.9 * t), Color("2a6f97") if t > 0 else Color("c8553d"))
 		_cart(k, Vector3(-2.7 * t, 0.12, 3.3 * t), Color("e9a23b") if t > 0 else Color("7b4b94"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
 	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
-	for j in 26:
-		var a := rng.randf() * TAU
-		var p := Vector3(cos(a) * rng.randf_range(2.3, 3.4), 0.1, sin(a) * rng.randf_range(2.3, 7.4))
-		p.x = clampf(p.x, -3.0, 3.0)
-		var clear := Vector2(p.x, p.z).length() > 2.4
-		for c: Vector2 in [Vector2(-1.85, 6.0), Vector2(1.85, -6.0), Vector2(1.85, 5.6), Vector2(-1.85, -5.6)]:
-			clear = clear and Vector2(p.x, p.z).distance_to(c) > 1.6
-		if not clear:
-			continue
-		k.person(p, shirts[j % 6], 1.25)
+	_build_walkers(shirts)
 	# Semak bunga rendah di tepi taman, tidak menghalangi dadu.
 	for j in 40:
 		var s := -1.0 if j % 2 else 1.0
@@ -441,6 +449,119 @@ func _build_center() -> void:
 		_batik(Vector3(side * (w / 2 - 0.35), 0.05, 0), Vector2(0.5, d - 1.2), Color("9c3f2c"))
 	var title := _text(self, "PETAK RINTIS", Vector3(0, 0.02, 9.3), 150, Color("c8553d"), 9.0)
 	title.rotation = Vector3(-PI / 2, 0, 0)
+	_animate_center()
+
+
+## Percikan kecil air mancur di kedua kolam alun-alun.
+func _fountain_spray(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.11, 0.11)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = mat
+	p.mesh = q
+	p.amount = 14
+	p.lifetime = 0.85
+	p.preprocess = 0.85
+	p.direction = Vector3.UP
+	p.spread = 28.0
+	p.initial_velocity_min = 1.6
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0, -6.5, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
+	g.colors = PackedColorArray([Color("f4fcfb"), Color("a6dce2"), Color("5fb0bd")])
+	p.color_ramp = g
+	p.position = pos
+	add_child(p)
+
+
+## Orang-orang yang berjalan santai mengelilingi roket dan di jalan setapak tengah.
+func _build_walkers(shirts: Array[Color]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var count_per_color := 4
+	for c in shirts.size():
+		var pk := MeshKit.new()
+		pk.person(Vector3.ZERO, shirts[c], 1.25)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = pk.mesh()
+		mm.instance_count = count_per_color
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		add_child(node)
+		_walker_meshes.append(mm)
+	var total := shirts.size() * count_per_color
+	for j in total:
+		var mm_i := j % shirts.size()
+		var idx := j / shirts.size()
+		if j < 12:
+			# Jalur melingkar di ubin sekeliling roket.
+			_walkers.append({
+				"mm": mm_i,
+				"idx": idx,
+				"ring": true,
+				"r": rng.randf_range(2.6, 3.5),
+				"dir": 1.0 if j % 2 == 0 else -1.0,
+				"speed": rng.randf_range(0.22, 0.36),
+				"phase": TAU * j / 12.0 + rng.randf_range(-0.18, 0.18),
+				"step": rng.randf_range(6.5, 8.5),
+			})
+		else:
+			# Jalur mondar-mandir di jalan setapak tengah (utara dan selatan).
+			var k := j - 12
+			var side := -1.0 if k % 2 == 0 else 1.0
+			_walkers.append({
+				"mm": mm_i,
+				"idx": idx,
+				"ring": false,
+				"side": side,
+				"x": rng.randf_range(-0.36, 0.36),
+				"z0": 4.2,
+				"z1": 8.0,
+				"speed": rng.randf_range(0.24, 0.38),
+				"phase": rng.randf() * TAU,
+				"step": rng.randf_range(6.5, 8.5),
+			})
+
+
+func _animate_center() -> void:
+	for i in _fountains.size():
+		var pulse := 0.5 + 0.5 * sin(_time * 2.2 + i * PI)
+		_fountains[i].scale = Vector3(1.0 - 0.15 * pulse, 0.7 + 0.8 * pulse, 1.0 - 0.15 * pulse)
+	if _puffs:
+		for a in 9:
+			var f := fposmod(_time * 0.18 + a / 9.0, 1.0)
+			var ang := a * 0.7 + _time * 0.12
+			var pos := Vector3(cos(ang), 0, sin(ang)) * (1.55 + 0.35 * f) + Vector3(0, 0.4 + 1.1 * f, 0)
+			var s := (0.4 + 0.12 * (a % 3)) * (0.7 + 0.6 * sin(PI * f))
+			_puffs.set_instance_transform(a, Transform3D(Basis.from_scale(Vector3.ONE * s), pos))
+	for w: Dictionary in _walkers:
+		var pos: Vector3
+		var yaw: float
+		var moving := 1.0
+		if w.ring:
+			var ang: float = w.phase + _time * w.speed * w.dir
+			var r: float = w.r
+			pos = Vector3(cos(ang) * r, 0.1, sin(ang) * r)
+			# Arah singgung lingkaran: (-sin, cos) * dir.
+			yaw = atan2(-sin(ang) * w.dir, cos(ang) * w.dir)
+		else:
+			var s := sin(_time * w.speed + w.phase)
+			var u := 0.5 + 0.5 * s
+			var z: float = lerpf(w.z0, w.z1, u) * w.side
+			pos = Vector3(w.x, 0.1, z)
+			var dz: float = cos(_time * w.speed + w.phase) * w.side
+			yaw = 0.0 if dz >= 0.0 else PI
+			moving = smoothstep(0.05, 0.25, absf(dz))
+		var bob := absf(sin(_time * w.step + w.phase)) * 0.045 * moving
+		_walker_meshes[w.mm].set_instance_transform(w.idx, Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, bob, 0)))
 
 
 func _cart(k: MeshKit, p: Vector3, color: Color) -> void:
@@ -1077,6 +1198,7 @@ func _process(dt: float) -> void:
 		var a := game.current
 		_pointer.position = _tokens[a].position + Vector3(0, 1.6 * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
+	_animate_center()
 
 
 func pan(screen_delta: Vector2) -> void:

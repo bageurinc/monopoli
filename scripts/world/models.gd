@@ -73,7 +73,7 @@ static func _gapura(k: MeshKit) -> void:
 static func _malang(k: MeshKit) -> void:
 	# Tugu bundar di kolam teratai dan apel.
 	k.cyl(Vector3.ZERO, 0.85, 0.16, STONE, 12)
-	k.cyl(Vector3(0, 0.1, 0), 0.72, 0.09, Color("5fb0bd"), 12)
+	k.cyl(Vector3(0, 0.1, 0), 0.72, 0.09, MeshKit.POND, 12)
 	k.cyl(Vector3(0, 0.1, 0), 0.26, 0.3, WHITE, 8)
 	k.cyl(Vector3(0, 0.4, 0), 0.16, 0.9, Color("55606e"), 6, 0.08)
 	k.cone(Vector3(0, 1.3, 0), 0.12, 0.3, GOLD, 6)
@@ -111,7 +111,7 @@ static func _merauke(k: MeshKit) -> void:
 
 static func _pelabuhan(k: MeshKit) -> void:
 	# Dermaga, peti kemas, derek, dan kapal.
-	k.box(Vector3(0, 0, 0.45), Vector3(1.9, 0.07, 0.8), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0.45), Vector3(1.9, 0.07, 0.8), MeshKit.SEA)
 	k.box(Vector3(0, 0, -0.4), Vector3(1.9, 0.18, 0.85), STONE)
 	for d: Array in [[-0.65, 0, RED], [-0.15, 0, GOLD], [-0.65, 1, Color("2f86ad")], [-0.15, 1, LEAF], [-0.4, 2, RED]]:
 		k.box(Vector3(d[0], 0.18 + d[1] * 0.26, -0.5), Vector3(0.46, 0.25, 0.36), d[2])
@@ -217,7 +217,7 @@ static func _denpasar(k: MeshKit) -> void:
 
 static func _manado(k: MeshKit) -> void:
 	# Jembatan kabel di atas teluk.
-	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.0), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.0), MeshKit.SEA)
 	k.box(Vector3(0, 0.4, 0), Vector3(1.9, 0.09, 0.4), Color("55606e"))
 	for z in [-0.24, 0.24]:
 		k.box(Vector3(0, 0, z), Vector3(0.12, 1.7, 0.09), WHITE)
@@ -252,7 +252,7 @@ static func _ship(k: MeshKit, p: Vector3, s: float, hull: Color, sail: Color) ->
 
 
 static func _labuan_bajo(k: MeshKit) -> void:
-	k.box(Vector3(0, 0, 0.1), Vector3(1.9, 0.07, 1.3), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0.1), Vector3(1.9, 0.07, 1.3), MeshKit.SEA)
 	_ship(k, Vector3(-0.1, 0.05, 0.25), 1.0, Color("7a4527"), WHITE)
 	k.lathe(Vector3(0.45, 0, -0.55), [Vector2(0.55, 0), Vector2(0.35, 0.45), Vector2(0, 0.75)], 6, Color("8fc95a"))
 	k.lathe(Vector3(-0.4, 0, -0.6), [Vector2(0.45, 0), Vector2(0.2, 0.4), Vector2(0, 0.5)], 6, Color("7dbb4c"))
@@ -331,7 +331,7 @@ static func _bandara(k: MeshKit) -> void:
 
 static func _banjarmasin(k: MeshKit) -> void:
 	# Rumah Banjar beratap tinggi dan pasar terapung.
-	k.box(Vector3(0, 0, 0.55), Vector3(1.9, 0.07, 0.65), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0.55), Vector3(1.9, 0.07, 0.65), MeshKit.RIVER)
 	k.box(Vector3(0, 0.18, -0.3), Vector3(1.5, 0.4, 0.75), Color("e0a75a"))
 	k.windows(Vector3(0, 0.18, -0.3), Vector3(1.5, 0.4, 0.75), 5, 1, WOOD)
 	k.hip(Vector3(0, 0.58, -0.3), Vector3(1.75, 0.22, 0.95), Color("7b4a2e"), 0.6)
@@ -389,7 +389,7 @@ static func _makassar(k: MeshKit) -> void:
 		k.box(Vector3(d[0], 0, -0.28), Vector3(d[1], 0.6, 0.42), WHITE)
 		k.windows(Vector3(d[0], 0.12, -0.28), Vector3(d[1], 0.48, 0.42), 4, 1, Color("4f7f6b"), 2)
 		k.gable(Vector3(d[0], 0.6, -0.28), Vector3(d[1] + 0.12, 0.42, 0.56), Color("b5552f"), WHITE)
-	k.box(Vector3(0.1, 0, 0.62), Vector3(1.7, 0.06, 0.5), Color("5fb0bd"))
+	k.box(Vector3(0.1, 0, 0.62), Vector3(1.7, 0.06, 0.5), MeshKit.SEA)
 	_ship(k, Vector3(0.1, 0.04, 0.6), 0.8, Color("8c3f28"), Color("fff3d6"))
 
 
@@ -500,7 +500,7 @@ static func _bukittinggi(k: MeshKit) -> void:
 
 static func _palembang(k: MeshKit) -> void:
 	# Jembatan merah bermenara kembar di atas sungai.
-	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), MeshKit.RIVER)
 	k.box(Vector3(0, 0.45, 0), Vector3(1.95, 0.1, 0.42), Color("6b625c"))
 	for x in [-0.45, 0.45]:
 		k.box(Vector3(x, 0, 0), Vector3(0.24, 0.45, 0.62), STONE)
@@ -554,7 +554,7 @@ static func _pontianak(k: MeshKit) -> void:
 
 static func _jayapura(k: MeshKit) -> void:
 	# Jembatan dua lengkung merah di atas teluk.
-	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), Color("5fb0bd"))
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), MeshKit.SEA)
 	k.box(Vector3(0, 0.34, 0), Vector3(1.95, 0.08, 0.44), WHITE)
 	for x in [-0.92, 0.0, 0.92]:
 		k.box(Vector3(x, 0, 0), Vector3(0.14, 0.34, 0.4), STONE)
@@ -577,8 +577,8 @@ static func _jayapura(k: MeshKit) -> void:
 
 static func _raja_ampat(k: MeshKit) -> void:
 	# Pulau karst berbentuk jamur di laguna.
-	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.5), Color("5fb0bd"))
-	k.box(Vector3(0, 0.02, 0.1), Vector3(1.2, 0.08, 0.8), Color("8fd0cb"))
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.5), MeshKit.SEA)
+	k.box(Vector3(0, 0.02, 0.1), Vector3(1.2, 0.08, 0.8), Color("8fd0cb", MeshKit.SEA.a))
 	for d: Array in [[-0.55, -0.35, 1.0], [0.1, -0.5, 1.3], [0.65, -0.15, 0.85], [-0.2, 0.3, 0.6], [0.45, 0.5, 0.45], [-0.75, 0.45, 0.4]]:
 		var s: float = d[2]
 		var p := Vector3(d[0], 0.06, d[1])
