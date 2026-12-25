@@ -18,7 +18,9 @@ const CAM_YAW := PI / 4
 ## Batas piksel 3D per frame. Layar besar atau Retina bisa empat kali lebih.
 const MAX_PIXELS := 2.6e6
 ## Waktu redam kamera, dalam detik.
-const CAM_SMOOTH := 0.38
+const CAM_SMOOTH := 0.55
+## Selama jari menggeser atau mencubit, kamera mengikuti hampir seketika.
+const GRAB_SMOOTH := 0.08
 const OVERVIEW_SIZE := 56.0
 
 const GROUND := Color("a7bd78")
@@ -40,8 +42,10 @@ var still := false:
 	set(v):
 		still = v
 		_orient_labels()
-## Perbesaran dari roda mouse.
+## Perbesaran saat kamera mengikuti bidak.
 var zoom := 1.0
+## Perbesaran saat seluruh papan terlihat. 1 berarti papan penuh.
+var map_zoom := 1.0
 
 var _tokens: Array[MeshInstance3D] = []
 var _plates: Array[MeshInstance3D] = []
@@ -69,6 +73,7 @@ var _vel_target := Vector3.ZERO
 var _vel := Vector3.ZERO
 var _follow := -1
 var _pan := Vector3.ZERO
+var _grab := 0.0
 ## Titik pandang kamera sebelum geseran manual.
 var _anchor := Vector3.ZERO
 var _veil: ColorRect
@@ -534,6 +539,7 @@ func setup(g: RintisGame) -> void:
 	_menu_spin = false
 	overview = false
 	_follow = g.current
+	_reset_view()
 	_snap()
 
 
@@ -688,24 +694,41 @@ func follow(p: int) -> void:
 
 ## Memudar, menjalankan perubahan, lalu tampil lagi di sudut pandang baru.
 func cut(change: Callable) -> void:
+	await _fade(func() -> void:
+		_reset_view()
+		change.call())
+
+
+## Mendekat ke pemain yang sedang jalan, atau kembali ke papan penuh.
+func toggle_map_zoom() -> void:
+	await _fade(func() -> void:
+		map_zoom = 0.45 if map_zoom > 0.95 else 1.0
+		_pan = _clamp_pan(_ground(game.current)))
+
+
+func _reset_view() -> void:
+	_pan = Vector3.ZERO
+	map_zoom = 1.0
+
+
+func _fade(change: Callable) -> void:
 	_cuts += 1
 	if _unveil:
 		_unveil.kill()
 	var tw := create_tween()
-	tw.tween_property(_veil, "color:a", 1.0, 0.16)
+	tw.tween_property(_veil, "color:a", 1.0, 0.22)
 	await tw.finished
 	change.call()
 	_snap()
 	_cuts -= 1
 	if _cuts == 0:
 		_unveil = create_tween()
-		_unveil.tween_property(_veil, "color:a", 0.0, 0.24)
+		_unveil.tween_property(_veil, "color:a", 0.0, 0.34)
 
 
 func _snap() -> void:
 	if _menu_spin:
 		return
-	_pan = Vector3.ZERO
 	# Titik pandang ditarik ke tengah papan supaya lebih banyak papan terlihat.
 	_anchor = _chase(_ground(_follow) * (0.8 if _wide() else 0.86), _ground(_follow))
 	var goal := _camera_goal()
@@ -857,7 +880,7 @@ func _orient_labels() -> void:
 
 func _camera_goal() -> Dictionary:
 	if _whole() or _follow < 0:
-		return {"target": _pan, "yaw": _map_yaw(), "size": _fit_size() * (zoom if still else 1.0), "pitch": 1.08}
+		return {"target": _pan, "yaw": _map_yaw(), "size": _fit_size() * map_zoom, "pitch": 1.08}
 	return {"target": _anchor + _pan, "yaw": CAM_YAW, "size": _follow_size(), "pitch": FOLLOW_PITCH}
 
 
@@ -875,8 +898,8 @@ func _fit_size() -> float:
 
 ## Pegas teredam kritis: mulai pelan, berhenti pelan, tanpa hentakan.
 ## Mengembalikan [nilai, kecepatan].
-static func _damp(from: Variant, to: Variant, vel: Variant, dt: float) -> Array:
-	var w := 2.0 / CAM_SMOOTH
+static func _damp(from: Variant, to: Variant, vel: Variant, dt: float, smooth: float) -> Array:
+	var w := 2.0 / smooth
 	var x := w * dt
 	var e := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
 	var gap: Variant = from - to
@@ -925,11 +948,13 @@ func _process(dt: float) -> void:
 		if not _whole() and _cuts == 0:
 			_anchor = _chase(_anchor, _ground(_follow))
 		var goal := _camera_goal()
-		var r := _damp(_cam_target, goal.target, _vel_target, dt)
+		_grab = maxf(_grab - dt, 0.0)
+		var smooth := GRAB_SMOOTH if _grab > 0.0 else CAM_SMOOTH
+		var r := _damp(_cam_target, goal.target, _vel_target, dt, smooth)
 		_cam_target = r[0]
 		_vel_target = r[1]
 		var now := Vector3(_cam_yaw, _cam_size, _pitch)
-		r = _damp(now, Vector3(_cam_yaw + angle_difference(_cam_yaw, goal.yaw), goal.size, goal.pitch), _vel, dt)
+		r = _damp(now, Vector3(_cam_yaw + angle_difference(_cam_yaw, goal.yaw), goal.size, goal.pitch), _vel, dt, smooth)
 		_cam_yaw = r[0].x
 		_cam_size = r[0].y
 		_pitch = r[0].z
@@ -951,10 +976,37 @@ func _process(dt: float) -> void:
 
 
 func pan(screen_delta: Vector2) -> void:
-	var k := _cam_size / get_viewport().get_visible_rect().size.y
-	var b := Basis(Vector3.UP, _cam_yaw)
-	_pan -= b * Vector3(screen_delta.x * k, 0, screen_delta.y * k / sin(_pitch))
-	_pan = _pan.limit_length(24)
+	_grab = 0.3
+	_pan = _clamp_pan(_pan - _on_ground(screen_delta, _cam_size))
+
+
+## Memperbesar dengan titik di bawah jari tetap di tempatnya. Jari berpindah
+## dari titik layar from ke to; factor di bawah 1 berarti mendekat.
+func zoom_at(from: Vector2, to: Vector2, factor: float) -> void:
+	_grab = 0.3
+	if not _whole():
+		zoom = clampf(zoom * factor, 0.6, 1.8)
+		if from != to:
+			pan(to - from)
+		return
+	var mid := get_viewport().get_visible_rect().size / 2
+	var before := _fit_size() * map_zoom
+	map_zoom = clampf(map_zoom * factor, 0.28, 1.0)
+	_pan = _clamp_pan(_pan + _on_ground(from - mid, before) - _on_ground(to - mid, _fit_size() * map_zoom))
+
+
+## Jarak di layar menjadi jarak di permukaan papan.
+func _on_ground(screen: Vector2, view: float) -> Vector3:
+	var k := view / get_viewport().get_visible_rect().size.y
+	return Basis(Vector3.UP, _cam_yaw) * Vector3(screen.x * k, 0, screen.y * k / sin(_pitch))
+
+
+## Papan tidak bisa digeser sampai hilang dari layar.
+func _clamp_pan(at: Vector3) -> Vector3:
+	if not _whole():
+		return at.limit_length(24)
+	var room := 1.0 - map_zoom
+	return Vector3(clampf(at.x, -ISLAND.x * room, ISLAND.x * room), 0, clampf(at.z, -ISLAND.y * room, ISLAND.y * room))
 
 
 func dice_screen() -> Vector2:

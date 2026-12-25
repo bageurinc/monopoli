@@ -6,6 +6,10 @@ signal acted(action: Dictionary)
 signal exit_pressed
 signal replay_pressed
 
+## Lama gerakan dibanding kecepatan normal. Santai adalah bawaan; server ruangan
+## memberi jeda sesuai santai (playTime di cloudflare/room.js).
+const PACES := {"santai": 1.5, "normal": 1.0, "cepat": 0.6}
+
 var game: RintisGame
 var online: OnlineRoom  ## null untuk permainan di satu perangkat
 var main: Node  ## menyediakan sfx(nama) dan settings
@@ -67,8 +71,15 @@ func _ready() -> void:
 	_map_btn = Ui.round_button("map", Ui.BLUE, 124, func() -> void:
 		board.cut(func() -> void: board.overview = not board.overview))
 	_map_btn.visible = not main.settings.still
-	_map_btn.size_flags_vertical = SIZE_SHRINK_BEGIN
-	second.add_child(_map_btn)
+	var views := Ui.col(18)
+	views.size_flags_vertical = SIZE_SHRINK_BEGIN
+	views.custom_minimum_size.x = 124
+	views.add_child(_map_btn)
+	_zoom_in = Ui.round_button("zoom-in", Ui.BLUE, 124, board.toggle_map_zoom)
+	_zoom_out = Ui.round_button("zoom-out", Ui.BLUE, 124, board.toggle_map_zoom)
+	views.add_child(_zoom_in)
+	views.add_child(_zoom_out)
+	second.add_child(views)
 	v.add_child(Ui.spacer())
 	_log_pill = PanelContainer.new()
 	var ls := Ui.box(Color(0.16, 0.12, 0.1, 0.72), 32, 14)
@@ -100,9 +111,13 @@ func _ready() -> void:
 
 
 var _map_btn: Button
+var _zoom_in: Button
+var _zoom_out: Button
 var _fx: Effects
 var _log_pill: PanelContainer
 var _drag := 0.0
+## Jari yang sedang menyentuh papan: nomor jari ke posisinya.
+var _touches := {}
 
 
 ## Di layar lebar, kartu aksi pindah ke kanan supaya bidak tidak tertutup.
@@ -133,10 +148,18 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_map_btn.pressed.emit()
 
 
-## Geser untuk melihat sekeliling, ketuk petak untuk detailnya.
+## Geser untuk melihat sekeliling, cubit atau putar roda mouse untuk
+## memperbesar, ketuk petak untuk detailnya.
 func _board_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		board.zoom = clampf(board.zoom * (0.94 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.06), 0.6, 1.8)
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_touches[e.index] = e.position
+		else:
+			_touches.erase(e.index)
+	elif e is InputEventScreenDrag:
+		_touch_move(e)
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		board.zoom_at(e.position, e.position, 0.92 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.92)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_drag = 0.0
@@ -146,8 +169,29 @@ func _board_input(e: InputEvent) -> void:
 				open_tile(i)
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_drag += e.relative.length()
-		if _drag >= 24.0:
+		if _drag >= 24.0 and _touches.size() < 2:
 			board.pan(e.relative)
+
+
+func _touch_move(e: InputEventScreenDrag) -> void:
+	if not _touches.has(e.index):
+		return
+	var before: Vector2 = _touches[e.index]
+	_touches[e.index] = e.position
+	if _touches.size() != 2:
+		return
+	# Cubitan bukan ketukan, jadi melepas jari tidak membuka detail kota.
+	_drag = INF
+	for k: int in _touches:
+		if k != e.index:
+			var other: Vector2 = _touches[k]
+			board.zoom_at((before + other) / 2, (e.position + other) / 2,
+				maxf(before.distance_to(other), 1.0) / maxf(e.position.distance_to(other), 1.0))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_touches.clear()
 
 
 func _build_chips() -> void:
@@ -293,6 +337,9 @@ func _show_turn() -> void:
 
 
 func _process(_dt: float) -> void:
+	var full := board.overview or board.still
+	_zoom_in.visible = full and board.map_zoom > 0.95
+	_zoom_out.visible = full and not _zoom_in.visible
 	if online:
 		_refresh_round()
 
@@ -311,8 +358,11 @@ func _wait(t: float) -> void:
 
 
 func _speed() -> float:
-	# Yang tertinggal dari server menyusul dengan animasi cepat.
-	return 0.45 if main.settings.fast or (online and online.queue.size() > 1) else 1.0
+	var pace: float = PACES[main.settings.pace]
+	# Menyusul server hanya kalau sudah tertinggal beberapa langkah.
+	if online and online.queue.size() > 2:
+		pace = minf(pace, 1.0 if online.queue.size() <= 4 else 0.5)
+	return pace
 
 
 func act(a: Dictionary) -> void:
@@ -487,7 +537,8 @@ func _show_card(e: Dictionary) -> void:
 	action_box.add_child(_heading("lightbulb" if inov else "handshake", "Kartu Inovasi" if inov else "Kartu Gotong Royong",
 		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("ff9d5c"), Ui.INK))
 	action_box.add_child(Ui.label(e.text, 38, Ui.INK, 700, true))
-	await _wait(2.0 if game.players[e.p].bot else 2.6)
+	# Kartu sudah cukup lama untuk dibaca, jadi tidak ikut melambat.
+	await _wait((2.0 if game.players[e.p].bot else 2.6) / maxf(_speed(), 1.0))
 	_clear_actions()
 
 
@@ -915,7 +966,11 @@ func open_menu() -> void:
 		board.cut(func() -> void:
 			board.overview = false
 			board.still = main.settings.still), "plain", "map"))
-	s.body.add_child(Ui.button("Animasi: %s" % ("cepat" if main.settings.fast else "normal"), toggle.bind("fast"), "plain", "play"))
+	s.body.add_child(Ui.button("Gerakan: %s" % main.settings.pace, func() -> void:
+		var names := PACES.keys()
+		main.settings.pace = names[(names.find(main.settings.pace) + 1) % names.size()]
+		main.save_settings()
+		open_menu(), "plain", "play"))
 	if online:
 		s.body.add_child(Ui.label("Ruangan %s. Kalau kamu keluar, bot menggantikanmu dan kamu bisa kembali lewat menu utama." % online.code, 32, Ui.INK_SOFT, 600, true))
 	s.body.add_child(Ui.button("Keluar dari ruangan" if online else "Simpan dan keluar", func() -> void: exit_pressed.emit(), "dark", "arrow-right"))

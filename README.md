@@ -73,6 +73,7 @@ Satu pemain membuat ruangan, yang lain masuk dengan kode 6 angka atau link `?rua
 - `PROTOCOL` di `room.js` dan `online_room.gd` harus sama. Naikkan bila aplikasi lama tidak bisa ikut lagi; pemainnya diminta memperbarui.
 - `cloudflare/board.json` dibuat dari `board.gd` dan `characters.gd` oleh `tests/export_board.gd`.
 - Satu keputusan dibatasi 60 detik. Setelah itu bot memilihkan, dan setelah dua kali bot menggantikan sampai pemain kembali. Pemain yang terputus digantikan setelah 20 detik.
+- Jeda bot di server (`playTime` di `room.js`) mengikuti kecepatan gerakan bawaan, "santai" (`PACES` di `game_screen.gd`). Ubah keduanya bersama.
 - Permainan yang ditinggal semua pemain disimpan 24 jam, ruang tunggu 1 jam.
 
 ```sh

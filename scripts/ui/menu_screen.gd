@@ -81,6 +81,7 @@ static func rules_sheet() -> Sheet:
 		["house", "Bangun", "Mulai dari Warung, lalu Ruko, Startup, dan Landmark kota. Mode Cepat: di kota mana pun, satu bangunan per giliran. Klasik: butuh 2 dari 3 kota sewarna, satu tingkat per kota tiap giliran."],
 		["cable", "Klasik: jaringan", "Kabel Laut, Satelit, dan Menara 5G makin mahal sewanya bila dimiliki bersama."],
 		["handshake", "Klasik: tawar", "Ketuk kota lawan untuk menawar. Satu tawaran per giliran, dan pemilik bebas menolak."],
+		["zoom-in", "Melihat papan", "Tombol peta menampilkan papan penuh. Cubit dengan dua jari untuk memperbesar, geser untuk berpindah. Kecepatan gerakan diatur di Menu."],
 		["server", "Ruang Server", "Keluar dengan membayar 50 jt, Kartu Cadangan, atau dadu kembar. Setelah 3 giliran keluar gratis."],
 		["shield-check", "Adil", "Urutan main diacak. Yang jalan belakangan mendapat modal 50 jt lebih banyak per urutan, karena jalan duluan sedikit menguntungkan."],
 	]

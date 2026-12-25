@@ -4,7 +4,7 @@ config_version=5
 
 config/name="Petak Rintis"
 config/description="Game papan bisnis tentang membangun startup di kota-kota Indonesia. Adil, tanpa pay to win."
-config/version="0.5.0"
+config/version="0.5.1"
 config/firebase={
 "apiKey": "AIzaSyBIEdbNSpIdWRQkl5h0kWu8SyItLgiMgrs",
 "appId": "1:62219716035:web:aae0131aad6db6003ea976",

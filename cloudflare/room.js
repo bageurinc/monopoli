@@ -27,8 +27,8 @@ const ERRORS = {
 
 /** Perkiraan lama animasi di layar pemain, supaya bot tidak mendahului. */
 function playTime(events) {
-	const seconds = { turn: 1.3, roll: 1.6, server: 1.1, cash: 0.45, takeover: 1.2, card: 2.7, build: 0.3, auction: 0.4, bid: 0.3, offer: 0.6, bankrupt: 0.8, log: 0.5 };
-	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.2 + 0.27 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
+	const seconds = { turn: 1.4, roll: 2.2, server: 1.8, cash: 0.6, takeover: 1.9, card: 2.8, build: 0.5, auction: 0.7, bid: 0.5, offer: 0.9, bankrupt: 1.2, log: 0.75 };
+	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.3 + 0.41 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
 }
 
 function cleanName(raw, slot) {

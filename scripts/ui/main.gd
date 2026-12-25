@@ -4,7 +4,7 @@ extends Control
 const SETTINGS_PATH := "user://settings.json"
 const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "turn", "dice"]
 
-var settings := {"sound": true, "fast": false, "still": false}
+var settings := {"sound": true, "pace": "santai", "still": false}
 var screen: Control
 var world: World
 var account: Account
@@ -23,6 +23,8 @@ func _ready() -> void:
 		settings.still = bool(JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches", true))
 	if raw is Dictionary:
 		settings.merge(raw, true)
+		if not GameScreen.PACES.has(settings.pace):
+			settings.pace = "santai"
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
 	account = Account.new()
