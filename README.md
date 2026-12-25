@@ -5,6 +5,14 @@ Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online deng
 
 <img src="docs/menu.png" alt="Layar utama Petak Rintis" width="320">
 
+## Dua peta
+
+Di **Main baru → Pilih peta**, pilih Nusantara Modern atau Kerajaan Nusantara. Geser pratinjau untuk memutar papan atau menggeser pandangan. Di lobi online hanya pemilik ruangan yang bisa mengubah pilihan. Setelah mulai, ikon peta mengatur tampilan papan. Simpanan lama memakai Nusantara Modern.
+
+Kerajaan Nusantara memakai jalur melingkar dengan empat gerbang. Di mode Cepat, miliki semua kerajaan dalam satu wilayah tanpa menggadaikan satu pun (5, 7, 5 atau 7 kerajaan) untuk menang. Petak kartu dan pajak tidak diperlukan. Harga memakai emas dengan nilai transaksi yang sama seperti di peta modern. Miniatur terinspirasi oleh berbagai masa dan wilayah Nusantara.
+
+Untuk rilis kedua peta, terapkan migrasi D1 `0002_peta.sql` terlebih dahulu dan perbarui server serta klien bersama ke protokol 3.
+
 ## Dua mode
 
 | | Cepat | Klasik |
@@ -116,6 +124,7 @@ Pemain yang masuk dengan Google punya profil: nama, jumlah menang, dan 20 permai
 - Hasil yang gagal disimpan tetap ada di ruangan dan dicoba lagi tiap jam, sampai 24 kali.
 
 ```sh
+godot --headless --fixed-fps 60 -s tests/map_view.gd               # pemilihan petak dan perpindahan pion
 node tests/accounts.test.mjs                                       # login, poin, dan data, tanpa server
 npx wrangler@4 d1 migrations apply petak-rintis --local -c cloudflare/wrangler.jsonc
 npx wrangler@4 dev -c cloudflare/wrangler.jsonc --var AUTH_KEYS:http://localhost:8788

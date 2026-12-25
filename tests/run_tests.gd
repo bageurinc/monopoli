@@ -27,12 +27,12 @@ func eq(a: Variant, b: Variant, what: String) -> void:
 	check(a == b, "%s: dapat %s, harusnya %s" % [what, a, b])
 
 
-func new_game(n := 3, limit := 0, s := "uji", mode := Board.CLASSIC) -> RintisGame:
+func new_game(n := 3, limit := 0, s := "uji", mode := Board.CLASSIC, map_id := Board.MODERN) -> RintisGame:
 	var g := RintisGame.new()
 	var setup := []
 	for i in n:
 		setup.append({"name": "P%d" % i, "bot": true})
-	g.start(setup, limit, s, mode)
+	g.start(setup, limit, s, mode, map_id)
 	return g
 
 
@@ -490,3 +490,36 @@ func test_broken_die() -> void:
 			jail_broken += 1
 	check(broken > 10 and broken < 60, "dadu pecah terjadi sekitar 15%% (dapat %d/200)" % broken)
 	eq(jail_broken, 0, "di penjara tidak pernah dadu pecah")
+
+
+func test_maps() -> void:
+	for mode in Board.MODES:
+		var g := new_game(2, 0, "peta", mode, Board.KINGDOM)
+		var loaded := RintisGame.from_dict(g.to_dict())
+		eq(loaded.map_id, Board.KINGDOM, "peta tersimpan")
+		eq(loaded.board.tiles[1].name, "Aceh", "kerajaan tetap setelah muat")
+		eq(loaded.currency(300), "300 emas", "mata uang kerajaan")
+		var modern := Board.of(mode)
+		for i in Board.SIZE:
+			eq(g.board.tiles[i].kind, modern.tiles[i].kind, "fungsi petak %d" % i)
+			eq(g.board.price(i), modern.price(i), "harga petak %d" % i)
+		var old := new_game(2, 0, "lama", mode).to_dict()
+		old.erase("map_id")
+		eq(RintisGame.from_dict(old).board, modern, "simpanan lama tetap modern")
+		old.map_id = "asing"
+		eq(RintisGame.from_dict(old), null, "peta tidak dikenal ditolak")
+
+
+func test_royal_regions() -> void:
+	for side in 4:
+		var g := new_game(2, 0, "wilayah", Board.QUICK, Board.KINGDOM)
+		var cities := g.board.side_cities(side)
+		eq(cities.size(), [5, 7, 5, 7][side], "jumlah kerajaan")
+		for i in cities:
+			g.tiles[i].owner = 0
+		g.tiles[cities[0]].pawned = true
+		g._check_quick_win(0)
+		check(g.phase != RintisGame.Phase.OVER, "wilayah tergadai belum menang")
+		g.tiles[cities[0]].pawned = false
+		g._check_quick_win(0)
+		eq(g.end_reason, "Menguasai satu wilayah", "wilayah lengkap")

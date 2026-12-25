@@ -1,8 +1,11 @@
 class_name SetupScreen
 extends Control
 
-signal start_pressed(setup: Array, round_limit: int, game_mode: String)
+signal start_pressed(setup: Array, round_limit: int, game_mode: String, map_id: String)
 signal back_pressed
+signal preview_requested(mode_id: String, map_id: String, pick: Callable)
+
+var map_id := Board.MODERN
 
 const BOT_NAMES: Array[String] = ["Bot Sari", "Bot Bima", "Bot Laras", "Bot Raka"]
 const LIMITS := {
@@ -52,11 +55,24 @@ func _fit() -> void:
 	_m.add_theme_constant_override("margin_right", side)
 
 
+func _choose_map() -> void:
+	preview_requested.emit(game_mode, map_id, func(id: String) -> void:
+		map_id = id
+		_rebuild())
+
+
+static func description(mode_id: String, map_name: String) -> String:
+	if mode_id == Board.QUICK and map_name == Board.KINGDOM:
+		return "Kuasai 3 warna atau semua kerajaan di antara dua gerbang. Kerajaan yang digadai tidak dihitung."
+	return MODE_TEXT[mode_id][2]
+
+
 func _rebuild() -> void:
 	for c in _list.get_children() + _footer.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	_list.add_child(Ui.label("Siapa yang main?", 72, Ui.INK, 800))
+	_list.add_child(Ui.button("Pilih peta • " + Board.MAP_NAMES[map_id], _choose_map, "dark", "map"))
 	_list.add_child(Ui.label("Teman bergantian memakai perangkat ini. Ketuk ikon untuk mengganti karakter.", 34, Ui.INK_SOFT, 500, true))
 	for i in 4:
 		_list.add_child(_player_row(i))
@@ -65,7 +81,7 @@ func _rebuild() -> void:
 		limit = same_limit(game_mode, x, limit)
 		game_mode = x
 		_rebuild()))
-	_list.add_child(Ui.label(MODE_TEXT[game_mode][2], 31, Ui.INK_SOFT, 500, true))
+	_list.add_child(Ui.label(description(game_mode, map_id), 31, Ui.INK_SOFT, 500, true))
 	var h := Ui.row(18)
 	for l: int in LIMITS[game_mode]:
 		var text: String = LIMITS[game_mode][l] + ("\n%d putaran" % l if l else "\ntanpa batas")
@@ -97,7 +113,7 @@ static func same_limit(from: String, to: String, l: int) -> int:
 
 
 ## Lembar pilihan karakter. taken: karakter yang sudah dipakai pemain lain.
-static func character_sheet(now: int, taken: Array[int], color: Color, with_perk: bool, pick: Callable) -> Sheet:
+static func character_sheet(now: int, taken: Array[int], color: Color, with_perk: bool, pick: Callable, royal := false) -> Sheet:
 	var s := Sheet.new("Pilih karakter", "users", Ui.PURPLE, Color.WHITE)
 	s.body.add_child(Ui.label("Semua karakter gratis dan terbuka sejak awal." + ("" if with_perk else " Di mode Klasik kemampuannya tidak dipakai."), 32, Ui.INK_SOFT, 500, true))
 	for id in Characters.LIST.size():
@@ -107,7 +123,7 @@ static func character_sheet(now: int, taken: Array[int], color: Color, with_perk
 		b.disabled = id in taken
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			b.add_theme_stylebox_override(st, Ui.box(Ui.SAND, 28, 0, 6, Ui.ORANGE if id == now else Ui.SAND))
-		var r := Ui.character_row(id, color, true)
+		var r := Ui.character_row(id, color, true, royal)
 		r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 22)
 		r.modulate.a = 0.4 if id in taken else 1.0
 		b.add_child(r)
@@ -129,7 +145,7 @@ func _pick_character(i: int) -> void:
 		if other >= 0:
 			chars[other] = chars[i]
 		chars[i] = id
-		_rebuild()))
+		_rebuild(), map_id == Board.KINGDOM))
 
 
 func _player_row(i: int) -> Control:
@@ -137,7 +153,7 @@ func _player_row(i: int) -> Control:
 	var p := Ui.panel(Color(Ui.SAND, 0.5) if off else Ui.SAND, 36, 16)
 	var h := Ui.row(24)
 	p.add_child(h)
-	var face := Ui.round_button(Ui.char_icon(chars[i]), Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0), 112, _pick_character.bind(i))
+	var face := Ui.round_button(Ui.char_icon(chars[i], map_id == Board.KINGDOM), Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0), 112, _pick_character.bind(i))
 	face.size_flags_vertical = SIZE_SHRINK_CENTER
 	face.disabled = off
 	h.add_child(face)
@@ -154,8 +170,8 @@ func _player_row(i: int) -> Control:
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
 		info.add_child(l)
 	if not off:
-		var perk: String = ": " + Characters.LIST[chars[i]].text if game_mode == Board.QUICK else ""
-		info.add_child(Ui.label(Characters.LIST[chars[i]].name + perk, 27, Ui.INK_SOFT, 500, true))
+		var perk: String = ": " + Characters.appearance(chars[i], map_id == Board.KINGDOM).text if game_mode == Board.QUICK else ""
+		info.add_child(Ui.label(Characters.appearance(chars[i], map_id == Board.KINGDOM).name + perk, 27, Ui.INK_SOFT, 500, true))
 	var next: String = {"human": "bot", "bot": "off", "off": "human"}[mode[i]]
 	var b := Ui.button({"human": "Orang", "bot": "Bot", "off": "Tambah"}[mode[i]], func() -> void:
 		mode[i] = next
@@ -173,4 +189,4 @@ func _start() -> void:
 		if mode[i] != "off":
 			var n := BOT_NAMES[i] if mode[i] == "bot" else names[i].strip_edges()
 			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i, "char": chars[i]})
-	start_pressed.emit(setup, limit, game_mode)
+	start_pressed.emit(setup, limit, game_mode, map_id)

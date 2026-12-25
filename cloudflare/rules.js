@@ -52,13 +52,17 @@ export class FairRandom {
 	}
 }
 
-export function money(v) {
+export function money(v, map = 'modern') {
 	let s = String(Math.abs(v));
 	if (s.length > 3) s = `${s.slice(0, -3)}.${s.slice(-3)}`;
-	return `${v < 0 ? '-' : ''}${s} jt`;
+	return `${v < 0 ? '-' : ''}${s} ${map === 'kerajaan' ? 'emas' : 'jt'}`;
 }
 
-const SAVED = ['mode', 'players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
+export const MAPS = ['modern', 'kerajaan'];
+const royalBoards = Object.fromEntries(Object.entries(board.boards).map(([mode, tiles]) =>
+	[mode, tiles.map((tile, i) => ({ ...tile, name: board.royal.names[mode][i] }))]));
+
+const SAVED = ['map_id', 'mode', 'players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
 	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'takeover', 'challenge', 'last_challenge', 'payments', 'rolls', 'winner', 'end_reason'];
 const TILE_ACTIONS = new Set(['build', 'sell_level', 'pawn', 'redeem', 'offer']);
 const AMOUNT_ACTIONS = new Set(['bid', 'offer']);
@@ -68,11 +72,12 @@ export class Game {
 		this.events = [];
 	}
 
-	static start(setup, roundLimit, seed, mode) {
+	static start(setup, roundLimit, seed, mode, map_id = 'modern') {
+		if (!MAPS.includes(map_id)) throw new RangeError('Peta tidak dikenal');
 		const g = new Game();
 		g.rng = new FairRandom(seed);
 		Object.assign(g, {
-			mode, players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
+			mode, map_id, players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
 			doubles: 0, can_reroll: false, built_this_turn: [], trade_used: false, auction: {}, trade: {}, takeover: -1,
 			challenge: -1, last_challenge: 0, payments: [], rolls: [], winner: -1, end_reason: '',
 		});
@@ -92,7 +97,7 @@ export class Game {
 		const g = new Game();
 		g.rng = new FairRandom(d.seed, d.counter);
 		// Ruangan sebelum versi 0.8 belum mengenal tantangan.
-		Object.assign(g, { challenge: -1, last_challenge: 0 });
+		Object.assign(g, { map_id: 'modern', challenge: -1, last_challenge: 0 });
 		for (const key of SAVED) if (key in d) g[key] = d[key];
 		if (d.v === 1) {
 			// Simpanan versi 0.4 hanya mengenal aturan Klasik.
@@ -104,7 +109,7 @@ export class Game {
 	}
 
 	get defs() {
-		return board.boards[this.mode];
+		return (this.map_id === 'kerajaan' ? royalBoards : board.boards)[this.mode];
 	}
 
 	quick() {
@@ -211,16 +216,16 @@ export class Game {
 		if (pl.server >= 0) {
 			pl.server += 1;
 			if (!isDouble && pl.server < MAX_SERVER_TURNS) {
-				this.log(`${pl.name} masih di penjara`);
+				this.log(`${pl.name} masih di ${this.defs[board.server_pos].name.toLowerCase()}`);
 				this.phase = Phase.MANAGE;
 				return true;
 			}
 			pl.server = -1;
-			this.log(`${pl.name} keluar dari penjara`);
+			this.log(`${pl.name} keluar dari ${this.defs[board.server_pos].name.toLowerCase()}`);
 		} else if (isDouble) {
 			this.doubles += 1;
 			if (this.doubles === 3) {
-				this.log(`Tiga kali dadu kembar, ${pl.name} masuk penjara`);
+				this.log(`Tiga kali dadu kembar, ${pl.name} masuk ${this.defs[board.server_pos].name.toLowerCase()}`);
 				this.sendToServer(this.current);
 				this.phase = Phase.MANAGE;
 				return true;
@@ -243,7 +248,7 @@ export class Game {
 			this.cash(this.current, -1, board.server_fee);
 		}
 		pl.server = -1;
-		this.log(`${pl.name} keluar dari penjara`);
+		this.log(`${pl.name} keluar dari ${this.defs[board.server_pos].name.toLowerCase()}`);
 		return true;
 	}
 
@@ -334,7 +339,7 @@ export class Game {
 		this.built_this_turn.push(i);
 		const { level } = this.tiles[i];
 		this.emit({ t: 'build', p: this.current, tile: i, level });
-		this.log(`${this.players[this.current].name} membangun ${board.level_names[level]} di ${this.defs[i].name}`);
+		this.log(`${this.players[this.current].name} membangun ${(this.map_id === 'kerajaan' ? board.royal.levels : board.level_names)[level]} di ${this.defs[i].name}`);
 		return true;
 	}
 
@@ -477,7 +482,7 @@ export class Game {
 		this.challenge = this.nextCard('tantangan', board.challenges.length);
 		const def = board.challenges[this.challenge];
 		this.emit({ t: 'challenge', id: this.challenge });
-		this.log(`Tantangan: ${def.name}`);
+		this.log(`Tantangan: ${this.map_id === 'kerajaan' ? board.royal.challenges[this.challenge]?.[0] ?? def.name : def.name}`);
 		for (const p of this.alive()) {
 			if ('levy' in def) this.cash(p, -1, percent(this.players[p].cash, def.levy));
 			if ('ruin' in def) this.ruin(p, def.ruin);
@@ -510,7 +515,7 @@ export class Game {
 		if (steps > 0 && from + steps >= SIZE) {
 			const bonus = percent(this.quick() ? board.quick_start_bonus : board.start_bonus, this.perk(p, 'start'));
 			this.cash(-1, p, bonus);
-			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(bonus)}`);
+			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(bonus, this.map_id)}`);
 		}
 	}
 
@@ -545,10 +550,10 @@ export class Game {
 				break;
 			case HACKED:
 				if (this.perk(cur, 'fee') === 0) {
-					this.log(`${this.players[cur].name} lolos dari penjara`);
+					this.log(`${this.players[cur].name} lolos dari ${this.defs[board.server_pos].name.toLowerCase()}`);
 					break;
 				}
-				this.log(`${this.players[cur].name} masuk penjara`);
+				this.log(`${this.players[cur].name} masuk ${this.defs[board.server_pos].name.toLowerCase()}`);
 				this.sendToServer(cur);
 				break;
 			case CARD:
@@ -569,8 +574,9 @@ export class Game {
 
 	drawCard(deck) {
 		const cur = this.current;
-		const card = board.decks[deck][this.nextCard(deck, board.decks[deck].length)];
-		this.emit({ t: 'card', p: cur, deck, text: card.text });
+		const index = this.nextCard(deck, board.decks[deck].length);
+		const card = board.decks[deck][index];
+		this.emit({ t: 'card', p: cur, deck, text: this.map_id === 'kerajaan' ? board.royal.cards[deck][index] : card.text });
 		if ('cash' in card) {
 			if (card.cash > 0) this.cash(-1, cur, card.cash);
 			else this.owe(cur, -1, -card.cash, 'Kartu');
@@ -646,7 +652,7 @@ export class Game {
 	checkQuickWin(p) {
 		if (!this.quick() || this.phase === Phase.OVER) return;
 		if (this.fullClusters(p) >= board.win_clusters) this.finish(p, `Menguasai ${board.win_clusters} warna`);
-		else if (board.sides.some((s) => this.sideCities(s).every((i) => this.holds(p, i)))) this.finish(p, 'Menguasai satu sisi papan');
+		else if (board.sides.some((s) => this.sideCities(s).every((i) => this.holds(p, i)))) this.finish(p, this.map_id === 'kerajaan' ? 'Menguasai satu wilayah' : 'Menguasai satu sisi papan');
 	}
 
 	clusterCount(p, cluster) {
@@ -680,7 +686,7 @@ export class Game {
 			if (this.players[pay.from].cash >= pay.amount) {
 				this.payments.shift();
 				this.cash(pay.from, pay.to, pay.amount);
-				this.log(`${pay.why}: ${this.players[pay.from].name} bayar ${money(pay.amount)}`);
+				this.log(`${pay.why}: ${this.players[pay.from].name} bayar ${money(pay.amount, this.map_id)}`);
 			} else if (this.raisable(pay.from) < pay.amount) {
 				this.payments.shift();
 				this.bankrupt(pay.from, pay.to);

@@ -22,6 +22,8 @@ func _initialize() -> void:
 
 func _drive() -> void:
 	await create_timer(1.0).timeout
+	main.settings.pace = "cepat"
+	main.settings.sound = false
 	main.show_online()
 	main.screen.player_name = "Ani" if host else "Budi"
 	if host:
@@ -30,6 +32,11 @@ func _drive() -> void:
 			await process_frame
 		FileAccess.open(code_file, FileAccess.WRITE).store_string(main.room.code)
 		while main.room.room.get("seats", [null, null])[1] == null:
+			await process_frame
+		main.screen.request_preview()
+		main._preview._select(Board.KINGDOM)
+		main._preview._confirm()
+		while main.room.room.get("map_id") != Board.KINGDOM:
 			await process_frame
 		main.room.send({"t": "bot", "slot": 2})
 		main.room.send({"t": "limit", "limit": 12})
@@ -49,6 +56,8 @@ func _drive() -> void:
 	s._chat.close()
 	while s.game.phase != RintisGame.Phase.OVER or s._sheet == null:
 		await process_frame
+		if not s.game.board.royal or not s.board.map.royal:
+			return _fail("peta kerajaan berubah")
 		if s._awaiting:
 			for i in s.game.players.size():
 				if s.shown_cash[i] != s.game.players[i].cash:
@@ -79,10 +88,17 @@ func _drive() -> void:
 		await create_timer(24.0).timeout
 		if main.room.room.seats.filter(func(x: Variant) -> bool: return x != null).size() != 3:
 			return _fail("isi ruang tunggu berubah")
+		main.room.send({"t": "map", "map_id": Board.MODERN})
 		main.room.send({"t": "start"})
 	while not main.screen is GameScreen or main.screen == s or main.screen.game.rolls.size() > 0:
 		await process_frame
+	if main.screen.game.board.royal or main.screen.board.map.royal:
+		return _fail("permainan baru tidak memakai peta modern")
 	print("%s selesai dan main lagi: %d pilihan, %d lemparan, pemenang %s" % ["Ani" if host else "Budi", acts, rolls, winner])
+	main.room.stop()
+	main.queue_free()
+	await process_frame
+	await process_frame
 	quit()
 
 

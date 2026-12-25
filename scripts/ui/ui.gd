@@ -31,8 +31,8 @@ static func font(weight := 600) -> Font:
 	return _fonts[weight]
 
 
-static func char_icon(id: int) -> String:
-	return Characters.LIST[id].icon
+static func char_icon(id: int, royal := false) -> String:
+	return Characters.EMBLEMS[id] if royal else Characters.LIST[id].icon
 
 
 static func icon(name: String) -> Texture2D:
@@ -258,7 +258,7 @@ static func batik(height := 28.0, cloth := CORAL, thread := Color("f3dcae")) -> 
 
 
 ## Pratinjau mini diorama 3D landmark khas kota untuk ditampilkan di kartu.
-static func landmark_preview(tile_name: String, color: Color, size := Vector2(176, 144)) -> Control:
+static func landmark_preview(tile_name: String, color: Color, size := Vector2(176, 144), royal := false) -> Control:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = size
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -296,10 +296,11 @@ static func landmark_preview(tile_name: String, color: Color, size := Vector2(17
 	var plinth := MeshInstance3D.new()
 	plinth.mesh = Models.plinth(color.lightened(0.12))
 	pivot.add_child(plinth)
-	if not _landmarks.has(tile_name):
-		_landmarks[tile_name] = Models.landmark(tile_name)
+	var key := [tile_name, royal]
+	if not _landmarks.has(key):
+		_landmarks[key] = preload("res://scripts/world/royal.gd").landmark(tile_name) if royal else Models.landmark(tile_name)
 	var lm := MeshInstance3D.new()
-	lm.mesh = _landmarks[tile_name]
+	lm.mesh = _landmarks[key]
 	lm.position.y = 0.16
 	pivot.add_child(lm)
 	var cam := Camera3D.new()
@@ -316,7 +317,7 @@ static func landmark_preview(tile_name: String, color: Color, size := Vector2(17
 
 
 ## Header kartu sertifikat kota: pratinjau landmark 3D, nama kota, kluster, harga, dan pita batik.
-static func city_banner(title: String, subtitle: String, icon_name: String, color: Color, price_tag := "", preview_name := "") -> Control:
+static func city_banner(title: String, subtitle: String, icon_name: String, color: Color, price_tag := "", preview_name := "", royal := false) -> Control:
 	var wrap := col(0)
 	var top := PanelContainer.new()
 	var s := box(color, 0, 22)
@@ -327,7 +328,7 @@ static func city_banner(title: String, subtitle: String, icon_name: String, colo
 	top.add_theme_stylebox_override("panel", s)
 	var h := row(22)
 	if preview_name != "":
-		h.add_child(landmark_preview(preview_name, color))
+		h.add_child(landmark_preview(preview_name, color, Vector2(176, 144), royal))
 	else:
 		h.add_child(badge(icon_name, 88, Color(1, 1, 1, 0.22), Color.WHITE))
 	var info := col(6)
@@ -367,15 +368,16 @@ static func stat_pill(label_text: String, value_text: String, accent := INK) -> 
 
 
 ## Kotak pilihan karakter: ikon, nama, dan kemampuannya.
-static func character_row(id: int, color: Color, with_perk: bool) -> Control:
+static func character_row(id: int, color: Color, with_perk: bool, royal := false) -> Control:
 	var h := row(22)
-	h.add_child(badge(char_icon(id), 92, color))
+	var role := Characters.appearance(id, royal)
+	h.add_child(badge(role.icon, 92, color))
 	var c := col(-2)
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	c.add_child(label(Characters.LIST[id].name, 40, INK, 700))
+	c.add_child(label(role.name, 40, INK, 700))
 	if with_perk:
-		c.add_child(label(Characters.LIST[id].text, 31, INK_SOFT, 500, true))
+		c.add_child(label(role.text, 31, INK_SOFT, 500, true))
 	h.add_child(c)
 	return h
 

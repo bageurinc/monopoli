@@ -1,8 +1,7 @@
 class_name Board
 extends RefCounted
 ## Data papan Petak Rintis: 32 petak, searah jarum jam mulai dari kiri atas.
-## Ada dua papan, satu untuk tiap mode; ambil dengan Board.of(mode).
-## Semua uang dalam juta rupiah.
+## Setiap peta memakai urutan dan nilai transaksi dari mode yang dipilih.
 
 enum Kind { START, CITY, NET, CARD, FEE, SERVER, REST, HACKED }
 
@@ -156,19 +155,90 @@ const CHALLENGES: Array[Dictionary] = [
 ]
 
 
+const MODERN := "modern"
+const KINGDOM := "kerajaan"
+const MAP_NAMES := {MODERN: "Nusantara Modern", KINGDOM: "Kerajaan Nusantara"}
+const ROYAL_LEVELS: Array[String] = ["Lahan", "Pasar", "Pendopo", "Benteng", "Istana"]
+const ROYAL_GROUPS := ["Padi", "Pusaka", "Kelapa", "Rempah", "Bahari", "Permata", "Hutan", "Emas"]
+const ROYAL_ICONS := ["sprout", "crown", "tree-palm", "star", "anchor", "gem", "house", "coins"]
+const ROYAL_TILES := {
+	QUICK: [
+		"Mulai", "Aceh", "Samudra Pasai", "Siak", "Pagaruyung", "Sriwijaya",
+		"Kurungan", "Sunda", "Gotong Royong", "Banten", "Demak", "Mataram Islam", "Pajak", "Kediri", "Singhasari", "Majapahit",
+		"Balai Istirahat", "Kutai Martadipura", "Banjar", "Pontianak", "Sambas", "Bulungan",
+		"Masuk Kurungan", "Gowa", "Gotong Royong", "Bone", "Buton", "Bima", "Kejutan", "Ternate", "Tidore", "Bacan",
+	],
+	CLASSIC: [
+		"Mulai", "Aceh", "Gotong Royong", "Siak", "Pagaruyung", "Pelabuhan",
+		"Kurungan", "Sunda", "Banten", "Kejutan", "Demak", "Pajak", "Mataram Islam", "Kediri", "Gotong Royong", "Majapahit",
+		"Balai Istirahat", "Kutai Martadipura", "Banjar", "Pos Kuda", "Sambas", "Kejutan",
+		"Masuk Kurungan", "Gowa", "Buton", "Gotong Royong", "Bone", "Dermaga Sungai", "Ternate", "Kejutan", "Tidore", "Bacan",
+	],
+}
+# Urutan sama dengan DECKS. Efek dan nilai tetap berasal dari kartu asal.
+const ROYAL_CARDS := {
+	"inovasi": [
+		"Panen lada melimpah. Terima 150 emas.", "Menang sayembara istana. Terima 100 emas.",
+		"Naik kereta kerajaan. Maju ke Mulai.", "Utusan sultan mengundangmu. Maju ke Tidore.",
+		"Antar naskah ke istana. Maju ke Sunda.", "Tersesat di hutan. Mundur 3 petak.",
+		"Angin buritan mendorong kapalmu. Maju 2 petak.", "Melanggar titah raja. Masuk Kurungan.",
+		"Terima surat pengampunan. Simpan 1 Kartu Bebas Kurungan.", "Perbaiki layar kapal. Bayar 80 emas.",
+		"Rawat atap bangunan. Bayar 25 emas per tingkat.", "Kapal dagang kembali. Terima 80 emas.",
+	],
+	"gotong": [
+		"Upeti untuk pesta panen. Terima 25 emas dari tiap pemain.", "Adakan jamuan. Bayar 20 emas ke tiap pemain.",
+		"Serikat saudagar berbagi laba. Terima 100 emas.", "Jual hasil kebun pala. Terima 60 emas.",
+		"Sumbang untuk padepokan. Bayar 50 emas.", "Bangun lumbung bersama. Bayar 40 emas.",
+		"Singgah bersama para utusan. Maju ke Balai Istirahat.", "Rakyat membelamu. Simpan 1 Kartu Bebas Kurungan.",
+		"Kain tenunmu laris. Terima 120 emas.", "Kembali dari pelayaran. Maju ke Mulai.",
+		"Terima hadiah dari istana sebesar 50 emas.", "Perbaiki jalan bersama. Bayar 15 emas per tingkat bangunan.",
+	],
+}
+
+const ROYAL_CHALLENGES := {
+	0: ["Titah Raja", "Raja menunda pembangunan. Putaran ini tidak ada yang bisa membangun."],
+	3: ["Kabut Tebal", "Jalur niaga tertutup kabut. Putaran ini semua sewa tinggal separuh."],
+	4: ["Kayu Langka", "Pasokan kayu menipis. Putaran ini biaya bangun naik 50%."],
+	5: ["Pesta Panen", "Saudagar berdatangan. Putaran ini semua sewa naik 50%."],
+}
+
 static var _boards := {}
 
 var mode: String
+var map_id := MODERN
+var royal: bool:
+	get: return map_id == KINGDOM
+var unit: String:
+	get: return "emas" if royal else "jt"
+var levels: Array[String]:
+	get: return ROYAL_LEVELS if royal else LEVEL_NAMES
 var tiles: Array[Dictionary]
 
 
-static func of(p_mode: String) -> Board:
-	if not _boards.has(p_mode):
+static func of(p_mode: String, p_map := MODERN) -> Board:
+	var key := [p_mode, p_map]
+	if not _boards.has(key):
 		var b := Board.new()
 		b.mode = p_mode
+		b.map_id = p_map
 		b.tiles = QUICK_TILES if p_mode == QUICK else CLASSIC_TILES
-		_boards[p_mode] = b
-	return _boards[p_mode]
+		if b.royal:
+			b.tiles = b.tiles.duplicate(true)
+			for i in SIZE:
+				b.tiles[i].name = ROYAL_TILES[p_mode][i]
+				if b.tiles[i].kind == Kind.NET:
+					b.tiles[i].icon = {5: "ship", 19: "flag", 27: "anchor"}[i]
+		_boards[key] = b
+	return _boards[key]
+
+
+func challenge_info(index: int) -> Dictionary:
+	if royal and index in ROYAL_CHALLENGES:
+		var info := CHALLENGES[index].duplicate()
+		info.name = ROYAL_CHALLENGES[index][0]
+		info.text = ROYAL_CHALLENGES[index][1]
+		return info
+	return CHALLENGES[index]
 
 
 func is_ownable(i: int) -> bool:
@@ -225,7 +295,9 @@ func tile_color(i: int) -> Color:
 
 func tile_icon(i: int) -> String:
 	var t := tiles[i]
-	return CLUSTERS[t.cluster].icon if t.kind == Kind.CITY else t.icon
+	if t.kind != Kind.CITY:
+		return t.icon
+	return ROYAL_ICONS[t.cluster] if royal else CLUSTERS[t.cluster].icon
 
 
 ## Persentase dibulatkan ke 5 jt, hanya dengan bilangan bulat supaya hasilnya

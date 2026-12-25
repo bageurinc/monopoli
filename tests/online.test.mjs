@@ -13,11 +13,13 @@ const quick = process.argv.includes('cepat');
 const client = (name) => new Client(name, base);
 const seats = (c) => c.room.seats.map((s) => s?.name ?? null);
 
-async function lobby(mode) {
+async function lobby(mode, map) {
 	const a = await client('Ani').open('new');
 	assert.match(a.code, /^\d{6}$/);
-	const lost = await client('X').open(a.code === '000000' ? '000001' : '000000');
-	assert.equal(lost.error.reason, 'missing');
+	if (map === 'modern') {
+		const lost = await client('X').open(a.code === '000000' ? '000001' : '000000');
+		assert.equal(lost.error.reason, 'missing');
+	}
 	const b = await client('  Ani\u0007 ').open(a.code);
 	const c = await client('Nama yang panjang sekali').open(a.code);
 	await a.until(() => a.room?.seats[2]);
@@ -28,14 +30,19 @@ async function lobby(mode) {
 	a.send({ t: 'bot', slot: 3 });
 	await a.until(() => a.room.seats[3]);
 	assert.equal(a.room.state, 'lobby', 'hanya pembuat ruangan yang bisa memulai');
-	const late = await client('D').open(a.code);
-	assert.equal(late.error.reason, 'full');
+	if (map === 'modern') {
+		const late = await client('D').open(a.code);
+		assert.equal(late.error.reason, 'full');
+	}
 	a.send({ t: 'remove', slot: 3 });
 	a.send({ t: 'limit', limit: 7 });
 	a.send({ t: 'limit', limit: 12 });
 	await a.until(() => a.room.limit === 12 && !a.room.seats[3]);
 	// Ganti mode, lalu karakter: yang sudah dipakai pemain lain ditolak.
 	assert.equal(a.room.mode, 'cepat');
+	assert.equal(a.room.map_id, 'modern');
+	b.send({ t: 'map', map_id: 'kerajaan' });
+	a.send({ t: 'map', map_id: 'unknown' });
 	b.send({ t: 'mode', mode: 'klasik' });
 	a.send({ t: 'mode', mode: 'aneh' });
 	a.send({ t: 'mode', mode: 'klasik' });
@@ -45,18 +52,27 @@ async function lobby(mode) {
 	b.send({ t: 'char', char: 99 });
 	b.send({ t: 'char', char: 5 });
 	await a.until(() => a.room.seats[1].char === 5);
+	assert.equal(a.room.map_id, 'modern');
+	a.send({ t: 'map', map_id: map });
+	await Promise.all([a, b, c].map((x) => x.until(() => x.room.map_id === map)));
 	if (mode === 'cepat') a.send({ t: 'mode', mode });
 	await a.until(() => a.room.mode === mode);
-	const old = client('Lama');
-	old.version = 1;
-	await old.open(a.code);
-	assert.equal(old.error.reason, 'old');
+	if (map === 'modern') {
+		const old = client('Lama');
+		old.version = 1;
+		await old.open(a.code);
+		assert.equal(old.error.reason, 'old');
+	}
 	a.send({ t: 'start' });
 	await Promise.all([a, b, c].map((x) => x.until(() => x.game)));
 	assert.equal(a.game.state.mode, mode);
+	assert.equal(a.game.state.map_id, map);
+	a.send({ t: 'map', map_id: map === 'modern' ? 'kerajaan' : 'modern' });
 	assert.equal(a.game.state.players.find((p) => p.token === 1).char, 5);
-	const outsider = await client('E').open(a.code);
-	assert.equal(outsider.error.reason, 'started');
+	if (map === 'modern') {
+		const outsider = await client('E').open(a.code);
+		assert.equal(outsider.error.reason, 'started');
+	}
 	return [a, b, c];
 }
 
@@ -111,6 +127,8 @@ async function rejoin([a, b, c]) {
 	const back = await client('siapa saja').open(b.code, b.key);
 	await back.until(() => back.game && back.room);
 	assert.equal(back.game.n, n);
+	assert.equal(back.game.state.map_id, b.game.state.map_id);
+	assert.equal(back.room.map_id, b.game.state.map_id);
 	assert.equal(back.game.sync, true);
 	assert.equal(back.room.you, 1);
 	assert.equal(back.room.seats[1].name, 'Ani 2');
@@ -181,11 +199,12 @@ async function timeouts() {
 }
 
 let clients;
-for (const mode of ['klasik', 'cepat']) {
-	clients = await chat(await rejoin(await lobby(mode)));
+for (const map of ['modern', 'kerajaan']) for (const mode of ['klasik', 'cepat']) {
+	const seated = await rejoin(await lobby(mode, map));
+	clients = map === "kerajaan" ? await chat(seated) : seated;
 	const steps = await play(clients);
 	const { state } = clients[0].game;
-	console.log(`permainan ${mode} selesai dalam ${steps} langkah: ${state.end_reason}`);
+	console.log(`permainan ${map} ${mode} selesai dalam ${steps} langkah: ${state.end_reason}`);
 }
 const [a, b] = clients;
 b.send({ t: 'again' });
@@ -197,6 +216,8 @@ assert.equal(clients[2].error.reason, 'removed');
 a.send({ t: 'leave' });
 await b.until(() => b.room.seats[0] === null);
 assert.equal(b.room.seats[1].host, true, 'pembuat ruangan berpindah');
+b.send({ t: 'map', map_id: 'modern' });
+await b.until(() => b.room.map_id === 'modern');
 b.send('bukan json');
 await b.closed;
 if (quick) await timeouts();

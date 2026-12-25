@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 
+uniform float radius = 0.0;
 uniform vec2 island;
 uniform vec2 land;
 uniform sampler2D paper : repeat_enable, filter_linear_mipmap;
@@ -16,7 +17,7 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = box(pos, land - 1.2) - 1.2;
+	float edge = radius > 0.0 ? length(pos) - radius - 4.2 : box(pos, land - 1.2) - 1.2;
 	// Meja jati dengan alur mengikuti panjang papan kayu.
 	vec2 uv = pos * vec2(0.026, 0.28);
 	uv.y += 0.12 * sin(pos.x * 0.4 + sin(pos.y));
@@ -28,7 +29,7 @@ void fragment() {
 	wood *= mix(0.56, 1.0, smoothstep(0.0, 1.0, edge));
 	wood *= 1.0 - 0.38 * smoothstep(3.0, 16.0, edge);
 
-	float shore = min(box(pos, island), -edge);
+	float shore = min(radius > 0.0 ? length(pos) - radius : box(pos, island), -edge);
 	vec2 flow = vec2(TIME * 0.035, TIME * 0.02);
 	float ripple = texture(paper, pos * 0.19 + flow).r + texture(paper, pos.yx * 0.37 - flow).r - 1.0;
 	float depth = shore + ripple * 0.68;

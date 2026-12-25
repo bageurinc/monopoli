@@ -1,0 +1,1 @@
+ALTER TABLE games ADD COLUMN map_id TEXT NOT NULL DEFAULT 'modern';

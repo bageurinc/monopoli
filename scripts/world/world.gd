@@ -3,6 +3,9 @@ extends Node3D
 ## Papan 3D: pulau, lahan, bidak, dadu, dan kamera yang mengikuti giliran.
 ## Tidak memuat aturan; hanya menampilkan RintisGame.
 
+const Royal := preload("res://scripts/world/royal.gd")
+const RADIUS := 11.5
+const SHORE := RADIUS + 5.2
 const T := 2.2
 const DEPTH := 3.5
 const HX := 7 * T / 2
@@ -35,6 +38,11 @@ signal thrown(power: float)
 
 var game: RintisGame
 var map: Board
+var _scenery: Node3D
+const PREVIEW_SPLIT := 2100.0
+var previewing := false
+var preview_yaw := CAM_YAW
+var preview_pan := Vector3.ZERO
 var token_tile: Array[int] = []
 var highlight := -1:
 	set = _set_highlight
@@ -107,10 +115,8 @@ var _frame_time := -3.0
 
 func _ready() -> void:
 	_build_environment()
-	_build_scenery()
 	use_board(Board.of(Board.QUICK))
 	_build_markers()
-	_build_center()
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	add_child(layer)
@@ -142,7 +148,9 @@ func _ready() -> void:
 
 # --- Geometri papan --------------------------------------------------------
 
-static func tile_pos(i: int) -> Vector3:
+func tile_pos(i: int) -> Vector3:
+	if map.royal:
+		return Vector3.FORWARD.rotated(Vector3.UP, side_yaw(i)) * RADIUS
 	var g: Vector2
 	if i < 6:
 		g = Vector2(i, 0)
@@ -156,7 +164,9 @@ static func tile_pos(i: int) -> Vector3:
 
 
 ## Sudut putar sisi: -z lokal mengarah ke luar papan.
-static func side_yaw(i: int) -> float:
+func side_yaw(i: int) -> float:
+	if map.royal:
+		return -TAU * i / Board.SIZE
 	if i < 6:
 		return 0.0
 	if i < 16:
@@ -221,8 +231,15 @@ func _build_scenery() -> void:
 	sm.set_shader_parameter("land", LAND)
 	sm.set_shader_parameter("paper", preload("res://assets/paper/paper.png"))
 	sea.material_override = sm
-	add_child(sea)
+	_scenery.add_child(sea)
 
+	if map.royal:
+		sm.set_shader_parameter("radius", SHORE)
+		_scenery.add_child(Royal.island(SHORE))
+		var ships := Fleet.new(Vector2.ONE * (SHORE + 2.1))
+		ships.position.y = -1.1
+		_scenery.add_child(ships)
+		return
 	var k := MeshKit.new()
 	k.coarse = true
 	var rng := RandomNumberGenerator.new()
@@ -253,10 +270,10 @@ func _build_scenery() -> void:
 			k.box(Vector3.UP * 0.08, Vector3(3.05, 0.02, 4.45), [Ui.BLUE, Ui.CORAL, Ui.GREEN][j])
 			k.cyl(Vector3.UP * 0.1, 0.91, 0.03, Ui.SAND, 18)
 			k.palm(Vector3.UP * 0.13, 0.8)
-	add_child(k.node())
+	_scenery.add_child(k.node())
 	var fleet := Fleet.new(ISLAND + Vector2(2.1, 2.1))
 	fleet.position.y = -1.1
-	add_child(fleet)
+	_scenery.add_child(fleet)
 
 
 ## Pita batik kawung mendatar.
@@ -273,16 +290,26 @@ func _batik(pos: Vector3, size: Vector2, cloth := Color("5a3a22"), thread := Col
 	mat.set_shader_parameter("thread", thread)
 	mat.set_shader_parameter("size", minf(size.x, size.y))
 	m.material_override = mat
-	add_child(m)
+	_scenery.add_child(m)
 
 
 ## Menata ulang petak bila papannya berbeda dari yang sedang tampil.
 func use_board(board: Board) -> void:
 	if map == board:
 		return
+	var change_theme := map == null or map.map_id != board.map_id
 	map = board
+	if change_theme:
+		if _scenery:
+			_scenery.free()
+		_scenery = Node3D.new()
+		add_child(_scenery)
+		_fountains.clear()
+		_build_scenery()
+		if not map.royal:
+			_build_center()
 	if _tiles_root:
-		_tiles_root.queue_free()
+		_tiles_root.free()
 	_tiles_root = Node3D.new()
 	add_child(_tiles_root)
 	for list: Array in [_plates, _signs, _names, _marks, _buildings, _landmarks, _plinths, _band_icons, _flags]:
@@ -296,7 +323,20 @@ func _build_tiles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 22
 	var plate_kit := MeshKit.new()
-	plate_kit.box(Vector3(0, -0.08, 0), Vector3(T - 0.08, 0.16, T - 0.08), Color.WHITE)
+	if map.royal:
+		# Trapesium mengikuti dua garis radial agar petak tidak bertumpuk.
+		var half := T / 2 - 0.04
+		var inner := (RADIUS - half) * tan(PI / Board.SIZE) - 0.035
+		var outer := (RADIUS + half) * tan(PI / Board.SIZE) - 0.035
+		var top := [Vector3(-outer, 0.08, -half), Vector3(outer, 0.08, -half),
+			Vector3(inner, 0.08, half), Vector3(-inner, 0.08, half)]
+		plate_kit.poly(top, Color.WHITE, Vector3.ZERO)
+		for edge in 4:
+			var a: Vector3 = top[edge]
+			var b: Vector3 = top[(edge + 1) % 4]
+			plate_kit.poly([a, b, b + Vector3.DOWN * 0.16, a + Vector3.DOWN * 0.16], Color("ba9562"), Vector3.ZERO)
+	else:
+		plate_kit.box(Vector3(0, -0.08, 0), Vector3(T - 0.08, 0.16, T - 0.08), Color.WHITE)
 	var plate_mesh := plate_kit.mesh()
 	for i in Board.SIZE:
 		var pos := tile_pos(i)
@@ -313,7 +353,13 @@ func _build_tiles() -> void:
 		frame.add_child(plate)
 		_plates.append(plate)
 		road.at(pos, yaw)
-		if is_corner(i):
+		if map.royal:
+			var region := Board.SIDES.find_custom(func(bounds: Vector2i) -> bool: return i >= bounds.x and i <= bounds.y)
+			if region >= 0:
+				road.box(Vector3(0, 0, 1.24), Vector3(1.95, 0.09, 0.2), Royal.BANNERS[region])
+			for sign_x in [-1, 1]:
+				_grove(road, Vector3(1.19 * sign_x, 0, -3.5), rng, i + sign_x + 1)
+		elif is_corner(i):
 			for j in 6:
 				var p := Vector3(-1.6 - j * 0.55, 0, -0.54)
 				_grove(road, p, rng, j)
@@ -327,7 +373,7 @@ func _build_tiles() -> void:
 			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.115, -T / 2 + 0.24), 0.36)
 			_band_icons.append(mark)
 			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Ui.INK, 1.95))
-			var price := _text(frame, "%d jt" % def.price, Vector3(0, 0.11, 0.42), 74, PRICE, 1.8)
+			var price := _text(frame, "%d %s" % [def.price, map.unit], Vector3(0, 0.11, 0.42), 74, PRICE, 1.8)
 			_signs.append(price)
 		else:
 			_names.append(null)
@@ -336,8 +382,10 @@ func _build_tiles() -> void:
 			_marks.append(_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 2.0))
 		# Lahan di luar petak.
 		var lot := MeshInstance3D.new()
-		lot.mesh = Models.landmark(def.name)
-		if is_corner(i):
+		lot.mesh = Royal.landmark(def.name) if map.royal else Models.landmark(def.name)
+		if map.royal and is_corner(i):
+			lot.position = Vector3(0, 0, -2.86)
+		elif is_corner(i):
 			# Sudut menghadap diagonal ke dalam papan.
 			lot.position = Vector3(-T / 2 - 1.55, 0, -T / 2 - 1.55)
 			lot.rotation.y = PI / 4
@@ -360,7 +408,7 @@ func _build_tiles() -> void:
 		if def.kind == Board.Kind.CITY:
 			base.mesh = Models.plinth(map.tile_color(i))
 			_show_level(i, 0)
-		elif not is_corner(i):
+		elif not is_corner(i) and not map.royal:
 			road.tree(Vector3(-0.55, 0, -T / 2 - 2.6), 1.2)
 			road.pine(Vector3(0.4, 0, -T / 2 - 2.9), 1.1)
 		var f := MeshInstance3D.new()
@@ -425,7 +473,7 @@ func _build_center() -> void:
 		rk.dome(Vector3(0, 3.16, 0.88), 0.3, Color("86bfc9"), 1.0, true, 9)
 	rk.home()
 	_rocket = rk.node()
-	add_child(_rocket)
+	_scenery.add_child(_rocket)
 	# Uap di kaki roket dipisah ke MultiMesh supaya bisa bergulung dan naik.
 	var puff_kit := MeshKit.new()
 	puff_kit.dome(Vector3.ZERO, 1.0, Color("fffdf8"), 0.8, true, 8)
@@ -435,7 +483,7 @@ func _build_center() -> void:
 	_puffs.instance_count = PUFFS
 	var puffs_node := MultiMeshInstance3D.new()
 	puffs_node.multimesh = _puffs
-	add_child(puffs_node)
+	_scenery.add_child(puffs_node)
 	# Dua kolam teratai dengan air mancur yang menyembur naik-turun.
 	var spout_kit := MeshKit.new()
 	spout_kit.dome(Vector3.ZERO, 0.32, Color("cfe6e2"), 1.3, false, 8)
@@ -449,7 +497,7 @@ func _build_center() -> void:
 		var spout := MeshInstance3D.new()
 		spout.mesh = spout_mesh
 		spout.position = c + Vector3(0, 0.75, 0)
-		add_child(spout)
+		_scenery.add_child(spout)
 		_fountains.append(spout)
 		_fountain_spray(c + Vector3(0, 1.05, 0))
 		for a in 4:
@@ -481,12 +529,12 @@ func _build_center() -> void:
 			_grove(k, p, rng, j)
 			_grove(k, Vector3(-p.x, p.y, p.z), rng, j)
 	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
-	add_child(Crowd.new(shirts))
+	_scenery.add_child(Crowd.new(shirts))
 	# Semak bunga rendah di tepi taman, tidak menghalangi dadu.
 	for j in 40:
 		var s := -1.0 if j % 2 else 1.0
 		k.dome(Vector3(s * 4.75, 0.1, -9.0 + j * 0.46), 0.17, shirts[j % 6] if j % 3 else Color("7aa84c"), 0.8, false, 6)
-	add_child(k.node())
+	_scenery.add_child(k.node())
 	for side in [-1.0, 1.0]:
 		_batik(Vector3(0, 0.05, side * (d / 2 - 0.35)), Vector2(w - 0.1, 0.5), Color("9c3f2c"))
 		_batik(Vector3(side * (w / 2 - 0.35), 0.05, 0), Vector2(0.5, d - 1.2), Color("9c3f2c"))
@@ -521,7 +569,7 @@ func _fountain_spray(pos: Vector3) -> void:
 	g.colors = PackedColorArray([Color("f4fcfb"), Color("a6dce2"), Color("5fb0bd")])
 	p.color_ramp = g
 	p.position = pos
-	add_child(p)
+	_scenery.add_child(p)
 
 
 func _animate_center() -> void:
@@ -591,9 +639,10 @@ func _flat(color: Color) -> ShaderMaterial:
 
 
 func _building(level: int, cluster: int) -> ArrayMesh:
-	var key := level * 10 + cluster
+	var key := [map.map_id, level, cluster]
 	if not _building_cache.has(key):
-		_building_cache[key] = Models.building(level, Board.CLUSTERS[cluster].color)
+		var accent: Color = Board.CLUSTERS[cluster].color
+		_building_cache[key] = Royal.building(level, accent) if map.royal else Models.building(level, accent)
 	return _building_cache[key]
 
 
@@ -601,7 +650,7 @@ func _building(level: int, cluster: int) -> ArrayMesh:
 func _show_level(i: int, level: int) -> void:
 	var done := level >= Board.MAX_LEVEL
 	_buildings[i].mesh = _building(mini(level, Board.MAX_LEVEL - 1), map.tiles[i].cluster)
-	_landmarks[i].material_override = null if done else MeshKit.material(Color.WHITE, true)
+	_landmarks[i].material_override = null if done or map.royal else MeshKit.material(Color.WHITE, true)
 	_landmarks[i].position.y = 0.18 if done else 0.0
 	_landmarks[i].scale = Vector3.ONE * (1.12 if done else 0.95)
 	_plinths[i].visible = done
@@ -621,6 +670,8 @@ func _plate_color(i: int) -> Color:
 # --- Keadaan permainan -----------------------------------------------------
 
 func setup(g: RintisGame) -> void:
+	previewing = false
+	highlight = -1
 	game = g
 	use_board(g.board)
 	for t in _tokens:
@@ -631,7 +682,7 @@ func setup(g: RintisGame) -> void:
 		token_tile.append(p.pos)
 	for p in g.players.size():
 		var m := MeshInstance3D.new()
-		m.mesh = Models.token(g.players[p].char, Ui.PLAYER_COLORS[g.players[p].token])
+		m.mesh = Models.token(g.players[p].char, Ui.PLAYER_COLORS[g.players[p].token], map.royal)
 		m.scale = Vector3.ONE * _piece()
 		add_child(m)
 		_tokens.append(m)
@@ -656,8 +707,10 @@ func setup(g: RintisGame) -> void:
 
 
 ## Mode latar untuk menu: kamera berputar pelan mengelilingi pulau.
-func show_menu() -> void:
+func show_menu(board := Board.of(Board.QUICK)) -> void:
 	game = null
+	previewing = false
+	use_board(board)
 	_menu_spin = true
 	highlight = -1
 	_pointer.visible = false
@@ -674,7 +727,7 @@ func show_menu() -> void:
 		if _signs[i]:
 			_names[i].modulate = Ui.INK
 			_signs[i].modulate = PRICE
-			_signs[i].text = "%d jt" % map.tiles[i].price
+			_signs[i].text = "%d %s" % [map.tiles[i].price, map.unit]
 
 
 func sync_tile(i: int) -> void:
@@ -691,7 +744,7 @@ func sync_tile(i: int) -> void:
 		_flags[i].mesh = _flag_cache[pc]
 	_names[i].modulate = Color.WHITE if t.pawned else Ui.INK
 	_signs[i].modulate = PRICE if t.owner < 0 else (Color.WHITE if t.pawned else Ui.INK)
-	_signs[i].text = "%d jt" % def.price if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
+	_signs[i].text = "%d %s" % [def.price, map.unit] if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
 	_fit_text(_signs[i], 1.8)
 	_flags[i].visible = t.owner >= 0
 	_plates[i].material_override = _flat(color)
@@ -840,9 +893,10 @@ func _set_highlight(i: int) -> void:
 	_ring.visible = i >= 0
 	if i >= 0:
 		_ring.position = tile_pos(i)
+		_ring.rotation.y = side_yaw(i)
 
 
-static func _heading(i: int) -> float:
+func _heading(i: int) -> float:
 	# Bidak menghadap kamera, sedikit menoleh ke arah jalan.
 	return lerp_angle(CAM_YAW, side_yaw(i) + PI / 2, 0.4)
 
@@ -1020,8 +1074,11 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 	var i := token_tile[p]
 	var side := Basis(Vector3.UP, side_yaw(i))
 	var mid := tile_pos(i) + side * Vector3(0.0, 0, 2.35)
-	mid.x = clampf(mid.x, -HX + T + 1.1, HX - T - 1.1)
-	mid.z = clampf(mid.z, -HZ + T + 1.1, HZ - T - 1.1)
+	if map.royal:
+		mid += side * Vector3.BACK * 0.55
+	else:
+		mid.x = clampf(mid.x, -HX + T + 1.1, HX - T - 1.1)
+		mid.z = clampf(mid.z, -HZ + T + 1.1, HZ - T - 1.1)
 	# Fase 1: gelas muncul dan mengocok dadu sesuai tenaga lemparan.
 	var cup_pos := mid + side * Vector3(0.0, 1.8 * ds, 2.0)
 	var cup_scale := ds * 1.15
@@ -1132,7 +1189,7 @@ func end_drag_yaw() -> void:
 func _orient_labels() -> void:
 	if not is_inside_tree():
 		return
-	var yaw := _map_yaw() if still else _iso_yaw()
+	var yaw := preview_yaw if previewing else (_map_yaw() if still else _iso_yaw())
 	for i in _names.size():
 		var flip := absf(angle_difference(side_yaw(i), yaw)) > PI / 2 + 0.1
 		if _names[i] == null:
@@ -1149,13 +1206,27 @@ func _orient_labels() -> void:
 		m.position.z = absf(m.position.z) * (-1.0 if (m is Sprite3D) != flip else 1.0)
 
 
+func preview(board: Board) -> void:
+	show_menu(board)
+	previewing = true
+	preview_yaw = CAM_YAW
+	preview_pan = Vector3.ZERO
+	_orient_labels()
+
+
+func drag_preview(delta: Vector2) -> void:
+	preview_yaw -= delta.x * 4.0 / get_viewport().get_visible_rect().size.x
+	preview_pan = (preview_pan - _on_ground(Vector2(0, delta.y), _cam_size)).limit_length(6.0)
+	_orient_labels()
+
+
 func _camera_goal() -> Dictionary:
 	if still:
 		return {"target": _pan, "yaw": _map_yaw(), "size": _fit_size() * map_zoom, "pitch": 1.08}
 	var yaw := _iso_yaw() + _yaw_drag
 	if overview or _follow < 0:
-		return {"target": _pan, "yaw": yaw, "size": _fit_size() * map_zoom, "pitch": FOLLOW_PITCH}
-	return {"target": _follow_target() + _pan, "yaw": yaw, "size": _follow_size(), "pitch": FOLLOW_PITCH}
+		return {"target": _pan, "yaw": yaw, "size": _fit_size() * map_zoom, "pitch": 0.88 if map.royal else FOLLOW_PITCH}
+	return {"target": _follow_target() + _pan, "yaw": yaw, "size": _follow_size(), "pitch": 0.88 if map.royal else FOLLOW_PITCH}
 
 
 func _follow_size() -> float:
@@ -1165,6 +1236,8 @@ func _follow_size() -> float:
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
 func _fit_size() -> float:
 	var vp := get_viewport().get_visible_rect().size
+	if map.royal:
+		return maxf((2 * SHORE + 1.8) * vp.y / vp.x, 2 * SHORE + 12)
 	if not still:
 		var span := (ISLAND.x + ISLAND.y) * 1.4142
 		return maxf((span + 4.0) * vp.y / vp.x, span * sin(FOLLOW_PITCH) + 12.0)
@@ -1215,7 +1288,17 @@ func _process(dt: float) -> void:
 	_watch_speed(dt)
 	dt = minf(dt, 0.05)
 	_time += dt
-	if _menu_spin:
+	if previewing:
+		var screen := get_viewport().get_visible_rect().size
+		var span := 42.0 if map.royal else 43.0
+		if screen.x >= PREVIEW_SPLIT:
+			_cam_size = maxf(span * screen.y / (screen.x - 1080), span * 0.9)
+		else:
+			_cam_size = maxf(span * screen.y / screen.x, span * 0.8 * screen.y / (screen.y - 620))
+		_cam_yaw = preview_yaw
+		_cam_target = preview_pan
+		_pitch = 0.84
+	elif _menu_spin:
 		# Hanya mengayun pelan, tidak berputar.
 		_cam_yaw = CAM_YAW + (0.0 if still else sin(_time * 0.12) * 0.14)
 		_cam_target = Vector3.ZERO
@@ -1240,8 +1323,13 @@ func _process(dt: float) -> void:
 	_cam.look_at(_cam_target)
 	# Menu layar lebar ada di kiri, jadi papan digeser ke kanan.
 	var vp := get_viewport().get_visible_rect().size
-	_cam.v_offset = 3.6 if _menu_spin and not _wide() else 0.0
-	_cam.h_offset = -_cam_size * vp.x / vp.y * 0.18 if _menu_spin and _wide() else 0.0
+	_cam.v_offset = 3.6 if _menu_spin and not previewing and not _wide() else 0.0
+	_cam.h_offset = -_cam_size * vp.x / vp.y * 0.18 if _menu_spin and not previewing and _wide() else 0.0
+	if previewing:
+		if vp.x >= PREVIEW_SPLIT:
+			_cam.h_offset = -_cam_size * 540 / vp.y
+		else:
+			_cam.v_offset = -_cam_size * 95 / vp.y
 	if _ring.visible:
 		_ring.scale = Vector3.ONE * (1.0 + 0.03 * sin(_time * 5))
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()
@@ -1249,7 +1337,8 @@ func _process(dt: float) -> void:
 		var a := game.current
 		_pointer.position = _tokens[a].position + Vector3(0, 1.6 * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
-	_animate_center()
+	if not map.royal:
+		_animate_center()
 
 
 func pan(screen_delta: Vector2) -> void:
@@ -1283,6 +1372,8 @@ func _clamp_pan(at: Vector3) -> Vector3:
 	if not _whole():
 		return at.limit_length(24)
 	var room := 1.0 - map_zoom
+	if map.royal:
+		return at.limit_length(SHORE * room)
 	return Vector3(clampf(at.x, -ISLAND.x * room, ISLAND.x * room), 0, clampf(at.z, -ISLAND.y * room, ISLAND.y * room))
 
 
@@ -1303,6 +1394,10 @@ func pick(screen: Vector2) -> int:
 	if dir.y >= 0:
 		return -1
 	var hit := o - dir * (o.y / dir.y)
+	if map.royal:
+		if absf(hit.length() - RADIUS) <= T / 2 or (hit.length() > RADIUS and hit.length() < SHORE):
+			return posmod(roundi(atan2(hit.x, -hit.z) * Board.SIZE / TAU), Board.SIZE)
+		return -1
 	for i in Board.SIZE:
 		var q := Basis(Vector3.UP, -side_yaw(i)) * (hit - tile_pos(i))
 		if absf(q.x) <= T / 2 and q.z <= T / 2 and q.z >= -T / 2 - DEPTH:

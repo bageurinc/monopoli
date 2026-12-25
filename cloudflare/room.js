@@ -2,12 +2,12 @@
 // hanya mengirim pilihan. Keadaan disimpan tiap langkah karena objek ini
 // dikeluarkan dari memori saat tidak ada pesan.
 import { DurableObject } from 'cloudflare:workers';
-import { CHARACTERS, Game, MODES, Phase } from './rules.js';
+import { CHARACTERS, Game, MAPS, MODES, Phase } from './rules.js';
 import { choose } from './bot.js';
 import { cleanName, recordGame, verify } from './accounts.js';
 
 const SEATS = 4;
-const PROTOCOL = 2; // dinaikkan bila aplikasi lama tidak bisa ikut lagi
+const PROTOCOL = 3; // dinaikkan bila aplikasi lama tidak bisa ikut lagi
 const LIMITS = { cepat: [12, 20, 0], klasik: [15, 25, 0] };
 const BOT_NAMES = ['Bot Sari', 'Bot Bima', 'Bot Laras', 'Bot Raka'];
 const THINK = 60_000; // waktu untuk satu keputusan
@@ -58,6 +58,7 @@ export class Room extends DurableObject {
 				this.room.mode = 'klasik';
 				this.room.seats.forEach((s, i) => { if (s) s.char = i; });
 			}
+			if (this.room) this.room.map_id ??= 'modern';
 			if (this.room?.game) this.game = Game.fromDict(this.room.game);
 		});
 	}
@@ -66,7 +67,7 @@ export class Room extends DurableObject {
 		const create = new URL(request.url).pathname.match(/^\/create\/(\d{6})$/);
 		if (create) {
 			if (this.room) return new Response(null, { status: 409 });
-			this.room = { code: create[1], state: 'lobby', host: 0, mode: 'cepat', limit: LIMITS.cepat[1], seats: Array(SEATS).fill(null), n: 0, at: 0, kind: 'idle' };
+			this.room = { code: create[1], state: 'lobby', host: 0, map_id: 'modern', mode: 'cepat', limit: LIMITS.cepat[1], seats: Array(SEATS).fill(null), n: 0, at: 0, kind: 'idle' };
 			this.game = null;
 			await this.save();
 		}
@@ -115,6 +116,10 @@ export class Room extends DurableObject {
 			case 'limit':
 				if (!LIMITS[this.room.mode].includes(m.limit)) return;
 				this.room.limit = m.limit;
+				break;
+			case 'map':
+				if (!MAPS.includes(m.map_id)) return;
+				this.room.map_id = m.map_id;
 				break;
 			case 'mode':
 				if (!MODES.includes(m.mode)) return;
@@ -294,7 +299,7 @@ export class Room extends DurableObject {
 		for (const s of room.seats) {
 			if (s && !s.bot) Object.assign(s, { miss: 0, away: !this.sockets(s.key).length });
 		}
-		this.game = Game.start(setup, room.limit, randomHex(16), room.mode);
+		this.game = Game.start(setup, room.limit, randomHex(16), room.mode, room.map_id);
 		room.state = 'play';
 		room.n += 1;
 		await this.publish();
@@ -388,7 +393,7 @@ export class Room extends DurableObject {
 		const beats = (a, b) => a !== b && b !== game.winner && (a === game.winner || worth[a] > worth[b]);
 		const order = [game.winner, ...game.ranking().filter((p) => p !== game.winner)];
 		return {
-			id: randomHex(16), at: Date.now(), mode: game.mode, limit: room.limit, reason: game.end_reason,
+			id: randomHex(16), at: Date.now(), mode: game.mode, map_id: game.map_id, limit: room.limit, reason: game.end_reason,
 			players: order.map((i) => {
 				const { name, token, char, out } = game.players[i];
 				const { bot, uid, away } = room.seats[token];
@@ -463,7 +468,7 @@ export class Room extends DurableObject {
 		const seats = room.seats.map((s, i) => s && {
 			name: s.name, bot: s.bot, char: s.char, member: !!s.uid, host: i === host, away: !!s.away, online: s.bot || this.sockets(s.key, except).length > 0,
 		});
-		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, mode: room.mode, limit: room.limit, seats, you: slot }));
+		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, map_id: room.map_id, mode: room.mode, limit: room.limit, seats, you: slot }));
 	}
 
 	each(except, make) {

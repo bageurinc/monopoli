@@ -87,6 +87,8 @@ func _fit() -> void:
 static func rules_sheet() -> Sheet:
 	var s := Sheet.new("Cara main", "circle-help")
 	var rules := [
+		["map", "Pilihan peta", "Pilih peta sebelum mulai. Di lobi online hanya pemilik ruangan yang memilih. Untuk melihat papan saat bermain, ketuk ikon peta."],
+		["crown", "Kerajaan Nusantara", "Emas menggantikan juta rupiah dengan nilai yang sama. Bangun Pasar, Pendopo, Benteng, lalu Istana. Di Mode Cepat, kuasai 3 warna atau semua kerajaan di antara dua gerbang. Petak yang digadai tidak dihitung."],
 		["trophy", "Tujuan", "Jadi pemain terkaya saat putaran habis, atau pemain terakhir yang bertahan. Di Mode Cepat ada jalan pintasnya."],
 		["trophy", "Mode Cepat: menang langsung", "Kuasai 3 warna, atau semua kota di satu sisi papan. Kota yang digadai tidak dihitung."],
 		["flag", "Mode Cepat: ambil alih", "Setelah membayar sewa, kota lawan boleh direbut dengan membayar dua kali nilai kota dan bangunannya. Kota yang sudah punya Ikon Kota aman."],

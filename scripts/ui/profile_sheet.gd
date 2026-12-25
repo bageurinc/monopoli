@@ -71,11 +71,12 @@ func _name_row(now: String) -> Control:
 
 static func _game_row(g: Dictionary) -> Control:
 	var me: Dictionary = g.players[g.seat]
+	var map_id: String = g.get("map_id", Board.MODERN)
 	var won: bool = g.place == 1 and not g.away
 	var p := Ui.panel(Ui.MANGO if won else Ui.SAND, 28, 18)
 	var h := Ui.row(20)
 	p.add_child(h)
-	h.add_child(Ui.badge(Ui.char_icon(me.char), 84, Color.WHITE))
+	h.add_child(Ui.badge(Ui.char_icon(me.char, map_id == Board.KINGDOM), 84, Color.WHITE))
 	var c := Ui.col(-2)
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(c)
@@ -86,6 +87,7 @@ static func _game_row(g: Dictionary) -> Control:
 		if i != g.seat:
 			rivals.append(g.players[i].name)
 	c.add_child(Ui.label("Lawan " + ", ".join(rivals), 29, Ui.INK, 500, true))
+	c.add_child(Ui.label(Board.MAP_NAMES[map_id], 29, Ui.INK, 600))
 	c.add_child(Ui.label("%s, %s" % [SetupScreen.MODE_TEXT[g.mode][0], when(g.ended_at)], 27, Ui.INK_SOFT, 500))
 	var n := Ui.label("+%d" % g.points, 44, Ui.INK if g.points > 0 else Ui.INK_SOFT, 700)
 	n.size_flags_vertical = SIZE_SHRINK_CENTER

@@ -4,6 +4,11 @@ extends Control
 
 signal back_pressed
 signal game_started
+signal preview_requested(mode_id: String, map_id: String, pick: Callable)
+signal lobby_map_changed
+
+var map_id := Board.MODERN
+var _last_preview := []
 
 enum Page { HOME, CODE, WAIT, LOBBY }
 
@@ -81,6 +86,8 @@ func _on_failed(text: String) -> void:
 	_chat = null
 	room.queue_free()
 	room = null
+	_last_preview.clear()
+	lobby_map_changed.emit()
 	_page = Page.CODE if typed != "" else Page.HOME
 	_rebuild()
 
@@ -225,8 +232,18 @@ func go_back() -> void:
 		_cancel()
 
 
+func request_preview() -> void:
+	var select := func(id: String) -> void: room.send({"t": "map", "map_id": id})
+	preview_requested.emit(room.room.mode, map_id, select if room.is_host() else Callable())
+
+
 func _lobby() -> void:
 	var host := room.is_host()
+	map_id = room.room.get("map_id", Board.MODERN)
+	var current := [map_id, room.room.mode, host]
+	if current != _last_preview:
+		_last_preview = current
+		lobby_map_changed.emit()
 	_title("Ruangan", "" if room.connected else "Sambungan terputus. Mencoba lagi.")
 	var code_box := Ui.panel(Ui.MANGO, 40, 18)
 	var cv := Ui.col(-6)
@@ -234,6 +251,7 @@ func _lobby() -> void:
 	cv.add_child(Ui.centered(Ui.label("%s %s" % [room.code.left(3), room.code.right(3)], 110, Ui.INK, 800)))
 	code_box.add_child(cv)
 	_list.add_child(code_box)
+	_list.add_child(Ui.button(("Pilih peta • " if host else "Lihat peta • ") + Board.MAP_NAMES[map_id], request_preview, "dark", "map"))
 	_list.add_child(Ui.button("Bagikan link undangan", _share, "dark", "users"))
 	_list.add_child(_chat.wide_button())
 	var count := 0
@@ -245,7 +263,7 @@ func _lobby() -> void:
 	var mode: String = room.room.mode
 	if host:
 		_list.add_child(SetupScreen.mode_row(mode, func(x: String) -> void: room.send({"t": "mode", "mode": x})))
-	_list.add_child(Ui.label(("" if host else "Mode %s. " % SetupScreen.MODE_TEXT[mode][0]) + SetupScreen.MODE_TEXT[mode][2], 31, Ui.INK_SOFT, 500, true))
+	_list.add_child(Ui.label(("" if host else "Mode %s. " % SetupScreen.MODE_TEXT[mode][0]) + SetupScreen.description(mode, map_id), 31, Ui.INK_SOFT, 500, true))
 	_list.add_child(_limit_row(host))
 	if Account.available() and not room.my_seat().get("member", false):
 		_list.add_child(Ui.label("Kamu main sebagai tamu. Masuk dengan Google di menu utama supaya hasilmu masuk riwayat dan peringkat.", 31, Ui.INK_SOFT, 500, true))
@@ -268,7 +286,7 @@ func _pick_character() -> void:
 		if seat != null and i != you and not seat.bot:
 			taken.append(seat.char)
 	add_child(SetupScreen.character_sheet(room.my_seat().char, taken, Ui.PLAYER_COLORS[you], room.room.mode == Board.QUICK,
-		func(id: int) -> void: room.send({"t": "char", "char": id})))
+		func(id: int) -> void: room.send({"t": "char", "char": id}), map_id == Board.KINGDOM))
 
 
 func _seat_row(i: int, seat: Variant, host: bool) -> Control:
@@ -276,7 +294,7 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 	var h := Ui.row(24)
 	h.custom_minimum_size.y = 100
 	p.add_child(h)
-	h.add_child(Ui.badge("user" if seat == null else Ui.char_icon(seat.char), 88, Color(Ui.PLAYER_COLORS[i], 0.35 if seat == null else 1.0)))
+	h.add_child(Ui.badge("user" if seat == null else Ui.char_icon(seat.char, map_id == Board.KINGDOM), 88, Color(Ui.PLAYER_COLORS[i], 0.35 if seat == null else 1.0)))
 	var c := Ui.col(-4)
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	c.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -287,7 +305,7 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 			h.add_child(_side_button("Bot", {"t": "bot", "slot": i}, "primary", "plus"))
 		return p
 	c.add_child(Ui.label(seat.name, 40, Ui.INK, 800))
-	var notes: Array[String] = [Characters.LIST[seat.char].name]
+	var notes: Array[String] = [Characters.appearance(seat.char, map_id == Board.KINGDOM).name]
 	if i == room.room.you:
 		notes.append("Kamu")
 	if seat.host:
@@ -297,7 +315,7 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 	if not seat.online:
 		notes.append("Terputus")
 	if room.room.mode == Board.QUICK and i == room.room.you:
-		c.add_child(Ui.label(Characters.LIST[seat.char].text, 28, Ui.INK_SOFT, 500, true))
+		c.add_child(Ui.label(Characters.appearance(seat.char, map_id == Board.KINGDOM).text, 28, Ui.INK_SOFT, 500, true))
 	if not notes.is_empty():
 		c.add_child(Ui.label(", ".join(notes), 28, Ui.INK_SOFT, 600))
 	if host and i != room.room.you:

@@ -21,7 +21,8 @@ func _init() -> void:
 			setup.append({"name": "P%d" % i, "bot": i > 0, "token": i, "char": (i * 5 + k) % Characters.LIST.size()})
 		var limit := [0, 15, 25][k % 3] as int
 		var mode := Board.MODES[k / 9 % 2]
-		g.start(setup, limit, "paritas%d" % k, mode)
+		var map_id := Board.KINGDOM if k / 18 % 2 else Board.MODERN
+		g.start(setup, limit, "paritas%d" % k, mode, map_id)
 		var steps := []
 		while g.phase != RintisGame.Phase.OVER and steps.size() < 1500:
 			var bot := Bot.choose(g)
@@ -30,7 +31,7 @@ func _init() -> void:
 				a = {"do": KINDS[r.randi() % KINDS.size()], "tile": r.randi() % Board.SIZE, "amount": r.randi_range(-5, 400)}
 			var ok := g.apply(a)
 			steps.append([bot, a, ok, _digest([g.to_dict(), g.take_events()])])
-		games.append({"mode": mode, "setup": setup, "limit": limit, "seed": "paritas%d" % k, "steps": steps})
+		games.append({"map_id": map_id, "mode": mode, "setup": setup, "limit": limit, "seed": "paritas%d" % k, "steps": steps})
 	DirAccess.make_dir_recursive_absolute("res://build")
 	FileAccess.open("res://build/parity.json", FileAccess.WRITE).store_string(JSON.stringify(games))
 	quit()

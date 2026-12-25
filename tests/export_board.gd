@@ -15,6 +15,7 @@ func _init() -> void:
 		"sides": Board.SIDES.map(func(s: Vector2i) -> Array: return [s.x, s.y]),
 		"takeover_factor": RintisGame.TAKEOVER_FACTOR, "win_clusters": RintisGame.WIN_CLUSTERS,
 		"characters": Characters.LIST.map(func(c: Dictionary) -> Dictionary: return {"perk": c.perk, "value": c.value}),
+		"royal": {"names": Board.ROYAL_TILES, "levels": Board.ROYAL_LEVELS, "cards": Board.ROYAL_CARDS, "challenges": Board.ROYAL_CHALLENGES},
 		"boards": boards, "decks": Board.DECKS, "challenges": Board.CHALLENGES,
 		"challenge_from": RintisGame.CHALLENGE_FROM, "challenge_gap": RintisGame.CHALLENGE_GAP,
 	}

@@ -715,7 +715,7 @@ const SKIN := Color("d9a074")
 const HAIR := Color("33261f")
 
 ## Karakter kertas berkepala besar; baju dan alasnya memakai warna pemain.
-static func token(id: int, color: Color) -> ArrayMesh:
+static func token(id: int, color: Color, royal := false) -> ArrayMesh:
 	var k := MeshKit.new()
 	k.lathe(Vector3.ZERO, [Vector2(0.46, 0), Vector2(0.52, 0.045), Vector2(0.52, 0.1), Vector2(0.48, 0.14), Vector2(0, 0.14)], 24, color.darkened(0.32))
 	k.cyl(Vector3(0, 0.10, 0), 0.5, 0.05, WHITE, 24)
@@ -739,6 +739,21 @@ static func token(id: int, color: Color) -> ArrayMesh:
 		k.dome(Vector3(s * 0.32, 0.76, 0), 0.06, SKIN, 1.0, true, 6)
 	k.box(Vector3(0, 0.665, 0.305), Vector3(0.1, 0.025, 0.03), Color("9a4a3a"))
 	k.dome(Vector3(0, 0.84, -0.03), 0.335, HAIR, 0.88, false, 12)
+	if royal:
+		var cloth_color: Color = [BRICK, PURPLE, LEAF, DARK, WHITE, RED][id]
+		k.cyl(Vector3(0, 0.92, -0.04), 0.35, 0.14, cloth_color, 14, 0.32)
+		k.cyl(Vector3(0, 0.92, -0.04), 0.36, 0.045, GOLD, 14)
+		k.dome(Vector3(0, 1.04, -0.04), 0.32, cloth_color, 0.48, false, 12)
+		for j in 3 + id % 3:
+			var x := (j - (2 + id % 3) * 0.5) * 0.095
+			k.cone(Vector3(x, 0.96, 0.255), 0.065, 0.23 - absf(x) * 0.55, GOLD, 6)
+		k.dome(Vector3(0, 1, 0.32), 0.06, color, 1.0, true, 8)
+		k.xf = body
+		k.cyl(Vector3(0, 0.08, 0), 0.28, 0.22, cloth_color, 12, 0.22)
+		k.cyl(Vector3(0, 0.29, 0), 0.25, 0.055, GOLD, 12)
+		k.cyl(Vector3(0.36, 0.02, 0.15), 0.032, 0.71, WOOD, 6)
+		k.dome(Vector3(0.36, 0.72, 0.15), 0.074, GOLD, 1.4, true, 8)
+		return k.mesh()
 	match role:
 		"Mandor":
 			k.dome(Vector3(0, 0.9, -0.04), 0.35, Color("f7eedd"), 0.85, false, 12)

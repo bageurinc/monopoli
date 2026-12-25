@@ -18,3 +18,14 @@ const LIST: Array[Dictionary] = [
 ## Persentase untuk satu kemampuan, 100 bila karakter tidak memilikinya.
 static func percent(id: int, perk: String) -> int:
 	return LIST[id].value if LIST[id].perk == perk else 100
+
+
+const ROLES := ["Undagi", "Saudagar", "Utusan", "Nakhoda", "Patih", "Panglima"]
+const EMBLEMS := ["house", "coins", "scroll-text", "anchor", "crown", "shield-check"]
+
+
+static func appearance(id: int, royal: bool) -> Dictionary:
+	if not royal:
+		return LIST[id]
+	var text: String = LIST[id].text.replace("kota", "kerajaan").replace("Penjara", "Kurungan")
+	return {"name": ROLES[id], "icon": EMBLEMS[id], "text": text}

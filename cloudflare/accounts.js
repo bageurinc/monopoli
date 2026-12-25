@@ -68,7 +68,7 @@ const dayOf = (at) => new Date(at + 7 * 60 * 60_000).toISOString().slice(0, 10);
 /**
  * Menyimpan satu permainan yang selesai dan mengembalikan poin tiap akun.
  * Aman diulang: permainan yang sudah tersimpan tidak dihitung dua kali.
- * game: {id, at, mode, limit, reason, players: [{name, bot, char, place, worth, out, uid, away}]}
+ * game: {id, at, mode, map_id, limit, reason, players: [{name, bot, char, place, worth, out, uid, away}]}
  */
 export async function recordGame(db, game) {
 	const old = await db.prepare('SELECT uid, points FROM results WHERE game_id = ?').bind(game.id).all();
@@ -88,8 +88,8 @@ export async function recordGame(db, game) {
 		}
 	}
 	const shown = game.players.map(({ name, bot, char, place, worth, out }) => ({ name, bot, char, place, worth, out }));
-	const work = [db.prepare('INSERT INTO games (id, ended_at, mode, round_limit, reason, players) VALUES (?, ?, ?, ?, ?, ?)')
-		.bind(game.id, game.at, game.mode, game.limit, game.reason, JSON.stringify(shown))];
+	const work = [db.prepare('INSERT INTO games (id, ended_at, mode, map_id, round_limit, reason, players) VALUES (?, ?, ?, ?, ?, ?, ?)')
+		.bind(game.id, game.at, game.mode, game.map_id ?? 'modern', game.limit, game.reason, JSON.stringify(shown))];
 	for (const m of members) {
 		work.push(db.prepare('INSERT INTO players (uid, name, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(m.uid, m.name, game.at));
 		work.push(db.prepare('INSERT INTO results (game_id, uid, seat, place, points, away, ended_at, day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -146,7 +146,7 @@ async function profile(db, uid) {
 		db.prepare('SELECT name FROM players WHERE uid = ?').bind(uid),
 		score(db, ALL, uid),
 		score(db, month, uid),
-		db.prepare(`SELECT g.ended_at, g.mode, g.round_limit, g.reason, g.players, r.seat, r.place, r.points, r.away
+		db.prepare(`SELECT g.ended_at, g.mode, g.map_id, g.round_limit, g.reason, g.players, r.seat, r.place, r.points, r.away
 			FROM results r JOIN games g ON g.id = r.game_id WHERE r.uid = ? ORDER BY r.ended_at DESC LIMIT ?`).bind(uid, HISTORY),
 	]);
 	return {

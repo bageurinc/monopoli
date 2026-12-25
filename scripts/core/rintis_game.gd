@@ -31,11 +31,11 @@ const WIN_CLUSTERS := 3
 const CHALLENGE_FROM := 3
 const CHALLENGE_GAP := 2
 
-var mode := Board.CLASSIC:
-	set(v):
-		mode = v
-		board = Board.of(v)
 var board := Board.of(Board.CLASSIC)
+var map_id: String:
+	get: return board.map_id
+var mode: String:
+	get: return board.mode
 var rng: FairRandom
 var players: Array[Dictionary] = []
 var tiles: Array[Dictionary] = []
@@ -64,8 +64,9 @@ var events: Array[Dictionary] = []
 
 
 ## setup: [{name, bot, token, char}], urutan main diacak dengan sumber acak yang sama.
-func start(setup: Array, p_round_limit := 0, p_seed := "", p_mode := Board.CLASSIC) -> void:
-	mode = p_mode
+func start(setup: Array, p_round_limit := 0, p_seed := "", p_mode := Board.CLASSIC, p_map := Board.MODERN) -> void:
+	assert(p_map in Board.MAP_NAMES)
+	board = Board.of(p_mode, p_map)
 	rng = FairRandom.new(p_seed)
 	round_limit = p_round_limit
 	players.clear()
@@ -159,13 +160,13 @@ func can_build(p: int, i: int) -> bool:
 func build_block_reason(p: int, i: int) -> String:
 	var t := tiles[i]
 	if board.tiles[i].kind != Board.Kind.CITY or t.owner != p:
-		return "Bukan kota milikmu"
+		return "Bukan kerajaan milikmu" if board.royal else "Bukan kota milikmu"
 	if t.pawned:
-		return "Kota sedang digadai"
+		return "Kerajaan sedang digadai" if board.royal else "Kota sedang digadai"
 	if t.level >= Board.MAX_LEVEL:
-		return "Ikon Kota sudah berdiri"
+		return board.levels[Board.MAX_LEVEL] + " sudah berdiri"
 	if not quick() and cluster_count(p, board.tiles[i].cluster) < 2:
-		return "Butuh 2 kota sewarna"
+		return "Butuh 2 kerajaan sewarna" if board.royal else "Butuh 2 kota sewarna"
 	if p != current or phase not in [Phase.ROLL, Phase.MANAGE]:
 		return "Tunggu giliranmu"
 	if challenge >= 0 and Board.CHALLENGES[challenge].has("no_build"):
@@ -201,15 +202,15 @@ func _roll() -> bool:
 	if pl.server >= 0:
 		pl.server += 1
 		if not is_double and pl.server < MAX_SERVER_TURNS:
-			_log("%s masih di penjara" % pl.name)
+			_log("%s masih di %s" % [pl.name, board.tiles[Board.SERVER_POS].name.to_lower()])
 			phase = Phase.MANAGE
 			return true
 		pl.server = -1
-		_log("%s keluar dari penjara" % pl.name)
+		_log("%s keluar dari %s" % [pl.name, board.tiles[Board.SERVER_POS].name.to_lower()])
 	elif is_double:
 		doubles += 1
 		if doubles == 3:
-			_log("Tiga kali dadu kembar, %s masuk penjara" % pl.name)
+			_log("Tiga kali dadu kembar, %s masuk %s" % [pl.name, board.tiles[Board.SERVER_POS].name.to_lower()])
 			_send_to_server(current)
 			phase = Phase.MANAGE
 			return true
@@ -232,7 +233,7 @@ func _leave_server(with_pass: bool) -> bool:
 			return false
 		_cash(current, -1, Board.SERVER_FEE)
 	pl.server = -1
-	_log("%s keluar dari penjara" % pl.name)
+	_log("%s keluar dari %s" % [pl.name, board.tiles[Board.SERVER_POS].name.to_lower()])
 	return true
 
 
@@ -331,7 +332,7 @@ func _build(i: int) -> bool:
 	tiles[i].level += 1
 	built_this_turn.append(i)
 	_emit({"t": "build", "p": current, "tile": i, "level": tiles[i].level})
-	_log("%s membangun %s di %s" % [players[current].name, Board.LEVEL_NAMES[tiles[i].level], board.tiles[i].name])
+	_log("%s membangun %s di %s" % [players[current].name, board.levels[tiles[i].level], board.tiles[i].name])
 	return true
 
 
@@ -483,7 +484,7 @@ func _new_round() -> void:
 		return
 	last_challenge = round_no
 	challenge = _next_card("tantangan", Board.CHALLENGES.size())
-	var def := Board.CHALLENGES[challenge]
+	var def := board.challenge_info(challenge)
 	_emit({"t": "challenge", "id": challenge})
 	_log("Tantangan: %s" % def.name)
 	for p in alive():
@@ -536,7 +537,7 @@ func _move_by(p: int, steps: int) -> void:
 	if steps > 0 and from + steps >= Board.SIZE:
 		var bonus := Board.percent(start_bonus(), perk(p, "start"))
 		_cash(-1, p, bonus)
-		_log("%s melewati Mulai, dapat %s" % [players[p].name, money(bonus)])
+		_log("%s melewati Mulai, dapat %s" % [players[p].name, currency(bonus)])
 
 
 func _send_to_server(p: int) -> void:
@@ -564,9 +565,9 @@ func _land() -> void:
 			else:
 				_log("%s bebas %s" % [players[current].name, def.name])
 		Board.Kind.HACKED when perk(current, "fee") == 0:
-			_log("%s lolos dari penjara" % players[current].name)
+			_log("%s lolos dari %s" % [players[current].name, board.tiles[Board.SERVER_POS].name.to_lower()])
 		Board.Kind.HACKED:
-			_log("%s masuk penjara" % players[current].name)
+			_log("%s masuk %s" % [players[current].name, board.tiles[Board.SERVER_POS].name.to_lower()])
 			_send_to_server(current)
 		Board.Kind.CARD:
 			if _draw_card(def.deck):
@@ -586,8 +587,9 @@ func _next_card(deck: String, count: int) -> int:
 
 ## true bila kartu memindahkan pemain dan petak baru sudah diproses.
 func _draw_card(deck: String) -> bool:
-	var card: Dictionary = Board.DECKS[deck][_next_card(deck, Board.DECKS[deck].size())]
-	_emit({"t": "card", "p": current, "deck": deck, "text": card.text})
+	var index := _next_card(deck, Board.DECKS[deck].size())
+	var card: Dictionary = Board.DECKS[deck][index]
+	_emit({"t": "card", "p": current, "deck": deck, "text": Board.ROYAL_CARDS[deck][index] if board.royal else card.text})
 	if card.has("cash"):
 		if card.cash > 0:
 			_cash(-1, current, card.cash)
@@ -699,7 +701,7 @@ func _check_quick_win(p: int) -> void:
 		return
 	for s in Board.SIDES.size():
 		if board.side_cities(s).all(func(i: int) -> bool: return holds(p, i)):
-			_finish(p, "Menguasai satu sisi papan")
+			_finish(p, "Menguasai satu wilayah" if board.royal else "Menguasai satu sisi papan")
 			return
 
 
@@ -735,7 +737,7 @@ func _process_payments() -> void:
 		if players[pay.from].cash >= pay.amount:
 			payments.pop_front()
 			_cash(pay.from, pay.to, pay.amount)
-			_log("%s: %s bayar %s" % [pay.why, players[pay.from].name, money(pay.amount)])
+			_log("%s: %s bayar %s" % [pay.why, players[pay.from].name, currency(pay.amount)])
 		elif raisable(pay.from) < pay.amount:
 			payments.pop_front()
 			_bankrupt(pay.from, pay.to)
@@ -829,22 +831,26 @@ func _emit(e: Dictionary) -> void:
 	events.append(e)
 
 
-static func money(v: int) -> String:
+func currency(v: int) -> String:
+	return money(v, board.unit)
+
+
+static func money(v: int, unit := "jt") -> String:
 	var s := str(absi(v))
 	if s.length() > 3:
 		s = s.left(-3) + "." + s.right(3)
-	return ("-" if v < 0 else "") + s + " jt"
+	return ("-" if v < 0 else "") + s + " " + unit
 
 
 # --- Simpan & muat ---------------------------------------------------------
 
-const _SAVED: Array[String] = ["mode", "players", "tiles", "decks", "phase", "current", "round_no",
+const _SAVED: Array[String] = ["players", "tiles", "decks", "phase", "current", "round_no",
 	"round_limit", "doubles", "can_reroll", "built_this_turn", "trade_used", "auction",
 	"trade", "takeover", "challenge", "last_challenge", "payments", "rolls", "winner", "end_reason"]
 
 
 func to_dict() -> Dictionary:
-	var d := {"v": 2, "seed": rng.seed_hex, "counter": rng.counter}
+	var d := {"v": 2, "map_id": map_id, "mode": mode, "seed": rng.seed_hex, "counter": rng.counter}
 	for key in _SAVED:
 		d[key] = get(key)
 	return d.duplicate(true)
@@ -864,8 +870,11 @@ static func from_dict(d: Dictionary) -> RintisGame:
 	if d.get("v", 0) != 2:
 		return null
 	# Simpanan sebelum versi 0.8 belum mengenal tantangan.
-	d.merge({"challenge": -1, "last_challenge": 0})
+	if d.get("mode") not in Board.MODES or d.get("map_id", Board.MODERN) not in Board.MAP_NAMES:
+		return null
+	d.merge({"map_id": Board.MODERN, "challenge": -1, "last_challenge": 0})
 	var g := RintisGame.new()
+	g.board = Board.of(d.mode, d.map_id)
 	g.rng = FairRandom.new(d.seed) if d.seed != "" else FairRandom.hidden(d.commitment)
 	g.rng.counter = d.counter
 	for key in _SAVED:

@@ -14,9 +14,7 @@ var account: Account
 var room: OnlineRoom
 var _players := {}
 var _opening: AudioStreamPlayer
-var _last_setup: Array = []
-var _last_limit := 0
-var _last_mode := Board.QUICK
+var _preview: Control
 
 
 func _ready() -> void:
@@ -87,6 +85,9 @@ func save_settings() -> void:
 
 
 func _switch(s: Control) -> void:
+	if is_instance_valid(_preview):
+		_preview.queue_free()
+		_preview = null
 	_opening.stop()
 	if screen:
 		screen.queue_free()
@@ -110,9 +111,38 @@ func show_menu() -> void:
 	_switch(m)
 
 
-func show_setup() -> void:
+func _preview_map(mode: String, map_id: String, pick: Callable) -> void:
+	if is_instance_valid(_preview):
+		_preview.queue_free()
+	var view := preload("res://scripts/ui/map_preview.gd").new()
+	_preview = view
+	view.world = world
+	view.mode = mode
+	view.selected = map_id
+	view.pick = pick
+	screen.hide()
+	view.closed.connect(func() -> void:
+		_preview = null
+		screen.show()
+		world.show_menu(Board.of(mode, screen.map_id)))
+	add_child(view)
+
+
+func show_setup(previous: RintisGame = null) -> void:
 	var s := SetupScreen.new()
-	if account.signed_in():
+	s.preview_requested.connect(_preview_map)
+	if previous:
+		s.game_mode = previous.mode
+		s.map_id = previous.map_id
+		s.limit = previous.round_limit
+		s.mode.fill("off")
+		for player in previous.players:
+			var slot: int = player.token
+			s.mode[slot] = "bot" if player.bot else "human"
+			s.names[slot] = player.name
+			s.chars[slot] = player.char
+		world.show_menu(previous.board)
+	elif account.signed_in():
 		s.names[0] = account.display_name
 	s.back_pressed.connect(show_menu)
 	s.start_pressed.connect(start_new)
@@ -122,6 +152,18 @@ func show_setup() -> void:
 func show_online(code := "") -> void:
 	world.show_menu()
 	var s := OnlineScreen.new()
+	s.preview_requested.connect(_preview_map)
+	s.lobby_map_changed.connect(func() -> void:
+		if screen != s:
+			return
+		if not s.room:
+			if is_instance_valid(_preview):
+				_preview.close()
+			world.show_menu()
+		elif is_instance_valid(_preview):
+			s.request_preview()
+		else:
+			world.show_menu(Board.of(s.room.room.mode, s.map_id)))
 	s.room = room
 	s.typed = code
 	if code != "":
@@ -174,33 +216,27 @@ func _play_online() -> void:
 	_switch(s)
 
 
-func start_new(setup: Array, limit: int, mode: String) -> void:
-	_last_setup = setup
-	_last_limit = limit
-	_last_mode = mode
+func start_new(setup: Array, limit: int, mode: String, map_id := Board.MODERN) -> void:
 	var g := RintisGame.new()
-	g.start(setup, limit, "", mode)
+	g.start(setup, limit, "", mode, map_id)
 	play(g)
 
 
 func play(g: RintisGame) -> void:
-	if _last_setup.is_empty():
-		_last_limit = g.round_limit
-		_last_mode = g.mode
-		for p in g.players:
-			_last_setup.append({"name": p.name, "bot": p.bot, "token": p.token, "char": p.char})
 	var s := GameScreen.new()
 	s.game = g
 	s.main = self
 	s.board = world
 	s.exit_pressed.connect(show_menu)
-	s.replay_pressed.connect(func() -> void: start_new(_last_setup, _last_limit, _last_mode))
+	s.replay_pressed.connect(show_setup.bind(g))
 	_switch(s)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if screen is GameScreen:
+		if is_instance_valid(_preview):
+			_preview.close()
+		elif screen is GameScreen:
 			if not screen.close_sheet():
 				screen.open_menu()
 		elif screen is OnlineScreen:

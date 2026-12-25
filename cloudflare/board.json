@@ -74,6 +74,133 @@
 			"value": 65
 		}
 	],
+	"royal": {
+		"names": {
+			"cepat": [
+				"Mulai",
+				"Aceh",
+				"Samudra Pasai",
+				"Siak",
+				"Pagaruyung",
+				"Sriwijaya",
+				"Kurungan",
+				"Sunda",
+				"Gotong Royong",
+				"Banten",
+				"Demak",
+				"Mataram Islam",
+				"Pajak",
+				"Kediri",
+				"Singhasari",
+				"Majapahit",
+				"Balai Istirahat",
+				"Kutai Martadipura",
+				"Banjar",
+				"Pontianak",
+				"Sambas",
+				"Bulungan",
+				"Masuk Kurungan",
+				"Gowa",
+				"Gotong Royong",
+				"Bone",
+				"Buton",
+				"Bima",
+				"Kejutan",
+				"Ternate",
+				"Tidore",
+				"Bacan"
+			],
+			"klasik": [
+				"Mulai",
+				"Aceh",
+				"Gotong Royong",
+				"Siak",
+				"Pagaruyung",
+				"Pelabuhan",
+				"Kurungan",
+				"Sunda",
+				"Banten",
+				"Kejutan",
+				"Demak",
+				"Pajak",
+				"Mataram Islam",
+				"Kediri",
+				"Gotong Royong",
+				"Majapahit",
+				"Balai Istirahat",
+				"Kutai Martadipura",
+				"Banjar",
+				"Pos Kuda",
+				"Sambas",
+				"Kejutan",
+				"Masuk Kurungan",
+				"Gowa",
+				"Buton",
+				"Gotong Royong",
+				"Bone",
+				"Dermaga Sungai",
+				"Ternate",
+				"Kejutan",
+				"Tidore",
+				"Bacan"
+			]
+		},
+		"levels": [
+			"Lahan",
+			"Pasar",
+			"Pendopo",
+			"Benteng",
+			"Istana"
+		],
+		"cards": {
+			"inovasi": [
+				"Panen lada melimpah. Terima 150 emas.",
+				"Menang sayembara istana. Terima 100 emas.",
+				"Naik kereta kerajaan. Maju ke Mulai.",
+				"Utusan sultan mengundangmu. Maju ke Tidore.",
+				"Antar naskah ke istana. Maju ke Sunda.",
+				"Tersesat di hutan. Mundur 3 petak.",
+				"Angin buritan mendorong kapalmu. Maju 2 petak.",
+				"Melanggar titah raja. Masuk Kurungan.",
+				"Terima surat pengampunan. Simpan 1 Kartu Bebas Kurungan.",
+				"Perbaiki layar kapal. Bayar 80 emas.",
+				"Rawat atap bangunan. Bayar 25 emas per tingkat.",
+				"Kapal dagang kembali. Terima 80 emas."
+			],
+			"gotong": [
+				"Upeti untuk pesta panen. Terima 25 emas dari tiap pemain.",
+				"Adakan jamuan. Bayar 20 emas ke tiap pemain.",
+				"Serikat saudagar berbagi laba. Terima 100 emas.",
+				"Jual hasil kebun pala. Terima 60 emas.",
+				"Sumbang untuk padepokan. Bayar 50 emas.",
+				"Bangun lumbung bersama. Bayar 40 emas.",
+				"Singgah bersama para utusan. Maju ke Balai Istirahat.",
+				"Rakyat membelamu. Simpan 1 Kartu Bebas Kurungan.",
+				"Kain tenunmu laris. Terima 120 emas.",
+				"Kembali dari pelayaran. Maju ke Mulai.",
+				"Terima hadiah dari istana sebesar 50 emas.",
+				"Perbaiki jalan bersama. Bayar 15 emas per tingkat bangunan."
+			]
+		},
+		"challenges": {
+			"0": [
+				"Titah Raja",
+				"Raja menunda pembangunan. Putaran ini tidak ada yang bisa membangun."
+			],
+			"3": [
+				"Kabut Tebal",
+				"Jalur niaga tertutup kabut. Putaran ini semua sewa tinggal separuh."
+			],
+			"4": [
+				"Kayu Langka",
+				"Pasokan kayu menipis. Putaran ini biaya bangun naik 50%."
+			],
+			"5": [
+				"Pesta Panen",
+				"Saudagar berdatangan. Putaran ini semua sewa naik 50%."
+			]
+		}
+	},
 	"boards": {
 		"cepat": [
 			{

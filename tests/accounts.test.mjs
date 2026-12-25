@@ -19,6 +19,7 @@ await new Promise((resolve) => { keyServer.once('listening', resolve); });
 function openDb() {
 	const sql = new DatabaseSync(':memory:');
 	sql.exec(readFileSync(new URL('../cloudflare/migrations/0001_akun.sql', import.meta.url), 'utf8'));
+	sql.exec(readFileSync(new URL('../cloudflare/migrations/0002_peta.sql', import.meta.url), 'utf8'));
 	const statement = (text, args = []) => ({
 		bind: (...values) => statement(text, values),
 		all: async () => ({ results: sql.prepare(text).all(...args) }),
@@ -85,10 +86,12 @@ async function points() {
 	assert.deepEqual(await play(['ani', null]), { ani: 0 }, 'tamu tidak memberi poin');
 	assert.deepEqual(await play(['-dodi', 'ani']), { dodi: 0, ani: 3 }, 'yang pergi tidak mendapat poin');
 	const tie = game(['evi', 'feri', 'gani'], at);
+	tie.map_id = 'kerajaan';
 	tie.players[2].place = 2;
 	assert.deepEqual(Object.fromEntries(await recordGame(env.DB, tie)), { evi: 20, feri: 6, gani: 6 }, 'seri');
 	assert.deepEqual(Object.fromEntries(await recordGame(env.DB, tie)), { evi: 20, feri: 6, gani: 6 }, 'diulang');
 	assert.equal((await api('/api/me', 'evi')).total.games, 1, 'pengulangan tidak dihitung dua kali');
+	assert.equal((await api('/api/me', 'evi')).history[0].map_id, 'kerajaan');
 	for (let i = 0; i < 5; i++) assert.deepEqual(await play(['hana', 'iwan']), { hana: 10, iwan: 3 });
 	assert.deepEqual(await play(['hana', 'iwan', 'joko']), { hana: 10, iwan: 10, joko: 6 }, 'batas harian per lawan');
 	const past = at - 40 * 24 * 60 * 60_000;
@@ -104,6 +107,7 @@ async function data() {
 	assert.equal(ani.name, 'Nama ani');
 	assert.deepEqual([ani.total.points, ani.total.games, ani.total.wins], [23, 3, 2]);
 	assert.equal(ani.history.length, 3);
+	assert.equal(ani.history[0].map_id, 'modern');
 	assert.equal(ani.history[0].players[ani.history[0].seat].name, 'Nama ani');
 	assert.equal((await api('/api/me', null, { method: 'PUT', body: '{"name":"X"}' })).status, 401);
 	const put = (body) => api('/api/me', 'ani', { method: 'PUT', body });
@@ -143,6 +147,7 @@ async function online(base) {
 	b.send({ t: 'auth', token: token(budi) });
 	await a.until(() => members()[1]);
 	a.send({ t: 'limit', limit: 12 });
+	a.send({ t: 'map', map_id: 'kerajaan' });
 	a.send({ t: 'start' });
 	const all = [a, b, c];
 	await Promise.all(all.map((x) => x.until(() => x.game)));
@@ -163,6 +168,7 @@ async function online(base) {
 	const get = async (path, uid) => (await fetch(http + path, { headers: { authorization: `Bearer ${token(uid)}` } })).json();
 	const me = await get('/api/me', ani);
 	assert.equal(me.month.points, a.points);
+	assert.equal(me.history[0].map_id, 'kerajaan');
 	assert.equal(me.history[0].players.length, 3);
 	assert.equal(me.history[0].players[me.history[0].seat].name, 'Ani');
 	assert.equal(me.history[0].players[0].name, a.game.state.players[a.game.state.winner].name);

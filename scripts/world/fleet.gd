@@ -39,11 +39,16 @@ func _ready() -> void:
 
 
 func _length() -> float:
+	if _half.x == _half.y:
+		return TAU * _half.x
 	return 4.0 * (_half.x + _half.y - 2.0 * TURN) + TAU * TURN
 
 
 ## Titik dan arah di jalur setelah berlayar sejauh s.
 func track(s: float) -> Transform2D:
+	if _half.x == _half.y:
+		var angle := s / _half.x
+		return Transform2D(angle, Vector2.from_angle(angle - PI / 2) * _half.x)
 	s = fposmod(s, _length())
 	var straight := [2.0 * (_half.x - TURN), 2.0 * (_half.y - TURN)]
 	var at := Vector2(-_half.x + TURN, -_half.y)

@@ -23,7 +23,7 @@ export class Client {
 			this.poke?.();
 		};
 		await new Promise((resolve, reject) => { this.ws.onopen = resolve; this.ws.onerror = () => reject(new Error('gagal tersambung')); });
-		this.send({ t: 'join', v: this.version ?? 2, name: this.name, key });
+		this.send({ t: 'join', v: this.version ?? 3, name: this.name, key });
 		await this.until(() => this.key || this.error);
 		return this;
 	}

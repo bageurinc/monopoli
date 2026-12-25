@@ -14,7 +14,7 @@ signal chat_refused(text: String, note: String)
 const SESSION := "user://online.json"
 const NATIVE_SERVER := "wss://petak-rintis.bageur-inc.workers.dev"
 ## Harus sama dengan PROTOCOL di cloudflare/room.js.
-const PROTOCOL := 2
+const PROTOCOL := 3
 const PING_MS := 20000
 const MAX_RETRY_MS := 8000
 const CHAT_KEPT := 40
