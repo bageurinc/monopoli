@@ -307,10 +307,13 @@ func _build_tiles() -> void:
 		frame.add_child(plate)
 		_plates.append(plate)
 		road.at(pos, yaw)
+		# Bingkai tipis di sekeliling pelat supaya tiap petak tampil seperti kartu cetak.
+		road.box(Vector3(0, -0.1, 0), Vector3(T - 0.02, 0.14, T - 0.02), Color("d4be94"))
 		if map.is_ownable(i):
-			# Pita kluster di sisi luar petak.
-			road.box(Vector3(0, 0.05, -T / 2 + 0.24), Vector3(T - 0.08, 0.05, 0.4), map.tile_color(i))
-			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.115, -T / 2 + 0.24), 0.36)
+			# Pita kluster di sisi luar petak + garis pemisah tipis.
+			road.box(Vector3(0, 0.05, -T / 2 + 0.27), Vector3(T - 0.08, 0.06, 0.46), map.tile_color(i))
+			road.box(Vector3(0, 0.055, -T / 2 + 0.52), Vector3(T - 0.08, 0.04, 0.04), map.tile_color(i).darkened(0.28))
+			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.125, -T / 2 + 0.27), 0.38)
 			_band_icons.append(mark)
 			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Ui.INK, 1.95))
 			var price := _text(frame, "%d jt" % def.price, Vector3(0, 0.11, 0.42), 74, PRICE, 1.8)
@@ -1273,3 +1276,13 @@ func pick(screen: Vector2) -> int:
 		if absf(q.x) <= T / 2 and q.z <= T / 2 and q.z >= -T / 2 - DEPTH:
 			return i
 	return -1
+
+
+## Menyembunyikan atau mengaktifkan kembali dunia Petak Rintis saat beralih ke Damdas.
+func set_active(active: bool) -> void:
+	visible = active
+	set_process(active)
+	if _veil:
+		_veil.visible = active
+	if active and _cam:
+		_cam.make_current()

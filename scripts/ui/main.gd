@@ -10,6 +10,7 @@ const OPENING := "res://assets/vo/mulai.mp3"
 var settings := {"sound": true, "pace": "santai", "still": false}
 var screen: Control
 var world: World
+var damdas_world: DamdasWorld
 var account: Account
 var room: OnlineRoom
 var _players := {}
@@ -17,6 +18,8 @@ var _opening: AudioStreamPlayer
 var _last_setup: Array = []
 var _last_limit := 0
 var _last_mode := Board.QUICK
+var _last_game_tab := "rintis"
+var _last_damdas_setup: Array = []
 
 
 func _ready() -> void:
@@ -95,19 +98,71 @@ func _switch(s: Control) -> void:
 
 
 func show_menu() -> void:
+	if damdas_world:
+		damdas_world.queue_free()
+		damdas_world = null
+	world.set_active(true)
 	world.show_menu()
 	if room:
 		room.stop()
 		room = null
 	var m := MenuScreen.new()
 	m.account = account
+	m.selected_game = _last_game_tab
 	m.has_save = GameScreen.load_save(account.save_path()) != null
+	m.has_damdas_save = DamdasScreen.has_save()
 	m.room_code = str(OnlineRoom.saved_session().get("code", ""))
+	m.game_tab_changed.connect(func(tab: String) -> void: _last_game_tab = tab)
 	m.play_pressed.connect(show_setup)
 	m.online_pressed.connect(show_online)
 	m.rejoin_pressed.connect(rejoin)
 	m.resume_pressed.connect(func() -> void: play(GameScreen.load_save(account.save_path())))
+	m.damdas_play_pressed.connect(show_damdas_setup)
+	m.damdas_resume_pressed.connect(func() -> void:
+		var saved := DamdasScreen.load_save()
+		if saved:
+			play_damdas(saved))
 	_switch(m)
+
+
+func _ensure_damdas_world() -> void:
+	world.set_active(false)
+	if damdas_world == null:
+		damdas_world = DamdasWorld.new()
+		add_child(damdas_world)
+	damdas_world.activate_camera()
+
+
+func show_damdas_setup() -> void:
+	_last_game_tab = "damdas"
+	_ensure_damdas_world()
+	var s := DamdasSetupScreen.new()
+	if account.signed_in():
+		s.names[0] = account.display_name
+	s.back_pressed.connect(show_menu)
+	s.start_pressed.connect(start_damdas)
+	_switch(s)
+
+
+func start_damdas(setup: Array) -> void:
+	_last_damdas_setup = setup.duplicate(true)
+	var g := DamdasGame.new()
+	g.start(setup)
+	play_damdas(g)
+
+
+func play_damdas(g: DamdasGame) -> void:
+	_last_game_tab = "damdas"
+	if _last_damdas_setup.is_empty():
+		_last_damdas_setup = g.players.duplicate(true)
+	_ensure_damdas_world()
+	var s := DamdasScreen.new()
+	s.game = g
+	s.main = self
+	s.board = damdas_world
+	s.exit_pressed.connect(show_menu)
+	s.replay_pressed.connect(func() -> void: start_damdas(_last_damdas_setup))
+	_switch(s)
 
 
 func show_setup() -> void:
@@ -203,9 +258,12 @@ func _notification(what: int) -> void:
 		if screen is GameScreen:
 			if not screen.close_sheet():
 				screen.open_menu()
+		elif screen is DamdasScreen:
+			if not screen.close_sheet():
+				screen.open_menu()
 		elif screen is OnlineScreen:
 			screen.go_back()
-		elif screen is SetupScreen:
+		elif screen is SetupScreen or screen is DamdasSetupScreen:
 			show_menu()
 		else:
 			get_tree().quit()
