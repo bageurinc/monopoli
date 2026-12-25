@@ -19,6 +19,7 @@ const PLAYER_COLORS: Array[Color] = [Color("f3bf3f"), Color("67b9dd"), Color("bd
 
 static var _fonts := {}
 static var _icons := {}
+static var _landmarks := {}
 
 
 static func font(weight := 600) -> Font:
@@ -83,9 +84,10 @@ static func button(text: String, action: Callable, kind := "primary", icon_name 
 	b.add_theme_font_override("font", font(700))
 	b.add_theme_font_size_override("font_size", size)
 	for st in ["normal", "hover", "pressed", "disabled"]:
-		var s := box(bg, 40, 24)
+		var s := box(bg, 56, 24)
 		s.content_margin_top = 12
-		s.border_width_bottom = 8
+		s.corner_detail = 16
+		s.border_width_bottom = 12
 		s.border_color = bg.darkened(0.25)
 		if st == "pressed":
 			s.border_width_bottom = 0
@@ -184,7 +186,9 @@ static func round_button(icon_name: String, color: Color, size: float, action: C
 	b.size_flags_vertical = Control.SIZE_SHRINK_END
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var bg := color.darkened(0.12) if st == "pressed" else color
-		var s := box(bg, int(size / 2), 0, int(size * 0.07), Color.WHITE)
+		var s := box(bg, int(size / 2), 0, int(size * 0.045), CREAM)
+		s.border_width_bottom += 0 if st == "pressed" else int(size * 0.055)
+		s.border_color = bg.darkened(0.3)
 		s.corner_detail = 24
 		s.shadow_color = Color(0.25, 0.15, 0.05, 0.22)
 		s.shadow_size = 10
@@ -251,6 +255,115 @@ static func batik(height := 28.0, cloth := CORAL, thread := Color("f3dcae")) -> 
 	c.add_child(t)
 	c.resized.connect(func() -> void: t.size = c.size / t.scale)
 	return c
+
+
+## Pratinjau mini diorama 3D landmark khas kota untuk ditampilkan di kartu.
+static func landmark_preview(tile_name: String, color: Color, size := Vector2(176, 144)) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = size
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	frame.add_theme_stylebox_override("panel", box(color.darkened(0.22), 26, 0, 4, Color(1, 1, 1, 0.35)))
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.custom_minimum_size = size
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(svc)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	svc.add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = color.darkened(0.18)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("e8dff5")
+	env.ambient_light_energy = 0.65
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, 130, 0)
+	sun.light_color = Color("ffd9ad")
+	sun.light_energy = 0.85
+	vp.add_child(sun)
+	var pivot := Node3D.new()
+	vp.add_child(pivot)
+	var plinth := MeshInstance3D.new()
+	plinth.mesh = Models.plinth(color.lightened(0.12))
+	pivot.add_child(plinth)
+	if not _landmarks.has(tile_name):
+		_landmarks[tile_name] = Models.landmark(tile_name)
+	var lm := MeshInstance3D.new()
+	lm.mesh = _landmarks[tile_name]
+	lm.position.y = 0.16
+	pivot.add_child(lm)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 3.3
+	cam.near = 1.0
+	cam.far = 40.0
+	vp.add_child(cam)
+	cam.look_at_from_position(Basis(Vector3.UP, PI / 4) * Vector3(0, sin(0.52), cos(0.52)) * 12.0, Vector3(0, 0.82, 0))
+	pivot.ready.connect(func() -> void:
+		var tw := pivot.create_tween().set_loops()
+		tw.tween_property(pivot, "rotation:y", TAU, 14.0).from(0.0))
+	return frame
+
+
+## Header kartu sertifikat kota: pratinjau landmark 3D, nama kota, kluster, harga, dan pita batik.
+static func city_banner(title: String, subtitle: String, icon_name: String, color: Color, price_tag := "", preview_name := "") -> Control:
+	var wrap := col(0)
+	var top := PanelContainer.new()
+	var s := box(color, 0, 22)
+	s.corner_radius_top_left = 30
+	s.corner_radius_top_right = 30
+	s.border_width_bottom = 4
+	s.border_color = color.darkened(0.28)
+	top.add_theme_stylebox_override("panel", s)
+	var h := row(22)
+	if preview_name != "":
+		h.add_child(landmark_preview(preview_name, color))
+	else:
+		h.add_child(badge(icon_name, 88, Color(1, 1, 1, 0.22), Color.WHITE))
+	var info := col(6)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sub_row := row(8)
+	sub_row.add_child(icon_rect(icon_name, 26, Color(1, 1, 1, 0.88)))
+	sub_row.add_child(label(subtitle, 26, Color(1, 1, 1, 0.9), 600, true))
+	info.add_child(sub_row)
+	info.add_child(label(title, 46, Color.WHITE, 800, true))
+	if price_tag != "":
+		var tag := PanelContainer.new()
+		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var ts := box(CREAM, 16, 10)
+		ts.content_margin_left = 18
+		ts.content_margin_right = 18
+		tag.add_theme_stylebox_override("panel", ts)
+		tag.add_child(label(price_tag, 28, INK, 800))
+		info.add_child(tag)
+	h.add_child(info)
+	top.add_child(h)
+	wrap.add_child(top)
+	wrap.add_child(batik(16, color.darkened(0.22), Color("f7e4bc")))
+	return wrap
+
+
+## Kotak metrik ringkas (label kecil di atas, angka tebal di bawah).
+static func stat_pill(label_text: String, value_text: String, accent := INK) -> Control:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", box(SAND, 20, 14, 2, Color(INK, 0.1)))
+	var c := col(-2)
+	c.add_child(centered(label(label_text, 24, INK_SOFT, 600)))
+	c.add_child(centered(label(value_text, 34, accent, 800)))
+	p.add_child(c)
+	return p
 
 
 ## Kotak pilihan karakter: ikon, nama, dan kemampuannya.

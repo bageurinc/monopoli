@@ -317,8 +317,11 @@ func _refresh_chips() -> void:
 	for p in chips.size():
 		var active := p == game.actor() and game.phase != RintisGame.Phase.OVER
 		var out: bool = game.players[p].out
-		chips[p].add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 40, 14, 7,
-			Ui.ORANGE if active else Ui.PAPER))
+		var style := Ui.box(Ui.CREAM if active else Ui.PAPER, 48, 14, 7, Ui.MANGO if active else Ui.SAND)
+		style.border_width_bottom = 12
+		style.shadow_size = 8
+		style.shadow_color = Color(Ui.INK, 0.22)
+		chips[p].add_theme_stylebox_override("panel", style)
 		chips[p].modulate.a = 0.55 if out else 1.0
 		crowns[p].visible = not game.winning_tiles(p).is_empty() and game.phase != RintisGame.Phase.OVER
 		cash_labels[p].text = "Bangkrut" if out else RintisGame.money(shown_cash[p])
@@ -529,12 +532,11 @@ func _play_events() -> void:
 				var power := _power if own else randf_range(0.15, 0.85) if game.players[e.p].bot else 0.5
 				_power = 0.5
 				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed(), power)
+				_fx.dice_result(e.d1, e.d2, _speed())
 				if e.d2 == 0:
 					main.sfx("bad")
-					_fx.stamp("%d (dadu pecah!)" % e.d1, board.dice_screen(), Ui.CORAL, 0.9 * _speed())
 					_say("%s: 1 dadu pecah! Keluar %d" % [game.players[e.p].name, e.d1])
 				else:
-					_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
 					_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
@@ -746,13 +748,52 @@ func _action_root() -> VBoxContainer:
 	return _root_box
 
 
-## Isi berikutnya ditaruh di kartu putih.
-func _use_card() -> void:
+## Isi berikutnya ditaruh di kartu putih (opsional garis tepi warna kluster).
+func _use_card(accent := Color.TRANSPARENT) -> void:
 	var c := Ui.card(48, 30)
+	if accent.a > 0.0:
+		var s := c.get_theme_stylebox("panel") as StyleBoxFlat
+		s.set_border_width_all(4)
+		s.border_color = Color(accent, 0.55)
 	_action_root().add_child(c)
 	action_box = Ui.col(18)
 	c.add_child(action_box)
 	_fit()
+
+
+func _roll_button(mid: VBoxContainer, dice: Control, caption: String, color: Color) -> void:
+	var button := Button.new()
+	button.focus_mode = FOCUS_NONE
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	button.custom_minimum_size = Vector2(604, 184)
+	for state in ["normal", "hover", "pressed"]:
+		var style := Ui.box(color.darkened(0.1) if state == "pressed" else color, 86)
+		button.add_theme_stylebox_override(state, style)
+		style.border_color = Color("a9421d")
+		style.border_width_bottom = 5 if state == "pressed" else 18
+		style.shadow_size = 10
+		style.shadow_color = Color(Ui.INK, 0.35)
+		style.shadow_offset = Vector2(0, 7)
+	mid.add_child(button)
+	_primary = button
+	var content := Ui.row(18)
+	content.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	content.offset_bottom = -18
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	dice.custom_minimum_size = Vector2(184, 144)
+	content.add_child(dice)
+	var label := Ui.centered(Ui.label(caption, 54, Color.WHITE, 700))
+	label.custom_minimum_size.x = 340
+	label.add_theme_color_override("font_shadow_color", Color("b7431b"))
+	label.add_theme_constant_override("shadow_offset_y", 5)
+	content.add_child(label)
+	button.add_child(content)
+	_throwable(button, label, dice)
+	if not main.settings.get("held", false):
+		var hint := Ui.centered(Ui.label("Tahan untuk lebih kencang", 27, Color.WHITE, 700))
+		hint.add_theme_constant_override("outline_size", 12)
+		hint.add_theme_color_override("font_outline_color", Ui.INK)
+		mid.add_child(hint)
 
 
 ## Baris bawah: aset, satu tombol besar, dan catatan dadu.
@@ -771,34 +812,25 @@ func _dock(color: Color, center: Control, action: Dictionary, caption: String) -
 	h.add_child(Ui.spacer())
 	var mid := Ui.col(10)
 	h.add_child(mid)
-	var throwing: bool = action.get("do") == "roll"
-	var big := Ui.round_button("", color, 300, func() -> void:
-		if not throwing:
-			act(action))
-	big.disabled = action.is_empty()
-	_primary = big
-	center.set_anchors_and_offsets_preset(PRESET_CENTER)
-	center.offset_left = -92
-	center.offset_right = 92
-	center.offset_top = -92
-	center.offset_bottom = 92
-	big.add_child(center)
-	mid.add_child(big)
-	var cap := Ui.card(32, 10)
-	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 34
-	(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
-	cap.size_flags_horizontal = SIZE_SHRINK_CENTER
-	var cap_label := Ui.centered(Ui.label(caption, 36, Ui.INK, 700))
-	cap.add_child(cap_label)
-	if throwing:
-		_throwable(big, cap_label, center)
-	mid.add_child(cap)
-	# Petunjuk ini hilang setelah pemain pernah menahan tombolnya.
-	if throwing and not main.settings.get("held", false):
-		var hint := Ui.centered(Ui.label("Tahan untuk lebih kencang", 27, Color.WHITE, 700))
-		hint.add_theme_constant_override("outline_size", 12)
-		hint.add_theme_color_override("font_outline_color", Ui.INK)
-		mid.add_child(hint)
+	if action.get("do") == "roll":
+		_roll_button(mid, center, caption, color)
+	else:
+		var big := Ui.round_button("", color, 300, func() -> void: act(action))
+		big.disabled = action.is_empty()
+		_primary = big
+		center.set_anchors_and_offsets_preset(PRESET_CENTER)
+		center.offset_left = -92
+		center.offset_right = 92
+		center.offset_top = -92
+		center.offset_bottom = 92
+		big.add_child(center)
+		mid.add_child(big)
+		var cap := Ui.card(44, 10)
+		(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 34
+		(cap.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 34
+		cap.size_flags_horizontal = SIZE_SHRINK_CENTER
+		cap.add_child(Ui.centered(Ui.label(caption, 36, Ui.INK, 700)))
+		mid.add_child(cap)
 	h.add_child(Ui.spacer())
 	h.add_child(Ui.round_button("history", Ui.GREEN, 148, open_dice_log))
 
@@ -865,8 +897,41 @@ func _player_heading(p: int, title: String, sub := "") -> Control:
 	return _heading(Ui.char_icon(pl.char), title, sub, Ui.PLAYER_COLORS[pl.token], Ui.INK)
 
 
-func _tile_heading(i: int, sub: String) -> Control:
-	return _heading(game.board.tile_icon(i), game.board.tiles[i].name, sub, game.board.tile_color(i))
+func _tile_heading(i: int, sub: String, price_tag := "") -> Control:
+	var def := game.board.tiles[i]
+	return Ui.city_banner(def.name, sub, game.board.tile_icon(i), game.board.tile_color(i), price_tag, def.name)
+
+
+## Menampilkan 3 kota sewarna beserta pemiliknya agar progres kluster langsung terbaca.
+func _cluster_strip(i: int) -> Control:
+	var def := game.board.tiles[i]
+	if def.kind != Board.Kind.CITY:
+		return Control.new()
+	var mates := game.board.cluster_tiles(def.cluster)
+	var accent := game.board.tile_color(i)
+	var h := Ui.row(10)
+	for k in mates:
+		var t := game.tiles[k]
+		var pill := PanelContainer.new()
+		pill.size_flags_horizontal = SIZE_EXPAND_FILL
+		var s := Ui.box(Ui.CREAM if k == i else Ui.SAND, 16, 10, 3 if k == i else 1, accent if k == i else Color(Ui.INK, 0.12))
+		pill.add_theme_stylebox_override("panel", s)
+		var r := Ui.row(8)
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(20, 20)
+		dot.size_flags_vertical = SIZE_SHRINK_CENTER
+		var dot_color := Ui.PLAYER_COLORS[game.players[t.owner].token] if t.owner >= 0 else Color(Ui.INK, 0.2)
+		dot.add_theme_stylebox_override("panel", Ui.box(dot_color, 10, 0, 2, Ui.INK if t.owner >= 0 else Color.TRANSPARENT))
+		r.add_child(dot)
+		var lbl := Ui.label(game.board.tiles[k].name, 23, Ui.INK if k == i else Ui.INK_SOFT, 800 if k == i else 600)
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl.size_flags_horizontal = SIZE_EXPAND_FILL
+		r.add_child(lbl)
+		pill.add_child(r)
+		h.add_child(pill)
+	return h
 
 
 func _thinking(p: int) -> void:
@@ -891,7 +956,13 @@ func _show_actions(p: int) -> void:
 	var pl := game.players[p]
 	var simple: bool = game.phase == RintisGame.Phase.MANAGE or (game.phase == RintisGame.Phase.ROLL and pl.server < 0)
 	if not simple:
-		_use_card()
+		var accent := Color.TRANSPARENT
+		match game.phase:
+			RintisGame.Phase.BUY: accent = game.board.tile_color(pl.pos)
+			RintisGame.Phase.AUCTION: accent = game.board.tile_color(game.auction.tile)
+			RintisGame.Phase.TAKEOVER: accent = game.board.tile_color(game.takeover)
+			RintisGame.Phase.TRADE: accent = game.board.tile_color(game.trade.tile)
+		_use_card(accent)
 	match game.phase:
 		RintisGame.Phase.ROLL:
 			if pl.server >= 0:
@@ -902,11 +973,13 @@ func _show_actions(p: int) -> void:
 				action_box.add_child(b)
 				_throwable(b)
 			else:
-				_dock(Ui.CORAL, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
+				_dock(Ui.ORANGE, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
 		RintisGame.Phase.BUY:
 			var i: int = pl.pos
 			var price := game.board.price(i)
-			action_box.add_child(_tile_heading(i, _tile_sub(i)))
+			action_box.add_child(_tile_heading(i, _tile_sub(i), "Harga %d jt" % price))
+			if game.board.tiles[i].kind == Board.Kind.CITY:
+				action_box.add_child(_cluster_strip(i))
 			action_box.add_child(_rent_table(i))
 			if pl.cash >= price:
 				action_box.add_child(_cash_after_label(pl.cash, price))
@@ -918,7 +991,9 @@ func _show_actions(p: int) -> void:
 		RintisGame.Phase.AUCTION:
 			var au := game.auction
 			var lead: String = "Belum ada tawaran" if au.leader < 0 else "%s memimpin, %s" % [game.players[au.leader].name, RintisGame.money(au.bid)]
-			action_box.add_child(_tile_heading(au.tile, "Harga %d jt. %s" % [game.board.price(au.tile), lead]))
+			action_box.add_child(_tile_heading(au.tile, lead, "Harga %d jt" % game.board.price(au.tile)))
+			if game.board.tiles[au.tile].kind == Board.Kind.CITY:
+				action_box.add_child(_cluster_strip(au.tile))
 			action_box.add_child(Ui.label("%s, berani tawar berapa?" % pl.name, 32, Ui.INK, 700))
 			var bids: Array = []
 			for add: int in [10, 50, 100]:
@@ -939,14 +1014,17 @@ func _show_actions(p: int) -> void:
 		RintisGame.Phase.TAKEOVER:
 			var i := game.takeover
 			var cost := game.takeover_cost(p, i)
-			action_box.add_child(_tile_heading(i, "Milik %s, %s" % [game.players[game.tiles[i].owner].name, Board.LEVEL_NAMES[game.tiles[i].level]]))
+			action_box.add_child(_tile_heading(i, "Milik %s • %s" % [game.players[game.tiles[i].owner].name, Board.LEVEL_NAMES[game.tiles[i].level]], "Ambil alih %s" % RintisGame.money(cost)))
+			action_box.add_child(_cluster_strip(i))
 			var win := i in game.winning_tiles(p)
 			action_box.add_child(Ui.label("Ambil alih kota ini dan langsung menang!" if win else "Ambil alih kota ini%s?" % (" beserta bangunannya" if game.tiles[i].level > 0 else ""), 34, Ui.CORAL if win else Ui.INK, 700, true))
 			action_box.add_child(_cash_after_label(pl.cash, cost))
 			_buttons([_btn("Lewati", {"do": "skip_takeover"}, "plain"), _btn("Bayar %s" % RintisGame.money(cost), {"do": "takeover"}, "warm", "flag")])
 		RintisGame.Phase.TRADE:
 			var tr := game.trade
-			action_box.add_child(_tile_heading(tr.tile, "%s menawar kotamu" % game.players[tr.from].name))
+			action_box.add_child(_tile_heading(tr.tile, "%s menawar kotamu" % game.players[tr.from].name, "Tawaran %s" % RintisGame.money(tr.amount)))
+			if game.board.tiles[tr.tile].kind == Board.Kind.CITY:
+				action_box.add_child(_cluster_strip(tr.tile))
 			action_box.add_child(Ui.label("%s, jual seharga %s? Harga aslinya %d jt." % [pl.name, RintisGame.money(tr.amount), game.board.price(tr.tile)], 34, Ui.INK, 700, true))
 			_buttons([_btn("Tolak", {"do": "reject"}, "plain"), _btn("Jual", {"do": "accept"})])
 
@@ -967,12 +1045,16 @@ func _rent_table(i: int, current := -1) -> Control:
 		heads = Board.LEVEL_NAMES
 		for l in 5:
 			vals.append(game.board.city_rent(i, l))
+	var accent := game.board.tile_color(i)
 	for k in heads.size():
 		var on := k == current
-		var p := Ui.panel(Ui.MANGO if on else Ui.SAND, 18, 8)
+		var is_icon: bool = game.board.tiles[i].kind == Board.Kind.CITY and k == Board.MAX_LEVEL
+		var p := PanelContainer.new()
 		p.size_flags_horizontal = SIZE_EXPAND_FILL
+		var bg := Ui.MANGO if on else (Color("f6e4b8") if is_icon else Ui.SAND)
+		p.add_theme_stylebox_override("panel", Ui.box(bg, 18, 10, 3 if on else 1, accent if on else Color(Ui.INK, 0.12)))
 		var c := Ui.col(-4)
-		c.add_child(Ui.centered(Ui.label(heads[k], 24, Ui.INK if on else Ui.INK_SOFT, 600)))
+		c.add_child(Ui.centered(Ui.label(("★ " if is_icon else "") + heads[k], 22, Ui.INK if on or is_icon else Ui.INK_SOFT, 700 if on or is_icon else 600)))
 		c.add_child(Ui.centered(Ui.label(str(vals[k]), 36, Ui.INK, 800)))
 		p.add_child(c)
 		h.add_child(p)
@@ -1015,21 +1097,40 @@ func open_tile(i: int) -> void:
 	var bg := game.board.tile_color(i)
 	var s := Sheet.new(def.name, game.board.tile_icon(i), bg, Color.WHITE)
 	if not game.board.is_ownable(i):
-		s.body.add_child(Ui.label(_special_text(i), 38, Ui.INK, 500, true))
+		var hero := Ui.row(22)
+		hero.add_child(Ui.landmark_preview(def.name, bg, Vector2(184, 150)))
+		var desc := Ui.label(_special_text(i), 36, Ui.INK, 500, true)
+		desc.size_flags_vertical = SIZE_SHRINK_CENTER
+		hero.add_child(desc)
+		s.body.add_child(hero)
 		_open(s)
 		return
 	var t := game.tiles[i]
 	var is_city: bool = def.kind == Board.Kind.CITY
-	var owner_text := "Belum dimiliki" if t.owner < 0 else "Milik %s" % game.players[t.owner].name
-	s.body.add_child(Ui.label("%s, harga %d jt. %s%s." % [_tile_sub(i), def.price, owner_text, ", sedang digadai" if t.pawned else ""], 36, Ui.INK_SOFT, 600, true))
+	var owner_text := "Belum dimiliki" if t.owner < 0 else "Milik %s%s" % [game.players[t.owner].name, " (Digadai)" if t.pawned else ""]
+	var hero := Ui.row(20)
+	hero.add_child(Ui.landmark_preview(def.name, bg, Vector2(186, 154)))
+	var side := Ui.col(12)
+	side.size_flags_horizontal = SIZE_EXPAND_FILL
+	side.size_flags_vertical = SIZE_SHRINK_CENTER
+	side.add_child(Ui.label("%s • %s" % [_tile_sub(i), owner_text], 32, Ui.INK, 700, true))
+	var stats := Ui.row(12)
+	stats.add_child(Ui.stat_pill("Harga", "%d jt" % def.price))
+	if t.owner >= 0:
+		stats.add_child(Ui.stat_pill("Sewa", "%d jt" % game.rent(i), bg))
+	if is_city:
+		stats.add_child(Ui.stat_pill("Bangun", "%d jt" % game.build_cost(_human_player(), i)))
+	side.add_child(stats)
+	hero.add_child(side)
+	s.body.add_child(hero)
+	if is_city:
+		s.body.add_child(_cluster_strip(i))
 	s.body.add_child(_rent_table(i, t.level if is_city and t.owner >= 0 else -1))
 	if is_city:
-		s.body.add_child(Ui.label("Biaya bangun %d jt per tingkat. Punya semua kota sewarna membuat sewa lahan dua kali lipat." % game.build_cost(_human_player(), i), 32, Ui.INK_SOFT, 500, true))
-	if t.owner >= 0:
-		s.body.add_child(Ui.label("Sewa sekarang %d jt" % game.rent(i), 40, Ui.INK, 800))
+		s.body.add_child(Ui.label("Punya semua kota sewarna membuat sewa lahan dua kali lipat.", 28, Ui.INK_SOFT, 500, true))
 	if game.quick() and t.owner >= 0:
 		s.body.add_child(Ui.label("Aman dari ambil alih karena sudah punya Ikon Kota." if t.level >= Board.MAX_LEVEL
-			else "Lawan yang singgah bisa mengambil alih dengan %s." % RintisGame.money(RintisGame.TAKEOVER_FACTOR * (def.price + t.level * game.board.build_cost(i))), 32, Ui.INK_SOFT, 600, true))
+			else "Lawan yang singgah bisa mengambil alih dengan %s." % RintisGame.money(RintisGame.TAKEOVER_FACTOR * (def.price + t.level * game.board.build_cost(i))), 28, Ui.INK_SOFT, 600, true))
 	var p := _human_actor()
 	var run := func(a: Dictionary) -> void:
 		s.close()
@@ -1121,7 +1222,9 @@ func _asset_row(p: int, i: int, s: Sheet) -> Control:
 		b.add_theme_stylebox_override(st, Ui.box(Ui.SAND if st != "pressed" else Ui.SAND.darkened(0.1), 28))
 	b.pressed.connect(open_tile.bind(i))
 	var h := Ui.row(20)
-	h.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
+	h.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	h.offset_left = 20
+	h.offset_right = -20
 	b.add_child(h)
 	h.add_child(Ui.badge(game.board.tile_icon(i), 80, game.board.tile_color(i), Color.WHITE))
 	var c := Ui.col(-4)
@@ -1135,6 +1238,15 @@ func _asset_row(p: int, i: int, s: Sheet) -> Control:
 		var build_btn := Ui.button("%d jt" % game.build_cost(p, i), func() -> void:
 			s.close()
 			act({"do": "build", "tile": i}), "primary", "arrow-up", 30)
+		build_btn.custom_minimum_size = Vector2(196, 92)
+		build_btn.add_theme_constant_override("icon_max_width", 38)
+		build_btn.add_theme_constant_override("h_separation", 10)
+		for state_name in ["normal", "hover", "pressed", "disabled"]:
+			var style := build_btn.get_theme_stylebox(state_name) as StyleBoxFlat
+			style.set_corner_radius_all(38)
+			style.content_margin_top = 8
+			style.content_margin_bottom = 16 if state_name != "pressed" else 8
+			style.border_width_bottom = 8 if state_name != "pressed" else 0
 		build_btn.size_flags_horizontal = SIZE_SHRINK_END
 		build_btn.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(build_btn)

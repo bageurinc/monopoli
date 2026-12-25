@@ -1,12 +1,10 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
-// Laut dari lembaran kertas biru: garis ombak sejajar seperti pada peta lama,
-// lipatan kertas, dan tepian krem di sekeliling pulau.
 
 uniform vec2 island;
 uniform vec2 land;
 uniform sampler2D paper : repeat_enable, filter_linear_mipmap;
-varying vec3 wpos;
+varying vec2 pos;
 
 float box(vec2 p, vec2 b) {
 	vec2 d = abs(p) - b;
@@ -14,27 +12,29 @@ float box(vec2 p, vec2 b) {
 }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
 void fragment() {
-	vec2 p = wpos.xz;
-	float shore = min(box(p, island), -box(p, land));
-	float wob = sin((p.x + p.y) * 1.6 + TIME * 1.1) * 0.12 + sin((p.x - p.y) * 1.1 - TIME * 0.8) * 0.09;
-	vec3 c = mix(vec3(0.47, 0.75, 0.76), vec3(0.27, 0.58, 0.66), smoothstep(1.02, 1.06, shore + wob));
-	// Garis ombak mengikuti pantai.
-	float k = shore + wob * 0.6 - TIME * 0.2;
-	float line = abs(fract(k / 0.62) - 0.5) * 0.62;
-	c = mix(c, c + vec3(0.14, 0.12, 0.09), 1.0 - smoothstep(0.02, 0.048, line));
-	// Buih tepi pantai yang berdenyut pelan.
-	float foam = 0.28 + 0.05 * sin(TIME * 1.6 + (p.x - p.y) * 0.7);
-	c = mix(vec3(0.98, 0.93, 0.83), c, smoothstep(foam - 0.02, foam + 0.02, shore + wob));
-	// Kilau kecil di permukaan air.
-	float g = sin(p.x * 2.9 + TIME * 1.8) * sin(p.y * 2.5 - TIME * 1.4);
-	c += smoothstep(0.88, 1.0, g) * 0.09;
-	// Lipatan kertas tiap beberapa petak.
-	vec2 f = abs(fract(p / 7.0) - 0.5) * 7.0;
-	c *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.5, min(f.x, f.y)));
-	c *= mix(0.86, 1.10, texture(paper, p * 0.16).r);
-	ALBEDO = c;
+	float edge = box(pos, land - 1.2) - 1.2;
+	// Meja jati dengan alur mengikuti panjang papan kayu.
+	vec2 uv = pos * vec2(0.026, 0.28);
+	uv.y += 0.12 * sin(pos.x * 0.4 + sin(pos.y));
+	float grain = texture(paper, uv).r;
+	float plank = fract(pos.y / 6.0);
+	vec3 wood = mix(vec3(0.42, 0.20, 0.105), vec3(0.92, 0.64, 0.37), grain);
+	wood *= 0.96 + 0.05 * sin(floor(pos.y / 6.0) * 4.1);
+	wood *= mix(0.77, 1.0, smoothstep(0.0, 0.012, min(plank, 1.0 - plank)));
+	wood *= mix(0.56, 1.0, smoothstep(0.0, 1.0, edge));
+	wood *= 1.0 - 0.38 * smoothstep(3.0, 16.0, edge);
+
+	float shore = min(box(pos, island), -edge);
+	vec2 flow = vec2(TIME * 0.035, TIME * 0.02);
+	float ripple = texture(paper, pos * 0.19 + flow).r + texture(paper, pos.yx * 0.37 - flow).r - 1.0;
+	float depth = shore + ripple * 0.68;
+	vec3 sea = mix(vec3(0.52, 0.89, 0.77), vec3(0.035, 0.49, 0.55), smoothstep(0.1, 2.15, depth));
+	sea += ripple * 0.22;
+	sea += smoothstep(0.33, 0.55, ripple) * 0.48;
+	sea = mix(vec3(1.0, 0.96, 0.82), sea, smoothstep(0.06, 0.38, depth));
+	ALBEDO = mix(sea, wood, smoothstep(-0.04, 0.04, edge));
 }

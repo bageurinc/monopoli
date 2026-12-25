@@ -717,8 +717,9 @@ const HAIR := Color("33261f")
 ## Karakter kertas berkepala besar; baju dan alasnya memakai warna pemain.
 static func token(id: int, color: Color) -> ArrayMesh:
 	var k := MeshKit.new()
-	k.cyl(Vector3.ZERO, 0.52, 0.1, WHITE, 16)
-	k.cyl(Vector3(0, 0.1, 0), 0.44, 0.07, color, 16)
+	k.lathe(Vector3.ZERO, [Vector2(0.46, 0), Vector2(0.52, 0.045), Vector2(0.52, 0.1), Vector2(0.48, 0.14), Vector2(0, 0.14)], 24, color.darkened(0.32))
+	k.cyl(Vector3(0, 0.10, 0), 0.5, 0.05, WHITE, 24)
+	k.cyl(Vector3(0, 0.15, 0), 0.44, 0.02, color, 24)
 	k.at(Vector3(0, 0.17, 0))
 	var role: String = Characters.LIST[id].name
 	var cloth := color.darkened(0.08)

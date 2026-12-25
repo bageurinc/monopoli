@@ -79,9 +79,9 @@ void fragment() {
 	// Perender Compatibility menghitung cahaya langsung di ruang sRGB.
 	vec3 c = COLOR.rgb;
 	float light = dot(c, vec3(0.3, 0.6, 0.1));
-	c = mix(c, vec3(0.88, 0.76, 0.58) * mix(0.72, 1.05, light), blank) * tint.rgb;
+	c = mix(c, vec3(0.92, 0.81, 0.63) * mix(0.72, 1.05, light), blank * 0.55) * tint.rgb;
 	vec2 p = face.y > 0.6 ? at.xz : (face.x > face.z ? at.zy : at.xy);
-	c *= mix(0.80, 1.16, texture(paper, p * 0.23).r);
+	c *= mix(0.89, 1.10, texture(paper, p * 0.23).r);
 	float kind = COLOR.a;
 	if (kind < 0.9 && face.y > 0.6 && blank < 0.5) {
 		vec2 q = at.xz;

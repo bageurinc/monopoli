@@ -24,10 +24,13 @@ func _ready() -> void:
 	m.add_theme_constant_override("margin_top", (56 if is_wide else 110) + int(safe.top))
 	m.add_theme_constant_override("margin_bottom", 64 + int(safe.bottom))
 	add_child(m)
-	var v := Ui.col(24)
+	var v := Ui.col(16 if is_wide else 24)
 	m.add_child(v)
-	var title := Ui.outlined("Petak\nRintis", 170 if is_wide else 210, Color.WHITE, Ui.CORAL)
-	title.add_theme_constant_override("line_spacing", -60)
+	var title := Ui.outlined("Petak Rintis" if is_wide else "Petak\nRintis", 126 if is_wide else 158, Color.WHITE, Ui.CORAL)
+	title.add_theme_constant_override("line_spacing", -44)
+	title.add_theme_color_override("font_shadow_color", Color("993820"))
+	title.add_theme_constant_override("shadow_offset_y", 13)
+	title.add_theme_constant_override("shadow_outline_size", 32)
 	v.add_child(title)
 	var ribbon := Ui.card(40, 18)
 	var rs := ribbon.get_theme_stylebox("panel") as StyleBoxFlat
@@ -35,15 +38,17 @@ func _ready() -> void:
 	rs.content_margin_left = 44
 	rs.content_margin_right = 44
 	ribbon.size_flags_horizontal = SIZE_SHRINK_CENTER
-	rs.set_corner_radius_all(14)
-	ribbon.add_child(Ui.label(SLOGAN, 50, Ui.INK, 700))
+	rs.set_corner_radius_all(56)
+	rs.border_width_bottom = 10
+	rs.border_color = Color("bb792d")
+	ribbon.add_child(Ui.label(SLOGAN, 40, Ui.INK, 700))
 	v.add_child(ribbon)
 	v.add_child(Ui.spacer())
 	if has_save:
 		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
 	if room_code != "":
 		v.add_child(Ui.button("Kembali ke ruangan %s" % room_code, func() -> void: rejoin_pressed.emit(), "primary", "users", 42))
-	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark" if has_save or room_code != "" else "primary", "dices", 46))
+	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark", "dices", 46))
 	v.add_child(Ui.button("Main online", func() -> void: online_pressed.emit(), "warm", "users", 46))
 	var h := Ui.row(24)
 	h.add_child(Ui.button("Peringkat", func() -> void: add_child(RanksSheet.new(account)), "plain", "trophy", 42))
@@ -54,6 +59,9 @@ func _ready() -> void:
 	var note := Ui.card(36, 22)
 	note.add_child(Ui.centered(Ui.label("Dadu adil untuk semua. Kemenangan tidak bisa dibeli.", 32, Ui.INK, 500, true)))
 	v.add_child(note)
+	for item in v.get_children():
+		if item is Button or item is HBoxContainer:
+			item.custom_minimum_size.y = 116 if is_wide else 146
 	_fit()
 	resized.connect(_fit)
 
@@ -72,8 +80,8 @@ func _account_button() -> Button:
 func _fit() -> void:
 	var w := get_viewport_rect().size.x
 	var is_wide := Ui.wide(self)
-	_m.add_theme_constant_override("margin_left", 110 if is_wide else 72)
-	_m.add_theme_constant_override("margin_right", int(w) - 110 - 860 if is_wide else 72)
+	_m.add_theme_constant_override("margin_left", 110 if is_wide else 56)
+	_m.add_theme_constant_override("margin_right", int(w) - 110 - 860 if is_wide else 56)
 
 
 static func rules_sheet() -> Sheet:

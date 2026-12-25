@@ -78,6 +78,9 @@ func _draw() -> void:
 		if power > 0.0:
 			draw_arc(size / 2, r, -PI / 2, -PI / 2 + TAU * power, 72, color, 22.0, true)
 	else:
-		draw_style_box(Ui.box(Color(Ui.INK, 0.28), 9), Rect2(30, size.y - 30, size.x - 60, 18))
+		var inset := 76.0 if _shaken else 30.0
+		var bar := Rect2(inset, size.y - 30, size.x - 2 * inset, 18)
+		draw_style_box(Ui.box(Color(Ui.INK, 0.28), 9), bar)
 		if power > 0.03:
-			draw_style_box(Ui.box(Ui.MANGO, 9), Rect2(30, size.y - 30, (size.x - 60) * power, 18))
+			bar.size.x *= power
+			draw_style_box(Ui.box(Ui.MANGO, 9), bar)

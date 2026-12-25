@@ -11,6 +11,40 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
+## Hasil tetap di layar saat kamera mulai mengikuti pion.
+func dice_result(d1: int, d2: int, pace: float) -> void:
+	var card := Ui.card(48, 24)
+	card.mouse_filter = MOUSE_FILTER_IGNORE
+	var row := Ui.row(18)
+	card.add_child(row)
+	row.add_child(DiceIcon.new(d1))
+	if d2 > 0:
+		row.add_child(DiceIcon.new(d2))
+	var summary := Ui.col(0)
+	summary.size_flags_vertical = SIZE_SHRINK_CENTER
+	var caption := "Dadu pecah!" if d2 == 0 else ("Kembar!" if d1 == d2 else "Total")
+	summary.add_child(Ui.centered(Ui.label(caption, 38, Ui.INK, 700)))
+	summary.add_child(Ui.centered(Ui.label(str(d1 + d2), 84, Ui.BLUE, 700)))
+	row.add_child(summary)
+	add_child(card)
+	card.reset_size()
+	var anchor := Vector2(0.24, 0.30) if Ui.wide(self) else Vector2(0.5, 0.25)
+	card.anchor_left = anchor.x
+	card.anchor_right = anchor.x
+	card.anchor_top = anchor.y
+	card.anchor_bottom = anchor.y
+	card.pivot_offset = card.size / 2
+	card.position = size * anchor - card.pivot_offset
+	card.scale = Vector2.ONE * 0.82
+	card.modulate.a = 0.0
+	var tw := card.create_tween()
+	tw.tween_property(card, "modulate:a", 1.0, 0.1)
+	tw.parallel().tween_property(card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(maxf(0.85, pace))
+	tw.tween_property(card, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(card.queue_free)
+
+
 ## Cap karet miring yang mendarat di titik layar at.
 func stamp(text: String, at: Vector2, color: Color, hold: float) -> void:
 	var p := PanelContainer.new()

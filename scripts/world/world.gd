@@ -24,7 +24,7 @@ const GRAB_SMOOTH := 0.08
 const OVERVIEW_SIZE := 56.0
 
 const PUFFS := 16
-const GROUND := Color("a7bd78")
+const GROUND := Color("97603c")
 const PRICE := Color("b4541f")
 const PLATE := Color("f3e6cc")
 
@@ -177,18 +177,18 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = GROUND
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("cfc6e6")
-	env.ambient_light_energy = 0.5
+	env.ambient_light_color = Color("e1e7fc")
+	env.ambient_light_energy = 0.44
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-40, 122, 0)
-	sun.light_color = Color("ffd3a0")
-	sun.light_energy = 0.74
+	sun.light_color = Color("ffe1ae")
+	sun.light_energy = 0.56
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.75
+	sun.shadow_opacity = 0.86
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 130
 	sun.shadow_bias = 0.05
@@ -201,10 +201,18 @@ func _build_environment() -> void:
 	_cam.make_current()
 
 
+func _grove(k: MeshKit, p: Vector3, rng: RandomNumberGenerator, j: int) -> void:
+	var size := rng.randf_range(0.6, 1.15)
+	match j % 5:
+		0: k.palm(p, size * 1.34)
+		1: k.pine(p, size, Color("327342"))
+		_: k.tree(p, size, [Color("417f33"), Color("639c31"), Color("97bb37")][j % 3])
+
+
 func _build_scenery() -> void:
 	var sea := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = LAND * 2 + Vector2(2, 2)
+	pm.size = Vector2(240, 240)
 	sea.mesh = pm
 	sea.position.y = -1.1
 	var sm := ShaderMaterial.new()
@@ -220,35 +228,31 @@ func _build_scenery() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	# Pulau: badan tebal, trotoar, lalu pita batik di tepinya.
-	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("dcc9a3"))
+	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("84b04b"))
 	for side in [-1.0, 1.0]:
 		_batik(Vector3(0, -0.05, side * (ISLAND.y - 0.3)), Vector2(ISLAND.x * 2, 0.6))
 		_batik(Vector3(side * (ISLAND.x - 0.3), -0.05, 0), Vector2(0.6, ISLAND.y * 2 - 1.2))
-	# Daratan mengelilingi laut.
-	var far := 90.0
-	var g := GROUND
-	for side in [-1.0, 1.0]:
-		k.box(Vector3(0, -1.5, side * (LAND.y + far / 2)), Vector3(far * 2 + LAND.x * 2, 1.0, far), Color("dcc89a"), g)
-		k.box(Vector3(side * (LAND.x + far / 2), -1.5, 0), Vector3(far, 1.0, LAND.y * 2), Color("dcc89a"), g)
-	for j in 330:
-		var p := Vector3(rng.randf_range(-LAND.x - 32, LAND.x + 32), -0.5, rng.randf_range(-LAND.y - 32, LAND.y + 32))
-		var out := maxf(absf(p.x) - LAND.x, absf(p.z) - LAND.y)
-		if out < 0.9:
-			continue
-		var s := rng.randf_range(1.0, 2.0)
-		match rng.randi() % 7:
-			0, 1, 2: k.pine(p, s * 1.5, [Color("5b8a62"), Color("6d9a6a"), Color("4f7d5c")][rng.randi() % 3])
-			3: k.palm(p, s * 1.7)
-			4: k.rock(p, s * 1.8)
-			5: k.tree(p, s * 1.4)
-			6: k.dome(p, s * 0.7, Color("a3b872"), 0.6, false, 7)
-	# Sawah terasering dan gunung.
-	for c: Vector3 in [Vector3(-LAND.x - 13, -0.5, 10), Vector3(LAND.x + 13, -0.5, -12), Vector3(8, -0.5, -LAND.y - 13), Vector3(-6, -0.5, LAND.y + 14)]:
-		for j in 6:
-			k.cyl(c + Vector3(j * 0.35, j * 0.55, 0), 7.0 - j * 1.1, 0.55, Color("a5b96c") if j % 2 else Color("d3d695"), 11)
-	for c: Vector3 in [Vector3(-LAND.x - 26, -1, -16), Vector3(LAND.x + 28, -1, 18), Vector3(-14, -1, -LAND.y - 28), Vector3(18, -1, LAND.y + 30)]:
-		k.lathe(c, [Vector2(11, 0), Vector2(6, 7), Vector2(2.4, 12)], 8, Color("8fa3a0"))
-		k.lathe(c, [Vector2(2.4, 12), Vector2(1.2, 13.4), Vector2(0.6, 12.8), Vector2(0, 12.8)], 8, Color("ffffff"))
+	# Empat tanjung di luar jalur petak. Sisakan ruang untuk ikon sudut.
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			var tip := Vector3(x * (ISLAND.x - 1.65), 0, z * (ISLAND.y - 1.65))
+			k.dome(tip, 1.55, Color("749c39"), 0.54, false, 10)
+			if x == -1 and z == -1:
+				k.lathe(tip, [Vector2(1.65, 0), Vector2(1.14, 1.1), Vector2(0.54, 3.25), Vector2(0.38, 3.12)], 10, Color("865039"))
+				k.cyl(tip + Vector3.UP * 3.10, 0.39, 0.04, Ui.ORANGE, 10)
+			for j in 22:
+				var angle := TAU * j / 22
+				var p := tip + Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(1.05, 1.62)
+				p.y = 0.24
+				_grove(k, p, rng, j)
+	# Kartu di meja, di luar jalur kapal.
+	for side in [-1, 1]:
+		for j in 3:
+			k.at(Vector3(side * (4 + j * 2.5), -1.1 + j * 0.08, side * (LAND.y + 5 - j * 0.4)), side * (0.5 - j * 0.25))
+			k.box(Vector3.ZERO, Vector3(3.4, 0.08, 4.8), Ui.CREAM)
+			k.box(Vector3.UP * 0.08, Vector3(3.05, 0.02, 4.45), [Ui.BLUE, Ui.CORAL, Ui.GREEN][j])
+			k.cyl(Vector3.UP * 0.1, 0.91, 0.03, Ui.SAND, 18)
+			k.palm(Vector3.UP * 0.13, 0.8)
 	add_child(k.node())
 	var fleet := Fleet.new(ISLAND + Vector2(2.1, 2.1))
 	fleet.position.y = -1.1
@@ -289,6 +293,8 @@ func use_board(board: Board) -> void:
 
 func _build_tiles() -> void:
 	var road := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 22
 	var plate_kit := MeshKit.new()
 	plate_kit.box(Vector3(0, -0.08, 0), Vector3(T - 0.08, 0.16, T - 0.08), Color.WHITE)
 	var plate_mesh := plate_kit.mesh()
@@ -307,6 +313,14 @@ func _build_tiles() -> void:
 		frame.add_child(plate)
 		_plates.append(plate)
 		road.at(pos, yaw)
+		if is_corner(i):
+			for j in 6:
+				var p := Vector3(-1.6 - j * 0.55, 0, -0.54)
+				_grove(road, p, rng, j)
+				_grove(road, Vector3(p.z, 0, p.x), rng, j + 2)
+		else:
+			_grove(road, Vector3(-0.86, 0, -4.27), rng, i)
+			road.tree(Vector3(0.75, 0, -4.19), 0.75, Color("568d27"))
 		if map.is_ownable(i):
 			# Pita kluster di sisi luar petak.
 			road.box(Vector3(0, 0.05, -T / 2 + 0.24), Vector3(T - 0.08, 0.05, 0.4), map.tile_color(i))
@@ -331,7 +345,7 @@ func _build_tiles() -> void:
 		else:
 			lot.position = Vector3(0, 0, -T / 2 - 0.92)
 			lot.scale = Vector3.ONE * 1.02
-			road.box(Vector3(0, -0.06, -T / 2 - DEPTH / 2), Vector3(T - 0.12, 0.08, DEPTH - 0.1), Color("e8d9b6"))
+			road.box(Vector3(0, -0.06, -T / 2 - DEPTH / 2), Vector3(T - 0.12, 0.08, DEPTH - 0.1), Color("a7c755"))
 		frame.add_child(lot)
 		_landmarks.append(lot)
 		var base := MeshInstance3D.new()
@@ -380,10 +394,10 @@ func _build_center() -> void:
 	var k := MeshKit.new()
 	var w := 5 * T
 	var d := 9 * T
-	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("e6d6b2"))
+	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("b8cf61"))
 	for s in [-1.0, 1.0]:
 		for t in [-1.0, 1.0]:
-			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("9dba6b"))
+			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("8ebc41"))
 			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(4.1, 0.07, 6.8), Color("f8efdc"))
 	# Ubin melingkar mengelilingi roket.
 	k.cyl(Vector3(0, 0.0, 0), 3.9, 0.07, Color("f8efdc"), 24)
@@ -397,7 +411,8 @@ func _build_center() -> void:
 	k.cyl(Vector3.ZERO, 1.9, 0.45, Color("cfc8ba"), 16)
 	k.cyl(Vector3(0, 0.45, 0), 1.45, 0.3, Color("fbf6ec"), 16)
 	var rk := MeshKit.new()
-	rk.lathe(Vector3(0, 1.25, 0), [Vector2(0, 0), Vector2(0.62, 0), Vector2(0.95, 1.2), Vector2(0.85, 2.6), Vector2(0.45, 3.6)], 14, Color("fbf6ec"))
+	rk.lathe(Vector3(0, 1.25, 0), [Vector2(0, 0), Vector2(0.62, 0), Vector2(0.95, 1.2)], 20, Color("269695"))
+	rk.lathe(Vector3(0, 2.45, 0), [Vector2(0.95, 0), Vector2(0.85, 1.4), Vector2(0.45, 2.4)], 20, Color("fbf6ec"))
 	rk.lathe(Vector3(0, 4.7, 0), [Vector2(0.52, 0), Vector2(0.3, 0.75), Vector2(0, 1.25)], 14, Color("c8553d"))
 	rk.cyl(Vector3(0, 2.2, 0), 0.99, 0.3, Color("e9a23b"), 14)
 	for a in 4:
@@ -450,6 +465,21 @@ func _build_center() -> void:
 		k.box(b + Vector3(0, -0.02, 1.6 * t), Vector3(1.1, 0.3, 0.35), Color("a8733f"))
 		_cart(k, Vector3(2.8 * t, 0.06, 2.9 * t), Color("2a6f97") if t > 0 else Color("c8553d"))
 		_cart(k, Vector3(-2.7 * t, 0.12, 3.3 * t), Color("e9a23b") if t > 0 else Color("7b4b94"))
+	# Kampung di kedua ujung taman, jauh dari jalur pejalan kaki.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 73
+	for side in [-1, 1]:
+		for j in 6:
+			var x := (j - 2.5) * 1.32
+			k.at(Vector3(x, 0.12, side * rng.randf_range(7.95, 8.4)), (PI if side > 0 else 0.0) + rng.randf_range(-0.22, 0.22))
+			k.box(Vector3.ZERO, Vector3(0.89, 0.56, 0.83), Ui.SAND)
+			k.hip(Vector3.UP * 0.56, Vector3(1.12, 0.43, 1.06), [Ui.CORAL, Color("ad5131"), Color("368d92")][j % 3], 0.32)
+			k.box(Vector3(0, 0, 0.42), Vector3(0.25, 0.4, 0.06), Ui.INK)
+		k.home()
+		for j in 14:
+			var p := Vector3(rng.randf_range(3.65, 4.56), 0.12, side * rng.randf_range(4.15, 8.9))
+			_grove(k, p, rng, j)
+			_grove(k, Vector3(-p.x, p.y, p.z), rng, j)
 	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
 	add_child(Crowd.new(shirts))
 	# Semak bunga rendah di tepi taman, tidak menghalangi dadu.
@@ -460,8 +490,6 @@ func _build_center() -> void:
 	for side in [-1.0, 1.0]:
 		_batik(Vector3(0, 0.05, side * (d / 2 - 0.35)), Vector2(w - 0.1, 0.5), Color("9c3f2c"))
 		_batik(Vector3(side * (w / 2 - 0.35), 0.05, 0), Vector2(0.5, d - 1.2), Color("9c3f2c"))
-	var title := _text(self, "PETAK RINTIS", Vector3(0, 0.02, 9.3), 150, Color("c8553d"), 9.0)
-	title.rotation = Vector3(-PI / 2, 0, 0)
 	_animate_center()
 
 
@@ -587,7 +615,7 @@ func _plate_color(i: int) -> Color:
 		Board.Kind.HACKED: return Color("b8442f")
 		Board.Kind.FEE: return Color("7d6bab")
 		Board.Kind.CARD: return Color("2f86ad") if map.tiles[i].deck == "inovasi" else Color("dd8f27")
-	return PLATE
+	return PLATE.lerp(map.tile_color(i), 0.32) if map.is_ownable(i) else PLATE
 
 
 # --- Keadaan permainan -----------------------------------------------------
@@ -996,34 +1024,44 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 	mid.z = clampf(mid.z, -HZ + T + 1.1, HZ - T - 1.1)
 	# Fase 1: gelas muncul dan mengocok dadu sesuai tenaga lemparan.
 	var cup_pos := mid + side * Vector3(0.0, 1.8 * ds, 2.0)
-	var shake_time := time * lerpf(0.26, 0.42, power)
-	var shakes := lerpf(3.0, 7.0, power)
+	var cup_scale := ds * 1.15
+	var shake_time := maxf(0.32, time * lerpf(0.40, 0.62, power))
+	# Batasi frekuensi saat mode cepat agar ayunan masih terbaca.
+	var rise_time := maxf(0.18, shake_time * 0.26)
+	var cycles := minf(lerpf(1.2, 2.2, power), shake_time * 4.0)
 	var amp := lerpf(0.16, 0.42, power)
 	for d in _dice:
 		d.visible = false
+	_cup.transform = Transform3D(side.scaled(Vector3.ONE * cup_scale * 0.05), cup_pos)
 	_cup.visible = true
-	_cup.position = cup_pos
-	_cup.scale = Vector3.ONE * (0.05 * ds)
 	var shake_tw := create_tween()
 	shake_tw.tween_method(func(t: float) -> void:
-		var pop := minf(t / 0.25, 1.0)
-		_cup.scale = Vector3.ONE * (ds * 1.15 * pop)
-		var w := sin(t * PI * shakes)
-		_cup.position = cup_pos + side * Vector3(w * amp, absf(w) * amp * 0.65, 0.0)
-		_cup.basis = side * Basis(Vector3.BACK, w * 0.35 * lerpf(0.6, 1.25, power)), 0.0, 1.0, shake_time)
-	await shake_tw.finished
-	# Fase 2: gelas terbalik menumpahkan dadu, lalu menghilang.
+		var pop := lerpf(0.05, 1.0, smoothstep(0.0, rise_time, t * shake_time))
+		var envelope := smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(0.72, 1.0, t))
+		var swing := sin(t * TAU * cycles) * envelope
+		var offset := Vector3(swing, swing * swing * 0.65, 0.0) * amp
+		var rotation_basis := side * Basis(Vector3.BACK, -swing * amp * 0.72)
+		_cup.transform = Transform3D(rotation_basis.scaled(Vector3.ONE * cup_scale * pop), cup_pos + side * offset)
+		, 0.0, 1.0, shake_time)
+	# Tunggu sampai gelas miring sebelum melepas dadu.
 	var pour_pos := cup_pos + side * Vector3(0.0, 0.35 * ds, -0.5)
-	var pour_tw := create_tween()
-	pour_tw.tween_method(func(t: float) -> void:
-		var tilt := minf(t / 0.35, 1.0)
-		var vanish := maxf((t - 0.55) / 0.45, 0.0)
-		_cup.position = cup_pos.lerp(pour_pos, tilt) + Vector3(0, vanish * 1.2, 0)
-		_cup.basis = side * Basis(Vector3.RIGHT, -tilt * 2.15)
-		_cup.scale = Vector3.ONE * (ds * 1.15 * (1.0 - vanish)), 0.0, 1.0, time * 0.45)
-	pour_tw.tween_callback(func() -> void: _cup.visible = false)
+	var pour_basis := side * Basis(Vector3.RIGHT, -2.15)
+	shake_tw.tween_method(func(t: float) -> void:
+		var tilt := smoothstep(0.0, 1.0, t)
+		var rotation_basis := side * Basis(Vector3.RIGHT, -tilt * 2.15)
+		_cup.transform = Transform3D(rotation_basis.scaled(Vector3.ONE * cup_scale), cup_pos.lerp(pour_pos, tilt))
+		, 0.0, 1.0, maxf(0.18, time * 0.25))
+	await shake_tw.finished
+	var mouth := pour_pos + pour_basis * Vector3.UP * (1.72 * cup_scale)
+	var exit_tw := create_tween()
+	exit_tw.tween_method(func(t: float) -> void:
+		var vanish := smoothstep(0.0, 1.0, t)
+		var size := cup_scale * lerpf(1.0, 0.01, vanish)
+		_cup.transform = Transform3D(pour_basis.scaled(Vector3.ONE * size), pour_pos + Vector3.UP * vanish * 1.2)
+		, 0.0, 1.0, maxf(0.16, time * 0.24))
+	exit_tw.tween_callback(func() -> void: _cup.visible = false)
 	if broken:
-		_scraps(pour_pos, Color("f0ebe2"))
+		_scraps(mouth, Color("f0ebe2"))
 	# Fase 3: dadu meluncur dari mulut gelas dan memantul ke papan.
 	var roll_time := time * lerpf(0.65, 1.2, power)
 	var land := lerpf(0.55, 0.38, power)
@@ -1035,9 +1073,10 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 		var die := _dice[k]
 		var offset_x := 0.0 if broken else (k - 0.5) * 1.52 * ds
 		var to := mid + side * Vector3(offset_x, 0.626 * ds, 0.35 * k)
-		var from := pour_pos + side * Vector3(offset_x * 0.35, -0.2 * ds, -0.35)
+		var from := mouth + side * Vector3.RIGHT * offset_x * 0.55
 		var final := Basis(Vector3.UP, (_map_yaw() if still else _iso_yaw()) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
+		die.transform = Transform3D((Basis(axis, spin) * final).scaled(Vector3.ONE * ds), from)
 		die.visible = true
 		var tw := create_tween()
 		tw.tween_method(func(t: float) -> void:
@@ -1201,6 +1240,7 @@ func _process(dt: float) -> void:
 	_cam.look_at(_cam_target)
 	# Menu layar lebar ada di kiri, jadi papan digeser ke kanan.
 	var vp := get_viewport().get_visible_rect().size
+	_cam.v_offset = 3.6 if _menu_spin and not _wide() else 0.0
 	_cam.h_offset = -_cam_size * vp.x / vp.y * 0.18 if _menu_spin and _wide() else 0.0
 	if _ring.visible:
 		_ring.scale = Vector3.ONE * (1.0 + 0.03 * sin(_time * 5))
@@ -1244,11 +1284,6 @@ func _clamp_pan(at: Vector3) -> Vector3:
 		return at.limit_length(24)
 	var room := 1.0 - map_zoom
 	return Vector3(clampf(at.x, -ISLAND.x * room, ISLAND.x * room), 0, clampf(at.z, -ISLAND.y * room, ISLAND.y * room))
-
-
-func dice_screen() -> Vector2:
-	var pos := (_dice[0].position + _dice[1].position) / 2 if _dice[1].visible else _dice[0].position
-	return _cam.unproject_position(pos + Vector3(0, 1.4, 0))
 
 
 ## Posisi layar di atas petak.
