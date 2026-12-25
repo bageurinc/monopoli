@@ -7,7 +7,7 @@ import { FairRandom, Game, Phase, sha256 } from '../cloudflare/rules.js';
 import { choose } from '../cloudflare/bot.js';
 
 const base = process.argv[2] ?? 'ws://localhost:8787';
-const quick = process.argv[3] === 'cepat';
+const quick = process.argv.includes('cepat');
 
 class Client {
 	constructor(name) {
@@ -28,7 +28,7 @@ class Client {
 			this.poke?.();
 		};
 		await new Promise((resolve, reject) => { this.ws.onopen = resolve; this.ws.onerror = () => reject(new Error('gagal tersambung')); });
-		this.send({ t: 'join', name: this.name, key });
+		this.send({ t: 'join', v: this.version ?? 2, name: this.name, key });
 		await this.until(() => this.key || this.error);
 		return this;
 	}
@@ -56,7 +56,7 @@ class Client {
 
 const seats = (c) => c.room.seats.map((s) => s?.name ?? null);
 
-async function lobby() {
+async function lobby(mode) {
 	const a = await new Client('Ani').open('new');
 	assert.match(a.code, /^\d{6}$/);
 	const lost = await new Client('X').open(a.code === '000000' ? '000001' : '000000');
@@ -75,11 +75,29 @@ async function lobby() {
 	assert.equal(late.error.reason, 'full');
 	a.send({ t: 'remove', slot: 3 });
 	a.send({ t: 'limit', limit: 7 });
-	a.send({ t: 'limit', limit: 25 });
-	await a.until(() => a.room.limit === 25 && !a.room.seats[3]);
-	a.send({ t: 'limit', limit: 15 });
+	a.send({ t: 'limit', limit: 12 });
+	await a.until(() => a.room.limit === 12 && !a.room.seats[3]);
+	// Ganti mode, lalu karakter: yang sudah dipakai pemain lain ditolak.
+	assert.equal(a.room.mode, 'cepat');
+	b.send({ t: 'mode', mode: 'klasik' });
+	a.send({ t: 'mode', mode: 'aneh' });
+	a.send({ t: 'mode', mode: 'klasik' });
+	await a.until(() => a.room.mode === 'klasik' && a.room.limit === 15);
+	assert.deepEqual(a.room.seats.slice(0, 3).map((s) => s.char), [0, 1, 2]);
+	b.send({ t: 'char', char: 0 });
+	b.send({ t: 'char', char: 99 });
+	b.send({ t: 'char', char: 5 });
+	await a.until(() => a.room.seats[1].char === 5);
+	if (mode === 'cepat') a.send({ t: 'mode', mode });
+	await a.until(() => a.room.mode === mode);
+	const old = new Client('Lama');
+	old.version = 1;
+	await old.open(a.code);
+	assert.equal(old.error.reason, 'old');
 	a.send({ t: 'start' });
 	await Promise.all([a, b, c].map((x) => x.until(() => x.game)));
+	assert.equal(a.game.state.mode, mode);
+	assert.equal(a.game.state.players.find((p) => p.token === 1).char, 5);
 	const outsider = await new Client('E').open(a.code);
 	assert.equal(outsider.error.reason, 'started');
 	return [a, b, c];
@@ -121,7 +139,7 @@ async function play(clients) {
 	const { state } = clients[0].game;
 	assert.equal(sha256(state.seed), state.commitment);
 	assert.equal(sha256(state.seed), clients[1].inbox.find((m) => m.t === 'game').state.commitment);
-	const again = Game.start(state.players.map(() => ({ name: 'x', bot: false })), state.round_limit, state.seed);
+	const again = Game.start(state.players.map(() => ({ name: 'x', bot: false })), state.round_limit, state.seed, state.mode);
 	assert.equal(new FairRandom(state.seed, again.rng.counter).die(), state.rolls[0].d1, 'dadu pertama bisa dihitung ulang');
 	const games = clients.map((c, i) => c.inbox.slice(mark[i]).filter((m) => m.t === 'game' && m.events.length).map((m) => JSON.stringify([m.n, m.events, m.state])));
 	assert.deepEqual(games[1].slice(-50), games[0].slice(-50), 'semua pemain menerima hal yang sama');
@@ -173,10 +191,13 @@ async function timeouts() {
 	last.ws.close();
 }
 
-let clients = await lobby();
-clients = await rejoin(clients);
-const steps = await play(clients);
-console.log(`permainan selesai dalam ${steps} langkah`);
+let clients;
+for (const mode of ['klasik', 'cepat']) {
+	clients = await rejoin(await lobby(mode));
+	const steps = await play(clients);
+	const { state } = clients[0].game;
+	console.log(`permainan ${mode} selesai dalam ${steps} langkah: ${state.end_reason}`);
+}
 const [a, b] = clients;
 b.send({ t: 'again' });
 await a.until(() => a.room.state === 'lobby');

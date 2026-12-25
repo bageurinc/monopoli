@@ -27,12 +27,12 @@ func eq(a: Variant, b: Variant, what: String) -> void:
 	check(a == b, "%s: dapat %s, harusnya %s" % [what, a, b])
 
 
-func new_game(n := 3, limit := 0, s := "uji") -> RintisGame:
+func new_game(n := 3, limit := 0, s := "uji", mode := Board.CLASSIC) -> RintisGame:
 	var g := RintisGame.new()
 	var setup := []
 	for i in n:
 		setup.append({"name": "P%d" % i, "bot": true})
-	g.start(setup, limit, s)
+	g.start(setup, limit, s, mode)
 	return g
 
 
@@ -42,15 +42,20 @@ func land_on(g: RintisGame, i: int) -> void:
 
 
 func test_board() -> void:
-	eq(Board.TILES.size(), Board.SIZE, "jumlah petak")
-	for c in Board.CLUSTERS.size():
-		eq(Board.cluster_tiles(c).size(), 3, "kota per kluster")
-	eq(Board.TILES[Board.SERVER_POS].kind, Board.Kind.SERVER, "posisi Ruang Server")
-	for i in Board.SIZE:
-		if Board.TILES[i].kind == Board.Kind.CITY:
-			for l in Board.MAX_LEVEL:
-				check(Board.city_rent(i, l + 1) > Board.city_rent(i, l), "sewa naik tiap tingkat")
-			check(Board.redeem_cost(i) > Board.pawn_value(i), "tebus lebih mahal dari gadai")
+	for mode in Board.MODES:
+		var board := Board.of(mode)
+		var clusters := 8 if mode == Board.QUICK else 6
+		eq(board.tiles.size(), Board.SIZE, "jumlah petak")
+		for c in clusters:
+			eq(board.cluster_tiles(c).size(), 3, "kota per kluster")
+		eq(board.tiles.filter(func(t: Dictionary) -> bool: return t.kind == Board.Kind.CITY).size(), clusters * 3, "jumlah kota")
+		eq(board.tiles[Board.SERVER_POS].kind, Board.Kind.SERVER, "posisi Ruang Server")
+		eq([board.tiles[7].name, board.tiles[16].name, board.tiles[30].name], ["Yogyakarta", "Kopi Darat", "Jakarta"], "tujuan kartu")
+		for i in Board.SIZE:
+			if board.tiles[i].kind == Board.Kind.CITY:
+				for l in Board.MAX_LEVEL:
+					check(board.city_rent(i, l + 1) > board.city_rent(i, l), "sewa naik tiap tingkat")
+				check(board.redeem_cost(i) > board.pawn_value(i), "tebus lebih mahal dari gadai")
 
 
 func test_dice_fair_and_reproducible() -> void:
@@ -91,7 +96,7 @@ func test_build_rules() -> void:
 	check(not g.apply({"do": "build", "tile": 1}), "satu tingkat per giliran")
 	check(not g.apply({"do": "pawn", "tile": 1}), "kota berbangunan tidak bisa digadai")
 	check(g.apply({"do": "sell_level", "tile": 1}), "jual tingkat")
-	eq(g.players[0].cash, RintisGame.START_CASH - Board.build_cost(1) + Board.build_cost(1) / 2, "harga jual setengah")
+	eq(g.players[0].cash, RintisGame.START_CASH - g.board.build_cost(1) + g.board.build_cost(1) / 2, "harga jual setengah")
 	var bare := g.rent(3)
 	g.tiles[4].owner = 0
 	eq(g.rent(3), bare * 2, "kluster lengkap dua kali lipat")
@@ -164,6 +169,131 @@ func test_trade() -> void:
 	check(not g.apply({"do": "offer", "tile": 3, "amount": 10}), "satu tawaran per giliran")
 
 
+## Permainan cepat dengan karakter tertentu untuk tiap pemain, urut giliran.
+func quick_game(chars: Array[int]) -> RintisGame:
+	var g := new_game(chars.size(), 0, "uji", Board.QUICK)
+	for p in chars.size():
+		g.players[p].char = chars[p]
+	return g
+
+
+func test_quick_has_no_auction_or_offer() -> void:
+	var g := quick_game([0, 1])
+	land_on(g, 1)
+	check(g.apply({"do": "decline"}), "lewati")
+	eq(g.phase, RintisGame.Phase.MANAGE, "tanpa lelang")
+	g.tiles[1].owner = 1
+	check(not g.apply({"do": "offer", "tile": 1, "amount": 100}), "tanpa tawaran")
+
+
+func test_quick_build_anywhere() -> void:
+	var g := quick_game([0, 1])
+	g.tiles[31].owner = 0
+	check(g.apply({"do": "build", "tile": 31}), "satu kota sudah boleh bangun")
+	eq(g.players[0].cash, RintisGame.QUICK_START_CASH - Board.percent(g.board.build_cost(31), Characters.LIST[0].value), "Mandor membangun lebih murah")
+
+
+func test_takeover() -> void:
+	var g := quick_game([1, 1, 5])
+	g.tiles[1].owner = 1
+	g.tiles[1].level = 2
+	land_on(g, 1)
+	eq(g.phase, RintisGame.Phase.TAKEOVER, "ditawari ambil alih")
+	var cost := 2 * (60 + 2 * g.board.build_cost(1))
+	eq(g.takeover_cost(0, 1), cost, "dua kali harga kota dan bangunan")
+	check(g.takeover_cost(2, 1) < cost, "Makelar lebih murah")
+	var before: int = g.players[0].cash
+	check(not g.apply({"do": "roll"}), "harus memutuskan dulu")
+	check(g.apply({"do": "takeover"}), "ambil alih")
+	eq([g.tiles[1].owner, g.tiles[1].level], [0, 2], "kota dan bangunannya pindah")
+	eq(g.players[0].cash, before - cost, "bayar")
+	eq(g.phase, RintisGame.Phase.MANAGE, "lanjut")
+	g.tiles[1].owner = 1
+	land_on(g, 1)
+	check(g.apply({"do": "skip_takeover"}), "lewati")
+	eq(g.phase, RintisGame.Phase.MANAGE, "lanjut tanpa ambil alih")
+	g.tiles[1].level = Board.MAX_LEVEL
+	land_on(g, 1)
+	eq(g.phase, RintisGame.Phase.MANAGE, "landmark tidak bisa diambil alih")
+	g.tiles[1].level = 0
+	g.players[0].cash = 130
+	land_on(g, 1)
+	eq(g.phase, RintisGame.Phase.TAKEOVER, "uang pas masih boleh")
+	g.phase = RintisGame.Phase.MANAGE
+	g.players[0].cash = 110
+	land_on(g, 1)
+	eq(g.phase, RintisGame.Phase.MANAGE, "uang kurang tidak ditawari")
+
+
+func test_win_three_clusters() -> void:
+	var g := quick_game([0, 1])
+	for c in [0, 2]:
+		for i in g.board.cluster_tiles(c):
+			g.tiles[i].owner = 0
+	for i in [29, 30]:
+		g.tiles[i].owner = 0
+	eq(g.winning_tiles(0), [31] as Array[int], "satu kota lagi")
+	g.tiles[1].pawned = true
+	eq(g.winning_tiles(0), [] as Array[int], "kota tergadai tidak dihitung")
+	g.tiles[1].pawned = false
+	land_on(g, 31)
+	check(g.apply({"do": "buy"}), "beli")
+	eq([g.phase, g.winner], [RintisGame.Phase.OVER, 0], "menang 3 warna")
+
+
+func test_win_side() -> void:
+	var g := quick_game([0, 1])
+	for i in [1, 2, 3, 4]:
+		g.tiles[i].owner = 0
+	g.tiles[5].owner = 1
+	eq(g.winning_tiles(0), [5] as Array[int], "satu kota lagi")
+	land_on(g, 5)
+	check(g.apply({"do": "takeover"}), "ambil alih")
+	eq([g.phase, g.winner], [RintisGame.Phase.OVER, 0], "menang satu sisi")
+
+
+func test_classic_ignores_quick_rules() -> void:
+	var g := new_game(2)
+	for c in 3:
+		for i in g.board.cluster_tiles(c):
+			g._give_tile(i, 0)
+	check(g.phase != RintisGame.Phase.OVER, "Klasik tidak kenal menang cepat")
+	g.players[1].char = 4
+	eq(g.perk(1, "fee"), 100, "Klasik tanpa kemampuan")
+	g.tiles[1].owner = 1
+	land_on(g, 1)
+	eq(g.phase, RintisGame.Phase.MANAGE, "Klasik tanpa ambil alih")
+
+
+func test_character_perks() -> void:
+	var g := quick_game([3, 1, 2, 4])
+	g._move_by(0, Board.SIZE)
+	eq(g.players[0].cash - RintisGame.QUICK_START_CASH, Board.percent(Board.QUICK_START_BONUS, Characters.LIST[3].value), "Pelaut")
+	g.tiles[31].owner = 1
+	g.tiles[31].level = 3
+	var base := g.board.city_rent(31, 3)
+	check(g.toll(0, 31) > base, "Juragan menerima lebih")
+	check(g.toll(2, 31) < g.toll(0, 31), "Kurir membayar kurang")
+	g.current = 3
+	var cash: int = g.players[3].cash
+	land_on(g, 12)
+	eq(g.players[3].cash, cash, "Teknisi bebas Biaya Cloud")
+	land_on(g, 22)
+	eq([g.players[3].pos, g.players[3].server], [22, -1], "Teknisi kebal retasan")
+
+
+func test_old_save_becomes_classic() -> void:
+	var d := new_game(2).to_dict()
+	d.v = 1
+	d.erase("mode")
+	d.erase("takeover")
+	for pl in d.players:
+		pl.erase("char")
+	var g := RintisGame.from_dict(d)
+	eq(g.mode, Board.CLASSIC, "mode")
+	eq(g.players[0].char, g.players[0].token, "karakter")
+
+
 func test_server_room() -> void:
 	var g := new_game()
 	land_on(g, 22)
@@ -187,8 +317,8 @@ func test_cards_all_resolve() -> void:
 
 func test_bots_finish_and_save_roundtrip() -> void:
 	for n in [2, 3, 4]:
-		for s in 25:
-			var g := new_game(n, 40, "main%d" % s)
+		for s in 50:
+			var g := new_game(n, 40, "main%d" % s, Board.MODES[s % 2])
 			var steps := 0
 			while g.phase != RintisGame.Phase.OVER and steps < 20000:
 				if steps % 97 == 0:

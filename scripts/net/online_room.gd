@@ -10,6 +10,8 @@ signal game_arrived
 
 const SESSION := "user://online.json"
 const NATIVE_SERVER := "wss://petak-rintis.bageur-inc.workers.dev"
+## Harus sama dengan PROTOCOL di cloudflare/room.js.
+const PROTOCOL := 2
 const PING_MS := 20000
 const MAX_RETRY_MS := 8000
 
@@ -137,7 +139,7 @@ func _process(_dt: float) -> void:
 	var state := _ws.get_ready_state()
 	if state == WebSocketPeer.STATE_OPEN and not _greeted:
 		_greeted = true
-		_ws.send_text(JSON.stringify({"t": "join", "name": _name, "key": _key}))
+		_ws.send_text(JSON.stringify({"t": "join", "v": PROTOCOL, "name": _name, "key": _key}))
 	while _ws != null and _ws.get_available_packet_count() > 0:
 		_receive(_ws.get_packet().get_string_from_utf8())
 	if _ws == null:

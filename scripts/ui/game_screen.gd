@@ -14,6 +14,8 @@ var log_label: Label
 var round_label: Label
 var action_box: VBoxContainer
 var chips: Array[PanelContainer] = []
+## Tanda pemain yang tinggal satu kota lagi dari menang cepat.
+var crowns: Array[Control] = []
 var cash_labels: Array[Label] = []
 var name_labels: Array[Label] = []
 var shown_cash: Array[int] = []
@@ -85,6 +87,8 @@ func _ready() -> void:
 	_sheet_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_sheet_layer.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_sheet_layer)
+	_fx = Effects.new()
+	add_child(_fx)
 	_build_chips()
 	_fit()
 	resized.connect(_fit)
@@ -96,6 +100,7 @@ func _ready() -> void:
 
 
 var _map_btn: Button
+var _fx: Effects
 var _log_pill: PanelContainer
 var _drag := 0.0
 
@@ -153,7 +158,7 @@ func _build_chips() -> void:
 		chip.custom_minimum_size.y = 118
 		chip.mouse_filter = MOUSE_FILTER_IGNORE
 		var h := Ui.row(12)
-		h.add_child(Ui.badge(Ui.PLAYER_ICONS[pl.token], 72, Ui.PLAYER_COLORS[pl.token]))
+		h.add_child(Ui.badge(Ui.char_icon(pl.char), 72, Ui.PLAYER_COLORS[pl.token]))
 		var c := Ui.col(-4)
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 		c.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -166,6 +171,11 @@ func _build_chips() -> void:
 		h.add_child(c)
 		chip.add_child(h)
 		_players_row.add_child(chip)
+		var crown := Ui.badge("crown", 48, Ui.CORAL, Color.WHITE)
+		crown.size_flags_vertical = SIZE_SHRINK_BEGIN
+		crown.visible = false
+		h.add_child(crown)
+		crowns.append(crown)
 		chips.append(chip)
 		cash_labels.append(cash)
 		name_labels.append(n)
@@ -177,9 +187,10 @@ func _refresh_chips() -> void:
 	for p in chips.size():
 		var active := p == game.actor() and game.phase != RintisGame.Phase.OVER
 		var out: bool = game.players[p].out
-		chips[p].add_theme_stylebox_override("panel", Ui.box(Color.WHITE, 40, 14, 7,
-			Ui.ORANGE if active else Color.WHITE))
+		chips[p].add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 40, 14, 7,
+			Ui.ORANGE if active else Ui.PAPER))
 		chips[p].modulate.a = 0.55 if out else 1.0
+		crowns[p].visible = not game.winning_tiles(p).is_empty() and game.phase != RintisGame.Phase.OVER
 		cash_labels[p].text = "Bangkrut" if out else RintisGame.money(shown_cash[p])
 		if online:
 			name_labels[p].text = "Kamu" if p == online.me else game.players[p].name
@@ -332,7 +343,10 @@ static func load_save(path: String) -> RintisGame:
 
 
 func _play_events() -> void:
-	for e in game.take_events():
+	var list := game.take_events()
+	for e in list:
+		# Cap TERBELI hanya untuk pembelian, bukan gadai atau warisan utang.
+		var bought: int = e.tile if e.t == "own" and _was_free.get(e.tile, false) and game.tiles[e.tile].owner >= 0 else -1
 		match e.t:
 			"turn":
 				_refresh_chips()
@@ -345,6 +359,7 @@ func _play_events() -> void:
 			"roll":
 				main.sfx("dice")
 				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed())
+				_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
@@ -361,13 +376,24 @@ func _play_events() -> void:
 			"own":
 				board.sync_tile(e.tile)
 				board.refresh_rents()
+				if e.tile == bought:
+					_fx.stamp("TERBELI", board.tile_screen(e.tile), Ui.CORAL, 0.9 * _speed())
+					await _wait(0.35)
+			"takeover":
+				main.sfx("build")
+				_fx.stamp("DIAMBIL ALIH", board.tile_screen(e.tile), Ui.PURPLE, 1.1 * _speed())
+				await board.swap_flag(e.tile)
+				board.refresh_rents()
+				await _wait(0.4)
 			"build":
 				main.sfx("build")
 				board.sync_tile(e.tile)
 				board.highlight = e.tile
+				if e.level == Board.MAX_LEVEL:
+					_fx.stamp("LANDMARK", board.tile_screen(e.tile), Ui.GREEN, 1.0 * _speed())
 				await _wait(0.3)
 			"auction":
-				_say("Lelang %s dimulai" % Board.TILES[e.tile].name)
+				_say("Lelang %s dimulai" % game.board.tiles[e.tile].name)
 				await _wait(0.4)
 			"bid":
 				var who: String = game.players[e.p].name
@@ -375,7 +401,7 @@ func _play_events() -> void:
 				_refresh_chips()
 				await _wait(0.3)
 			"offer":
-				_say("%s menawar %s untuk %s" % [game.players[e.p].name, RintisGame.money(e.amount), Board.TILES[e.tile].name])
+				_say("%s menawar %s untuk %s" % [game.players[e.p].name, RintisGame.money(e.amount), game.board.tiles[e.tile].name])
 				_refresh_chips()
 				await _wait(0.6)
 			"debt":
@@ -389,7 +415,31 @@ func _play_events() -> void:
 			"log":
 				_say(e.text)
 				await _wait(0.5)
+	for i in Board.SIZE:
+		_was_free[i] = game.tiles[i].owner < 0
 	_refresh_chips()
+	await _warn_near_win()
+
+
+var _was_free := {}
+var _warned := {}
+
+
+## Memberi tahu sekali setiap kali seorang pemain tinggal satu kota dari menang.
+func _warn_near_win() -> void:
+	if game.phase == RintisGame.Phase.OVER:
+		return
+	for p in game.players.size():
+		var need := game.winning_tiles(p)
+		if need.is_empty():
+			_warned.erase(p)
+		elif not _warned.has(p):
+			_warned[p] = true
+			var names := need.map(func(i: int) -> String: return game.board.tiles[i].name)
+			var who := "Kamu" if online and p == online.me else str(game.players[p].name)
+			main.sfx("card")
+			_say("%s tinggal %s lagi untuk menang!" % [who, " atau ".join(names.slice(0, 3))])
+			await _wait(1.4)
 
 
 func _turn_text(p: int) -> String:
@@ -404,6 +454,9 @@ func _say(text: String) -> void:
 
 func _animate_cash(e: Dictionary) -> void:
 	main.sfx("cash")
+	var from := _chip_point(e.from) if e.from >= 0 else board.token_screen(e.to)
+	var to := _chip_point(e.to) if e.to >= 0 else board.token_screen(e.from)
+	_fx.coins(from, to, clampi(2 + e.amount / 60, 3, 9), 0.5 * _speed())
 	for side in [[e.from, -1], [e.to, 1]]:
 		var p: int = side[0]
 		if p < 0:
@@ -420,6 +473,10 @@ func _animate_cash(e: Dictionary) -> void:
 		tw.tween_callback(f.queue_free)
 	_refresh_chips()
 	await _wait(0.35)
+
+
+func _chip_point(p: int) -> Vector2:
+	return chips[p].global_position + chips[p].size * Vector2(0.18, 0.5)
 
 
 func _show_card(e: Dictionary) -> void:
@@ -531,15 +588,15 @@ func _heading(icon_name: String, title: String, sub: String, bg: Color, fg := Co
 
 func _player_heading(p: int, title: String, sub := "") -> Control:
 	var pl := game.players[p]
-	return _heading(Ui.PLAYER_ICONS[pl.token], title, sub, Ui.PLAYER_COLORS[pl.token], Ui.INK)
+	return _heading(Ui.char_icon(pl.char), title, sub, Ui.PLAYER_COLORS[pl.token], Ui.INK)
 
 
 func _tile_heading(i: int, sub: String) -> Control:
-	return _heading(Board.tile_icon(i), Board.TILES[i].name, sub, Board.tile_color(i))
+	return _heading(game.board.tile_icon(i), game.board.tiles[i].name, sub, game.board.tile_color(i))
 
 
 func _thinking(p: int) -> void:
-	_dock(Color("c9bfae"), Ui.icon_rect(Ui.PLAYER_ICONS[game.players[p].token], 184), {}, _turn_text(p))
+	_dock(Color("c9bfae"), Ui.icon_rect(Ui.char_icon(game.players[p].char), 184), {}, _turn_text(p))
 
 
 func _buttons(list: Array) -> void:
@@ -574,14 +631,14 @@ func _show_actions(p: int) -> void:
 			var i: int = pl.pos
 			action_box.add_child(_tile_heading(i, _tile_sub(i)))
 			action_box.add_child(_rent_table(i))
-			_buttons([_btn("Lelang", {"do": "decline"}, "plain", "gavel"),
-				_btn("Beli %d jt" % Board.price(i), {"do": "buy"}, "primary", "", pl.cash >= Board.price(i))])
-			if pl.cash < Board.price(i) and game.raisable(p) >= Board.price(i):
+			_buttons([_btn("Lewati", {"do": "decline"}, "plain") if game.quick() else _btn("Lelang", {"do": "decline"}, "plain", "gavel"),
+				_btn("Beli %d jt" % game.board.price(i), {"do": "buy"}, "primary", "", pl.cash >= game.board.price(i))])
+			if pl.cash < game.board.price(i) and game.raisable(p) >= game.board.price(i):
 				action_box.add_child(Ui.label("Uang kurang. Gadai atau jual bangunan lewat Aset.", 28, Ui.INK_SOFT, 600, true))
 		RintisGame.Phase.AUCTION:
 			var au := game.auction
 			var lead: String = "Belum ada tawaran" if au.leader < 0 else "%s memimpin, %s" % [game.players[au.leader].name, RintisGame.money(au.bid)]
-			action_box.add_child(_tile_heading(au.tile, "Harga %d jt. %s" % [Board.price(au.tile), lead]))
+			action_box.add_child(_tile_heading(au.tile, "Harga %d jt. %s" % [game.board.price(au.tile), lead]))
 			action_box.add_child(Ui.label("%s, berani tawar berapa?" % pl.name, 32, Ui.INK, 700))
 			var bids: Array = []
 			for add: int in [10, 50, 100]:
@@ -596,15 +653,22 @@ func _show_actions(p: int) -> void:
 				_btn("Bayar", {"do": "settle"}, "primary", "", pl.cash >= due)])
 		RintisGame.Phase.MANAGE:
 			_dock(Ui.GREEN, Ui.icon_rect("check", 184), {"do": "end_turn"}, "Selesai giliran")
+		RintisGame.Phase.TAKEOVER:
+			var i := game.takeover
+			var cost := game.takeover_cost(p, i)
+			action_box.add_child(_tile_heading(i, "Milik %s, %s" % [game.players[game.tiles[i].owner].name, Board.LEVEL_NAMES[game.tiles[i].level]]))
+			var win := i in game.winning_tiles(p)
+			action_box.add_child(Ui.label("Ambil alih kota ini dan langsung menang!" if win else "Ambil alih kota ini%s? Uangmu %s." % [" beserta bangunannya" if game.tiles[i].level > 0 else "", RintisGame.money(pl.cash)], 34, Ui.CORAL if win else Ui.INK, 700, true))
+			_buttons([_btn("Lewati", {"do": "skip_takeover"}, "plain"), _btn("Bayar %s" % RintisGame.money(cost), {"do": "takeover"}, "warm", "flag")])
 		RintisGame.Phase.TRADE:
 			var tr := game.trade
 			action_box.add_child(_tile_heading(tr.tile, "%s menawar kotamu" % game.players[tr.from].name))
-			action_box.add_child(Ui.label("%s, jual seharga %s? Harga aslinya %d jt." % [pl.name, RintisGame.money(tr.amount), Board.price(tr.tile)], 34, Ui.INK, 700, true))
+			action_box.add_child(Ui.label("%s, jual seharga %s? Harga aslinya %d jt." % [pl.name, RintisGame.money(tr.amount), game.board.price(tr.tile)], 34, Ui.INK, 700, true))
 			_buttons([_btn("Tolak", {"do": "reject"}, "plain"), _btn("Jual", {"do": "accept"})])
 
 
 func _tile_sub(i: int) -> String:
-	var def := Board.TILES[i]
+	var def := game.board.tiles[i]
 	return Board.CLUSTERS[def.cluster].name if def.kind == Board.Kind.CITY else "Jaringan"
 
 
@@ -612,13 +676,13 @@ func _rent_table(i: int, current := -1) -> Control:
 	var h := Ui.row(8)
 	var heads: Array = []
 	var vals: Array = []
-	if Board.TILES[i].kind == Board.Kind.NET:
+	if game.board.tiles[i].kind == Board.Kind.NET:
 		heads = ["1 jaringan", "2 jaringan", "3 jaringan"]
 		vals = Board.NET_RENT.slice(1)
 	else:
 		heads = Board.LEVEL_NAMES
 		for l in 5:
-			vals.append(Board.city_rent(i, l))
+			vals.append(game.board.city_rent(i, l))
 	for k in heads.size():
 		var on := k == current
 		var p := Ui.panel(Ui.MANGO if on else Ui.SAND, 18, 8)
@@ -659,10 +723,10 @@ func _human_actor() -> int:
 
 
 func open_tile(i: int) -> void:
-	var def := Board.TILES[i]
-	var bg := Board.tile_color(i)
-	var s := Sheet.new(def.name, Board.tile_icon(i), bg, Color.WHITE)
-	if not Board.is_ownable(i):
+	var def := game.board.tiles[i]
+	var bg := game.board.tile_color(i)
+	var s := Sheet.new(def.name, game.board.tile_icon(i), bg, Color.WHITE)
+	if not game.board.is_ownable(i):
 		s.body.add_child(Ui.label(_special_text(i), 38, Ui.INK, 500, true))
 		_open(s)
 		return
@@ -672,40 +736,43 @@ func open_tile(i: int) -> void:
 	s.body.add_child(Ui.label("%s, harga %d jt. %s%s." % [_tile_sub(i), def.price, owner_text, ", sedang digadai" if t.pawned else ""], 36, Ui.INK_SOFT, 600, true))
 	s.body.add_child(_rent_table(i, t.level if is_city and t.owner >= 0 else -1))
 	if is_city:
-		s.body.add_child(Ui.label("Biaya bangun %d jt per tingkat. Kluster lengkap membuat sewa lahan dua kali lipat." % Board.build_cost(i), 32, Ui.INK_SOFT, 500, true))
+		s.body.add_child(Ui.label("Biaya bangun %d jt per tingkat. Kluster lengkap membuat sewa lahan dua kali lipat." % game.build_cost(_human_player(), i), 32, Ui.INK_SOFT, 500, true))
 	if t.owner >= 0:
 		s.body.add_child(Ui.label("Sewa sekarang %d jt" % game.rent(i), 40, Ui.INK, 800))
+	if game.quick() and t.owner >= 0:
+		s.body.add_child(Ui.label("Aman dari ambil alih karena sudah punya landmark." if t.level >= Board.MAX_LEVEL
+			else "Lawan yang singgah bisa mengambil alih dengan %s." % RintisGame.money(RintisGame.TAKEOVER_FACTOR * (def.price + t.level * game.board.build_cost(i))), 32, Ui.INK_SOFT, 600, true))
 	var p := _human_actor()
 	var run := func(a: Dictionary) -> void:
 		s.close()
 		act(a)
 	if p >= 0 and t.owner == p and game.can_manage(p):
 		if t.pawned:
-			var b := Ui.button("Tebus %d jt" % Board.redeem_cost(i), run.bind({"do": "redeem", "tile": i}), "primary", "lock")
-			b.disabled = game.players[p].cash < Board.redeem_cost(i) or game.phase == RintisGame.Phase.DEBT
+			var b := Ui.button("Tebus %d jt" % game.board.redeem_cost(i), run.bind({"do": "redeem", "tile": i}), "primary", "lock")
+			b.disabled = game.players[p].cash < game.board.redeem_cost(i) or game.phase == RintisGame.Phase.DEBT
 			s.body.add_child(b)
 		else:
 			if is_city:
 				var why := game.build_block_reason(p, i)
-				var text := why if why != "" else "Bangun %s, %d jt" % [Board.LEVEL_NAMES[t.level + 1], Board.build_cost(i)]
+				var text := why if why != "" else "Bangun %s, %d jt" % [Board.LEVEL_NAMES[t.level + 1], game.build_cost(p, i)]
 				var b := Ui.button(text, run.bind({"do": "build", "tile": i}), "primary", "house")
 				b.disabled = why != ""
 				s.body.add_child(b)
 			if t.level > 0:
-				s.body.add_child(Ui.button("Jual satu tingkat, dapat %d jt" % (Board.build_cost(i) / 2), run.bind({"do": "sell_level", "tile": i}), "plain", "minus"))
+				s.body.add_child(Ui.button("Jual satu tingkat, dapat %d jt" % (game.board.build_cost(i) / 2), run.bind({"do": "sell_level", "tile": i}), "plain", "minus"))
 			else:
-				s.body.add_child(Ui.button("Gadaikan, dapat %d jt" % Board.pawn_value(i), run.bind({"do": "pawn", "tile": i}), "plain", "banknote"))
+				s.body.add_child(Ui.button("Gadaikan, dapat %d jt" % game.board.pawn_value(i), run.bind({"do": "pawn", "tile": i}), "plain", "banknote"))
 	elif p >= 0 and t.owner >= 0 and t.owner != p:
 		if game.can_offer(p, i):
 			_add_offer(s, i, p, run)
-		elif t.level > 0:
+		elif t.level > 0 and not game.quick():
 			s.body.add_child(Ui.label("Kota yang sudah dibangun tidak bisa ditawar.", 32, Ui.INK_SOFT, 600, true))
 	_open(s)
 
 
 func _add_offer(s: Sheet, i: int, p: int, run: Callable) -> void:
 	var cash: int = game.players[p].cash
-	_offer_amount = mini(int(Board.price(i) * 1.5), cash)
+	_offer_amount = mini(int(game.board.price(i) * 1.5), cash)
 	var value := Ui.centered(Ui.label("", 52, Ui.INK, 800))
 	value.size_flags_horizontal = SIZE_EXPAND_FILL
 	value.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -728,8 +795,8 @@ func _add_offer(s: Sheet, i: int, p: int, run: Callable) -> void:
 
 
 func _special_text(i: int) -> String:
-	match Board.TILES[i].kind:
-		Board.Kind.START: return "Setiap kali melewati petak ini, terima 200 jt."
+	match game.board.tiles[i].kind:
+		Board.Kind.START: return "Setiap kali melewati petak ini, terima %d jt." % game.start_bonus()
 		Board.Kind.CARD: return "Ambil satu kartu dan jalankan isinya. Tumpukan kartu dikocok dengan sumber acak yang sama seperti dadu."
 		Board.Kind.FEE: return "Bayar biaya cloud 100 jt."
 		Board.Kind.SERVER: return "Kalau cuma lewat, tidak terjadi apa-apa. Kalau terkirim ke sini, keluar dengan 50 jt, Kartu Cadangan, atau dadu kembar."
@@ -740,8 +807,10 @@ func _special_text(i: int) -> String:
 func open_assets() -> void:
 	var p := _human_player()
 	var pl := game.players[p]
-	var s := Sheet.new("Aset %s" % pl.name, Ui.PLAYER_ICONS[pl.token], Ui.PLAYER_COLORS[pl.token])
+	var s := Sheet.new("Aset %s" % pl.name, Ui.char_icon(pl.char), Ui.PLAYER_COLORS[pl.token])
 	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Cadangan: %d." % [RintisGame.money(game.net_worth(p)), RintisGame.money(pl.cash), pl.passes], 34, Ui.INK_SOFT, 600, true))
+	if game.quick():
+		s.body.add_child(Ui.character_row(pl.char, Ui.PLAYER_COLORS[pl.token], true))
 	var any := false
 	for i in Board.SIZE:
 		if game.tiles[i].owner == p:
@@ -763,12 +832,12 @@ func _asset_row(p: int, i: int) -> Control:
 	var h := Ui.row(20)
 	h.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
 	b.add_child(h)
-	h.add_child(Ui.badge(Board.tile_icon(i), 80, Board.tile_color(i), Color.WHITE))
+	h.add_child(Ui.badge(game.board.tile_icon(i), 80, game.board.tile_color(i), Color.WHITE))
 	var c := Ui.col(-4)
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	c.size_flags_vertical = SIZE_SHRINK_CENTER
-	c.add_child(Ui.label(Board.TILES[i].name, 38, Ui.INK, 800))
-	var state: String = "Digadai" if t.pawned else ("Jaringan" if Board.TILES[i].kind == Board.Kind.NET else Board.LEVEL_NAMES[t.level])
+	c.add_child(Ui.label(game.board.tiles[i].name, 38, Ui.INK, 800))
+	var state: String = "Digadai" if t.pawned else ("Jaringan" if game.board.tiles[i].kind == Board.Kind.NET else Board.LEVEL_NAMES[t.level])
 	c.add_child(Ui.label("%s, sewa %d jt" % [state, game.rent(i)], 30, Ui.INK_SOFT, 600))
 	h.add_child(c)
 	if game.can_build(p, i):
@@ -815,7 +884,7 @@ func _fill_dice_log(v: VBoxContainer) -> void:
 				sum += r.d1 + r.d2
 				n += 1
 		var h := Ui.row(18)
-		h.add_child(Ui.badge(Ui.PLAYER_ICONS[game.players[p].token], 72, Ui.PLAYER_COLORS[game.players[p].token]))
+		h.add_child(Ui.badge(Ui.char_icon(game.players[p].char), 72, Ui.PLAYER_COLORS[game.players[p].token]))
 		var c := Ui.col(-4)
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 		c.add_child(Ui.label("%s, rata-rata %s" % [game.players[p].name, "%.1f" % (float(sum) / n) if n else "belum ada"], 32, Ui.INK, 800))
@@ -855,6 +924,7 @@ func open_menu() -> void:
 
 func _show_results() -> void:
 	main.sfx("win")
+	_fx.confetti()
 	board.overview = false
 	await board.follow(game.winner)
 	await _wait(1.6)
@@ -870,7 +940,7 @@ func _show_results() -> void:
 		var num := Ui.label(str(place), 48, Ui.INK, 800)
 		num.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(num)
-		h.add_child(Ui.badge(Ui.PLAYER_ICONS[pl.token], 80, Ui.PLAYER_COLORS[pl.token].lightened(0.35)))
+		h.add_child(Ui.badge(Ui.char_icon(pl.char), 80, Ui.PLAYER_COLORS[pl.token].lightened(0.35)))
 		var c := Ui.col(-4)
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 		c.add_child(Ui.label(pl.name, 38, Ui.INK, 800))

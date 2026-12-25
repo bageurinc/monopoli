@@ -2,19 +2,20 @@ class_name Ui
 extends RefCounted
 ## Warna, huruf, dan pembuat komponen yang dipakai semua layar.
 
-const CREAM := Color("ffffff")
-const SAND := Color("f6ead6")
-const INK := Color("5a3a22")
-const INK_SOFT := Color("94785f")
-const MANGO := Color("ffbf3f")
-const ORANGE := Color("f58a3c")
-const CORAL := Color("e5535a")
-const GREEN := Color("36a75c")
-const BLUE := Color("2f8fd6")
-const PURPLE := Color("9b6fd8")
+const CREAM := Color("fffaf0")
+## Lembar kertas untuk kartu dan panel.
+const PAPER := Color("fbf3e2")
+const SAND := Color("f0e0c2")
+const INK := Color("4a2f1c")
+const INK_SOFT := Color("80654c")
+const MANGO := Color("f0b040")
+const ORANGE := Color("e8762f")
+const CORAL := Color("c8553d")
+const GREEN := Color("4d8a3f")
+const BLUE := Color("2a6f97")
+const PURPLE := Color("7b4b94")
 
-const PLAYER_COLORS: Array[Color] = [Color("ffcb3d"), Color("5cc8ff"), Color("c79bff"), Color("8be36b")]
-const PLAYER_ICONS: Array[String] = ["rocket", "bot", "car-taxi-front", "coffee"]
+const PLAYER_COLORS: Array[Color] = [Color("f3bf3f"), Color("67b9dd"), Color("bd95de"), Color("93c95f")]
 
 static var _fonts := {}
 static var _icons := {}
@@ -27,6 +28,10 @@ static func font(weight := 600) -> Font:
 		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 		_fonts[weight] = f
 	return _fonts[weight]
+
+
+static func char_icon(id: int) -> String:
+	return Characters.LIST[id].icon
 
 
 static func icon(name: String) -> Texture2D:
@@ -197,14 +202,69 @@ static func round_button(icon_name: String, color: Color, size: float, action: C
 	return b
 
 
-## Panel putih bersudut besar dengan bayangan, untuk melayang di atas papan 3D.
+## Panel kertas bersudut besar dengan bayangan, untuk melayang di atas papan 3D.
 static func card(radius := 44, pad := 30) -> PanelContainer:
-	var p := panel(Color.WHITE, radius, pad)
+	var p := panel(PAPER, radius, pad)
 	var s := p.get_theme_stylebox("panel") as StyleBoxFlat
 	s.shadow_color = Color(0.25, 0.15, 0.05, 0.25)
 	s.shadow_size = 14
 	s.shadow_offset = Vector2(0, 8)
 	return p
+
+
+## Kolom di dalam kartu yang bisa digulir bila lebih tinggi dari layar.
+## footer: tombol yang selalu terlihat di bawahnya.
+static func fitted(card_box: Control, footer: Control, gap := 20) -> VBoxContainer:
+	var outer := col(gap)
+	card_box.add_child(outer)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	outer.add_child(footer)
+	var list := col(gap)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var fit := func() -> void:
+		if card_box.is_inside_tree():
+			var room := card_box.get_viewport_rect().size.y - 160 - footer.get_combined_minimum_size().y
+			scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, room)
+	list.minimum_size_changed.connect(fit)
+	footer.minimum_size_changed.connect(fit)
+	card_box.resized.connect(fit)
+	return list
+
+
+## Pita batik kawung mendatar.
+static func batik(height := 28.0, cloth := CORAL, thread := Color("f3dcae")) -> Control:
+	var c := ColorRect.new()
+	c.color = cloth
+	c.custom_minimum_size.y = height
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.clip_contents = true
+	var t := TextureRect.new()
+	t.texture = preload("res://assets/paper/batik_kawung.svg")
+	t.stretch_mode = TextureRect.STRETCH_TILE
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.modulate = thread
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.scale = Vector2.ONE * height / 128.0
+	c.add_child(t)
+	c.resized.connect(func() -> void: t.size = c.size / t.scale)
+	return c
+
+
+## Kotak pilihan karakter: ikon, nama, dan kemampuannya.
+static func character_row(id: int, color: Color, with_perk: bool) -> Control:
+	var h := row(22)
+	h.add_child(badge(char_icon(id), 92, color))
+	var c := col(-2)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.add_child(label(Characters.LIST[id].name, 40, INK, 700))
+	if with_perk:
+		c.add_child(label(Characters.LIST[id].text, 31, INK_SOFT, 500, true))
+	h.add_child(c)
+	return h
 
 
 ## Tulisan judul dengan garis tepi tebal supaya terbaca di atas papan 3D.

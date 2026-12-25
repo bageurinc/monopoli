@@ -12,6 +12,7 @@ var room: OnlineRoom
 var _players := {}
 var _last_setup: Array = []
 var _last_limit := 0
+var _last_mode := Board.QUICK
 
 
 func _ready() -> void:
@@ -146,25 +147,27 @@ func _play_online() -> void:
 	_switch(s)
 
 
-func start_new(setup: Array, limit: int) -> void:
+func start_new(setup: Array, limit: int, mode: String) -> void:
 	_last_setup = setup
 	_last_limit = limit
+	_last_mode = mode
 	var g := RintisGame.new()
-	g.start(setup, limit)
+	g.start(setup, limit, "", mode)
 	play(g)
 
 
 func play(g: RintisGame) -> void:
 	if _last_setup.is_empty():
 		_last_limit = g.round_limit
+		_last_mode = g.mode
 		for p in g.players:
-			_last_setup.append({"name": p.name, "bot": p.bot, "token": p.token})
+			_last_setup.append({"name": p.name, "bot": p.bot, "token": p.token, "char": p.char})
 	var s := GameScreen.new()
 	s.game = g
 	s.main = self
 	s.board = world
 	s.exit_pressed.connect(show_menu)
-	s.replay_pressed.connect(func() -> void: start_new(_last_setup, _last_limit))
+	s.replay_pressed.connect(func() -> void: start_new(_last_setup, _last_limit, _last_mode))
 	_switch(s)
 
 

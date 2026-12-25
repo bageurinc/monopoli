@@ -14,13 +14,14 @@ var typed := ""
 var message := ""
 var _page := Page.HOME
 var _list: VBoxContainer
+var _footer := Ui.row(18)
 var _m: MarginContainer
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.13, 0.42, 0.62, 0.55)
+	dim.color = Color(0.2, 0.12, 0.07, 0.4)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(dim)
 	_m = MarginContainer.new()
@@ -32,8 +33,7 @@ func _ready() -> void:
 	var sheet := Ui.card(56, 36)
 	sheet.size_flags_vertical = SIZE_SHRINK_CENTER
 	_m.add_child(sheet)
-	_list = Ui.col(20)
-	sheet.add_child(_list)
+	_list = Ui.fitted(sheet, _footer, 18)
 	if room:
 		watch(room)
 	_rebuild()
@@ -86,8 +86,8 @@ func _start_room(code: String) -> void:
 
 
 func _rebuild() -> void:
-	for c in _list.get_children():
-		_list.remove_child(c)
+	for c in _list.get_children() + _footer.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	match _page:
 		Page.HOME: _home()
@@ -138,7 +138,7 @@ func _code() -> void:
 	_list.add_child(_name_row())
 	var digits := Ui.row(12)
 	for i in 6:
-		var box := Ui.panel(Color.WHITE if i < typed.length() else Ui.SAND, 24, 8)
+		var box := Ui.panel(Ui.CREAM if i < typed.length() else Ui.SAND, 24, 8)
 		(box.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(5)
 		(box.get_theme_stylebox("panel") as StyleBoxFlat).border_color = Ui.BLUE if i == typed.length() else Color("e6d6bb")
 		box.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -162,16 +162,14 @@ func _code() -> void:
 			b.tooltip_text = "Hapus"
 		grid.add_child(b)
 	_list.add_child(grid)
-	var bottom := Ui.row(18)
-	bottom.add_child(_back("Kembali", func() -> void:
+	_footer.add_child(_back("Kembali", func() -> void:
 		typed = ""
 		message = ""
 		_page = Page.HOME
 		_rebuild()))
 	var go := Ui.button("Gabung", _join, "primary", "arrow-right", 44)
 	go.disabled = typed.length() < 6
-	bottom.add_child(go)
-	_list.add_child(bottom)
+	_footer.add_child(go)
 
 
 func _press(k: String) -> void:
@@ -235,9 +233,13 @@ func _lobby() -> void:
 		var seat: Variant = room.room.seats[i]
 		count += int(seat != null)
 		_list.add_child(_seat_row(i, seat, host))
+	_list.add_child(Ui.button("Ganti karakter", _pick_character, "warm", "users"))
+	var mode: String = room.room.mode
+	if host:
+		_list.add_child(SetupScreen.mode_row(mode, func(x: String) -> void: room.send({"t": "mode", "mode": x})))
+	_list.add_child(Ui.label(("" if host else "Mode %s. " % SetupScreen.MODE_TEXT[mode][0]) + SetupScreen.MODE_TEXT[mode][2], 31, Ui.INK_SOFT, 500, true))
 	_list.add_child(_limit_row(host))
-	var bottom := Ui.row(18)
-	bottom.add_child(_back("Keluar", _cancel))
+	_footer.add_child(_back("Keluar", _cancel))
 	var text := "Mulai main"
 	if not host:
 		text = "Menunggu pembuat ruangan"
@@ -245,16 +247,26 @@ func _lobby() -> void:
 		text = "Minimal 2 pemain"
 	var go := Ui.button(text, room.send.bind({"t": "start"}), "primary", "play" if host else "", 44 if host else 34)
 	go.disabled = not host or count < 2 or not room.connected
-	bottom.add_child(go)
-	_list.add_child(bottom)
+	_footer.add_child(go)
+
+
+func _pick_character() -> void:
+	var taken: Array[int] = []
+	var you: int = room.room.you
+	for i in 4:
+		var seat: Variant = room.room.seats[i]
+		if seat != null and i != you and not seat.bot:
+			taken.append(seat.char)
+	add_child(SetupScreen.character_sheet(room.my_seat().char, taken, Ui.PLAYER_COLORS[you], room.room.mode == Board.QUICK,
+		func(id: int) -> void: room.send({"t": "char", "char": id})))
 
 
 func _seat_row(i: int, seat: Variant, host: bool) -> Control:
-	var p := Ui.panel(Color("efe9de") if seat == null else Ui.SAND, 36, 16)
+	var p := Ui.panel(Color(Ui.SAND, 0.5) if seat == null else Ui.SAND, 36, 12)
 	var h := Ui.row(24)
 	h.custom_minimum_size.y = 100
 	p.add_child(h)
-	h.add_child(Ui.badge(Ui.PLAYER_ICONS[i], 88, Color(Ui.PLAYER_COLORS[i], 0.35 if seat == null else 1.0)))
+	h.add_child(Ui.badge("user" if seat == null else Ui.char_icon(seat.char), 88, Color(Ui.PLAYER_COLORS[i], 0.35 if seat == null else 1.0)))
 	var c := Ui.col(-4)
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	c.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -265,13 +277,15 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 			h.add_child(_side_button("Bot", {"t": "bot", "slot": i}, "primary", "plus"))
 		return p
 	c.add_child(Ui.label(seat.name, 40, Ui.INK, 800))
-	var notes: Array[String] = []
+	var notes: Array[String] = [Characters.LIST[seat.char].name]
 	if i == room.room.you:
 		notes.append("Kamu")
 	if seat.host:
 		notes.append("Pembuat ruangan")
 	if not seat.online:
 		notes.append("Terputus")
+	if room.room.mode == Board.QUICK and i == room.room.you:
+		c.add_child(Ui.label(Characters.LIST[seat.char].text, 28, Ui.INK_SOFT, 500, true))
 	if not notes.is_empty():
 		c.add_child(Ui.label(", ".join(notes), 28, Ui.INK_SOFT, 600))
 	if host and i != room.room.you:
@@ -292,8 +306,9 @@ func _limit_row(host: bool) -> Control:
 	if not host:
 		return Ui.label("Lama permainan: %s" % ("%d putaran" % limit if limit else "tanpa batas"), 36, Ui.INK, 700)
 	var h := Ui.row(18)
-	for l: int in SetupScreen.LIMITS:
-		var text: String = SetupScreen.LIMITS[l] + ("\n%d putaran" % l if l else "\ntanpa batas")
+	var limits: Dictionary = SetupScreen.LIMITS[room.room.mode]
+	for l: int in limits:
+		var text: String = limits[l] + ("\n%d putaran" % l if l else "\ntanpa batas")
 		var b := Ui.button(text, room.send.bind({"t": "limit", "limit": l}), "dark" if limit == l else "plain", "", 32)
 		b.size_flags_stretch_ratio = 1.0 if l else 1.25
 		h.add_child(b)

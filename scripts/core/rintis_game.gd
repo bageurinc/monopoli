@@ -4,16 +4,32 @@ extends RefCounted
 ## memakai padanannya, cloudflare/rules.js; setiap perubahan aturan di sini harus
 ## diikuti di sana, dan tests/parity.gd memastikan keduanya sama persis.
 ## Semua perubahan lewat apply(aksi); manusia dan bot memakai jalur yang sama.
+##
+## Klasik: lelang, tawar-menawar, dan membangun setelah punya 2 kota sekluster.
+## Cepat: tanpa lelang dan tawar-menawar. Kota lawan bisa diambil alih, boleh
+## membangun di kota mana pun, karakter punya kemampuan, dan menguasai 3 warna
+## atau satu sisi papan langsung menang.
 
-enum Phase { ROLL, BUY, AUCTION, DEBT, MANAGE, TRADE, OVER }
+enum Phase { ROLL, BUY, AUCTION, DEBT, MANAGE, TRADE, OVER, TAKEOVER }
 
 const START_CASH := 1000
+## Mode Cepat dimulai dengan uang lebih banyak supaya kota cepat terjual dan
+## ambil alih terjangkau dalam sekitar 20 putaran.
+const QUICK_START_CASH := 1500
 ## Pemain yang jalan belakangan mendapat modal lebih, karena jalan duluan
 ## terbukti menguntungkan di simulasi (lihat tests/simulate.gd).
 const SEAT_BONUS := 50
 const AUCTION_STEP := 10
 const MAX_SERVER_TURNS := 3
+## Harga ambil alih, kelipatan dari nilai kota beserta bangunannya.
+const TAKEOVER_FACTOR := 2
+const WIN_CLUSTERS := 3
 
+var mode := Board.CLASSIC:
+	set(v):
+		mode = v
+		board = Board.of(v)
+var board := Board.of(Board.CLASSIC)
 var rng: FairRandom
 var players: Array[Dictionary] = []
 var tiles: Array[Dictionary] = []
@@ -28,6 +44,8 @@ var built_this_turn: Array[int] = []
 var trade_used := false
 var auction := {}
 var trade := {}
+## Kota yang baru disinggahi dan bisa ditawarkan untuk diambil alih, -1 bila tidak ada.
+var takeover := -1
 var payments: Array[Dictionary] = []
 var rolls: Array[Dictionary] = []
 var winner := -1
@@ -36,15 +54,17 @@ var end_reason := ""
 var events: Array[Dictionary] = []
 
 
-## setup: [{name, bot}], urutan main diacak dengan sumber acak yang sama.
-func start(setup: Array, p_round_limit := 0, p_seed := "") -> void:
+## setup: [{name, bot, token, char}], urutan main diacak dengan sumber acak yang sama.
+func start(setup: Array, p_round_limit := 0, p_seed := "", p_mode := Board.CLASSIC) -> void:
+	mode = p_mode
 	rng = FairRandom.new(p_seed)
 	round_limit = p_round_limit
 	players.clear()
 	for idx in rng.shuffled(setup.size()):
 		players.append({
 			"name": setup[idx].name, "bot": setup[idx].bot, "token": setup[idx].get("token", idx),
-			"cash": START_CASH + SEAT_BONUS * players.size(), "pos": 0, "server": -1, "passes": 0, "out": false,
+			"char": setup[idx].get("char", idx),
+			"cash": (QUICK_START_CASH if quick() else START_CASH) + SEAT_BONUS * players.size(), "pos": 0, "server": -1, "passes": 0, "out": false,
 		})
 	tiles.clear()
 	for i in Board.SIZE:
@@ -69,6 +89,20 @@ func actor() -> int:
 	return current
 
 
+func quick() -> bool:
+	return mode == Board.QUICK
+
+
+## Uang setiap melewati Mulai, sebelum kemampuan karakter.
+func start_bonus() -> int:
+	return Board.QUICK_START_BONUS if quick() else Board.START_BONUS
+
+
+## Persentase kemampuan karakter pemain p, 100 bila tidak berlaku.
+func perk(p: int, what: String) -> int:
+	return Characters.percent(players[p].char, what) if quick() else 100
+
+
 func alive() -> Array[int]:
 	var out: Array[int] = []
 	for i in players.size():
@@ -86,7 +120,7 @@ func apply(a: Dictionary) -> bool:
 		"pay_server": return _leave_server(false)
 		"use_pass": return _leave_server(true)
 		"buy": return _buy()
-		"decline": return _start_auction()
+		"decline": return _decline()
 		"bid": return _bid(a.amount)
 		"pass_bid": return _pass_bid()
 		"build": return _build(a.tile)
@@ -97,6 +131,8 @@ func apply(a: Dictionary) -> bool:
 		"offer": return _offer(a.tile, a.amount)
 		"accept": return _answer_offer(true)
 		"reject": return _answer_offer(false)
+		"takeover": return _take_over()
+		"skip_takeover": return _skip_takeover()
 		"end_turn": return _end_turn()
 	return false
 
@@ -108,26 +144,30 @@ func can_build(p: int, i: int) -> bool:
 ## Alasan tidak bisa membangun, "" bila boleh.
 func build_block_reason(p: int, i: int) -> String:
 	var t := tiles[i]
-	if Board.TILES[i].kind != Board.Kind.CITY or t.owner != p:
+	if board.tiles[i].kind != Board.Kind.CITY or t.owner != p:
 		return "Bukan kota milikmu"
 	if t.pawned:
 		return "Kota sedang digadai"
 	if t.level >= Board.MAX_LEVEL:
-		return "Sudah Unicorn"
-	if cluster_count(p, Board.TILES[i].cluster) < 2:
+		return "Landmark sudah berdiri"
+	if not quick() and cluster_count(p, board.tiles[i].cluster) < 2:
 		return "Butuh 2 kota di kluster ini"
 	if p != current or phase not in [Phase.ROLL, Phase.MANAGE]:
 		return "Tunggu giliranmu"
-	if i in built_this_turn:
-		return "Maksimal 1 tingkat per giliran"
-	if players[p].cash < Board.build_cost(i):
+	if i in built_this_turn or (quick() and not built_this_turn.is_empty()):
+		return "Maksimal 1 bangunan per giliran" if quick() else "Maksimal 1 tingkat per giliran"
+	if players[p].cash < build_cost(p, i):
 		return "Uang belum cukup"
 	return ""
 
 
+func build_cost(p: int, i: int) -> int:
+	return Board.percent(board.build_cost(i), perk(p, "build"))
+
+
 func can_offer(p: int, i: int) -> bool:
 	var t := tiles[i]
-	return (phase in [Phase.ROLL, Phase.MANAGE] and p == current and not trade_used
+	return (not quick() and phase in [Phase.ROLL, Phase.MANAGE] and p == current and not trade_used
 		and t.owner >= 0 and t.owner != p and t.level == 0 and players[p].cash >= 10)
 
 
@@ -181,17 +221,25 @@ func _leave_server(with_pass: bool) -> bool:
 
 func _buy() -> bool:
 	var i: int = players[current].pos
-	if phase != Phase.BUY or players[current].cash < Board.price(i):
+	if phase != Phase.BUY or players[current].cash < board.price(i):
 		return false
-	_cash(current, -1, Board.price(i))
+	_cash(current, -1, board.price(i))
 	_give_tile(i, current)
 	_continue()
 	return true
 
 
-func _start_auction() -> bool:
+func _decline() -> bool:
 	if phase != Phase.BUY:
 		return false
+	if quick():
+		_continue()
+		return true
+	_start_auction()
+	return true
+
+
+func _start_auction() -> void:
 	var order: Array[int] = []
 	for k in players.size():
 		var p := (current + 1 + k) % players.size()
@@ -201,7 +249,6 @@ func _start_auction() -> bool:
 	phase = Phase.AUCTION
 	_emit({"t": "auction", "tile": auction.tile})
 	_skip_broke_bidders()
-	return true
 
 
 func min_bid() -> int:
@@ -255,7 +302,7 @@ func _skip_broke_bidders() -> void:
 		_cash(auction.leader, -1, auction.bid)
 		_give_tile(auction.tile, auction.leader)
 	else:
-		_log("Lelang %s sepi peminat" % Board.TILES[auction.tile].name)
+		_log("Lelang %s sepi peminat" % board.tiles[auction.tile].name)
 	auction = {}
 	_continue()
 
@@ -263,11 +310,11 @@ func _skip_broke_bidders() -> void:
 func _build(i: int) -> bool:
 	if not can_build(current, i):
 		return false
-	_cash(current, -1, Board.build_cost(i))
+	_cash(current, -1, build_cost(current, i))
 	tiles[i].level += 1
 	built_this_turn.append(i)
 	_emit({"t": "build", "p": current, "tile": i, "level": tiles[i].level})
-	_log("%s membangun %s di %s" % [players[current].name, Board.LEVEL_NAMES[tiles[i].level], Board.TILES[i].name])
+	_log("%s membangun %s di %s" % [players[current].name, Board.LEVEL_NAMES[tiles[i].level], board.tiles[i].name])
 	return true
 
 
@@ -280,7 +327,7 @@ func _sell_level(i: int) -> bool:
 	if not can_manage(p) or tiles[i].owner != p or tiles[i].level < 1:
 		return false
 	tiles[i].level -= 1
-	_cash(-1, p, Board.build_cost(i) / 2)
+	_cash(-1, p, board.build_cost(i) / 2)
 	_emit({"t": "build", "p": p, "tile": i, "level": tiles[i].level})
 	return true
 
@@ -290,7 +337,7 @@ func _pawn(i: int) -> bool:
 	if not can_manage(p) or tiles[i].owner != p or tiles[i].level > 0 or tiles[i].pawned:
 		return false
 	tiles[i].pawned = true
-	_cash(-1, p, Board.pawn_value(i))
+	_cash(-1, p, board.pawn_value(i))
 	_emit({"t": "own", "tile": i})
 	return true
 
@@ -299,11 +346,12 @@ func _redeem(i: int) -> bool:
 	var p := actor()
 	if not can_manage(p) or phase == Phase.DEBT or tiles[i].owner != p or not tiles[i].pawned:
 		return false
-	if players[p].cash < Board.redeem_cost(i):
+	if players[p].cash < board.redeem_cost(i):
 		return false
 	tiles[i].pawned = false
-	_cash(p, -1, Board.redeem_cost(i))
+	_cash(p, -1, board.redeem_cost(i))
 	_emit({"t": "own", "tile": i})
+	_check_quick_win(p)
 	return true
 
 
@@ -311,6 +359,40 @@ func _settle() -> bool:
 	if phase != Phase.DEBT or players[payments[0].from].cash < payments[0].amount:
 		return false
 	_process_payments()
+	return true
+
+
+## Harga untuk mengambil alih kota i: dua kali nilai kota dan bangunannya.
+func takeover_cost(p: int, i: int) -> int:
+	return Board.percent(TAKEOVER_FACTOR * (board.price(i) + tiles[i].level * board.build_cost(i)), perk(p, "takeover"))
+
+
+func can_take_over(p: int, i: int) -> bool:
+	var t := tiles[i]
+	return (quick() and board.tiles[i].kind == Board.Kind.CITY and t.owner >= 0 and t.owner != p
+		and not t.pawned and t.level < Board.MAX_LEVEL and players[p].cash >= takeover_cost(p, i))
+
+
+func _take_over() -> bool:
+	if phase != Phase.TAKEOVER:
+		return false
+	var i := takeover
+	var from: int = tiles[i].owner
+	takeover = -1
+	_cash(current, from, takeover_cost(current, i))
+	tiles[i].owner = current
+	_emit({"t": "takeover", "p": current, "from": from, "tile": i})
+	_log("%s mengambil alih %s dari %s" % [players[current].name, board.tiles[i].name, players[from].name])
+	_check_quick_win(current)
+	_continue()
+	return true
+
+
+func _skip_takeover() -> bool:
+	if phase != Phase.TAKEOVER:
+		return false
+	takeover = -1
+	_continue()
 	return true
 
 
@@ -352,6 +434,7 @@ func _next_turn() -> void:
 	doubles = 0
 	can_reroll = false
 	trade_used = false
+	takeover = -1
 	built_this_turn.clear()
 	var n := current
 	while true:
@@ -374,6 +457,8 @@ func _continue() -> void:
 		return
 	if players[current].out:
 		_next_turn()
+	elif takeover >= 0 and can_take_over(current, takeover):
+		phase = Phase.TAKEOVER
 	elif can_reroll:
 		phase = Phase.ROLL
 	else:
@@ -385,8 +470,9 @@ func _move_by(p: int, steps: int) -> void:
 	players[p].pos = posmod(from + steps, Board.SIZE)
 	_emit({"t": "move", "p": p, "from": from, "steps": steps})
 	if steps > 0 and from + steps >= Board.SIZE:
-		_cash(-1, p, Board.START_BONUS)
-		_log("%s melewati Mulai, dapat %s" % [players[p].name, money(Board.START_BONUS)])
+		var bonus := Board.percent(start_bonus(), perk(p, "start"))
+		_cash(-1, p, bonus)
+		_log("%s melewati Mulai, dapat %s" % [players[p].name, money(bonus)])
 
 
 func _send_to_server(p: int) -> void:
@@ -398,7 +484,7 @@ func _send_to_server(p: int) -> void:
 
 func _land() -> void:
 	var i: int = players[current].pos
-	var def := Board.TILES[i]
+	var def := board.tiles[i]
 	match def.kind:
 		Board.Kind.CITY, Board.Kind.NET:
 			var o: int = tiles[i].owner
@@ -406,9 +492,15 @@ func _land() -> void:
 				phase = Phase.BUY
 				return
 			if o != current and not tiles[i].pawned:
-				_owe(current, o, rent(i), "Sewa %s" % def.name)
+				_owe(current, o, toll(current, i), "Sewa %s" % def.name)
+				takeover = i if quick() else -1
 		Board.Kind.FEE:
-			_owe(current, -1, def.fee, def.name)
+			if perk(current, "fee") > 0:
+				_owe(current, -1, def.fee, def.name)
+			else:
+				_log("%s bebas %s" % [players[current].name, def.name])
+		Board.Kind.HACKED when perk(current, "fee") == 0:
+			_log("%s kebal retasan" % players[current].name)
 		Board.Kind.HACKED:
 			_log("%s kena retas" % players[current].name)
 			_send_to_server(current)
@@ -465,28 +557,81 @@ func _draw_card(deck: String) -> bool:
 
 func rent(i: int) -> int:
 	var t := tiles[i]
-	var def := Board.TILES[i]
+	var def := board.tiles[i]
 	if t.owner < 0 or t.pawned:
 		return 0
 	if def.kind == Board.Kind.NET:
 		var n := 0
 		for k in Board.SIZE:
-			if Board.TILES[k].kind == Board.Kind.NET and tiles[k].owner == t.owner:
+			if board.tiles[k].kind == Board.Kind.NET and tiles[k].owner == t.owner:
 				n += 1
 		return Board.NET_RENT[n]
-	var r := Board.city_rent(i, t.level)
+	var r := board.city_rent(i, t.level)
 	# Kluster lengkap: sewa lahan kosong dua kali lipat.
 	if t.level == 0 and cluster_count(t.owner, def.cluster) == 3:
 		r *= 2
-	return r
+	return Board.percent(r, perk(t.owner, "rent_in"))
+
+
+## Sewa yang benar-benar dibayar pemain p, setelah kemampuan karakternya.
+func toll(p: int, i: int) -> int:
+	return Board.percent(rent(i), perk(p, "rent_out"))
 
 
 func cluster_count(p: int, cluster: int) -> int:
 	var n := 0
-	for i in Board.cluster_tiles(cluster):
+	for i in board.cluster_tiles(cluster):
 		if tiles[i].owner == p:
 			n += 1
 	return n
+
+
+# --- Menang cepat ----------------------------------------------------------
+
+## Kota yang tergadai tidak dihitung.
+func holds(p: int, i: int) -> bool:
+	return tiles[i].owner == p and not tiles[i].pawned
+
+
+func full_clusters(p: int) -> Array[int]:
+	var out: Array[int] = []
+	for c in Board.CLUSTERS.size():
+		var list := board.cluster_tiles(c)
+		if not list.is_empty() and list.all(func(i: int) -> bool: return holds(p, i)):
+			out.append(c)
+	return out
+
+
+## Kota yang membuat pemain p langsung menang bila didapatkannya.
+func winning_tiles(p: int) -> Array[int]:
+	var out: Array[int] = []
+	if not quick() or players[p].out:
+		return out
+	var full := full_clusters(p).size()
+	for i in Board.SIZE:
+		if board.tiles[i].kind != Board.Kind.CITY or holds(p, i):
+			continue
+		var missing := func(list: Array[int]) -> bool:
+			return list.all(func(k: int) -> bool: return k == i or holds(p, k))
+		var side: Array[int] = []
+		for s in Board.SIDES.size():
+			if i >= Board.SIDES[s].x and i <= Board.SIDES[s].y:
+				side = board.side_cities(s)
+		if (full == WIN_CLUSTERS - 1 and missing.call(board.cluster_tiles(board.tiles[i].cluster))) or missing.call(side):
+			out.append(i)
+	return out
+
+
+func _check_quick_win(p: int) -> void:
+	if not quick() or phase == Phase.OVER:
+		return
+	if full_clusters(p).size() >= WIN_CLUSTERS:
+		_finish(p, "Menguasai %d warna" % WIN_CLUSTERS)
+		return
+	for s in Board.SIDES.size():
+		if board.side_cities(s).all(func(i: int) -> bool: return holds(p, i)):
+			_finish(p, "Menguasai satu sisi papan")
+			return
 
 
 func net_worth(p: int) -> int:
@@ -495,8 +640,8 @@ func net_worth(p: int) -> int:
 	var w: int = players[p].cash
 	for i in Board.SIZE:
 		if tiles[i].owner == p:
-			w += Board.pawn_value(i) if tiles[i].pawned else Board.price(i)
-			w += tiles[i].level * Board.build_cost(i)
+			w += board.pawn_value(i) if tiles[i].pawned else board.price(i)
+			w += tiles[i].level * board.build_cost(i)
 	return w
 
 
@@ -505,9 +650,9 @@ func raisable(p: int) -> int:
 	var w: int = players[p].cash
 	for i in Board.SIZE:
 		if tiles[i].owner == p:
-			w += tiles[i].level * (Board.build_cost(i) / 2)
+			w += tiles[i].level * (board.build_cost(i) / 2)
 			if not tiles[i].pawned:
-				w += Board.pawn_value(i)
+				w += board.pawn_value(i)
 	return w
 
 
@@ -540,7 +685,7 @@ func _bankrupt(p: int, creditor: int) -> void:
 		if tiles[i].owner != p:
 			continue
 		if tiles[i].level > 0:
-			players[p].cash += tiles[i].level * (Board.build_cost(i) / 2)
+			players[p].cash += tiles[i].level * (board.build_cost(i) / 2)
 			tiles[i].level = 0
 		tiles[i].owner = creditor
 		if creditor < 0:
@@ -557,6 +702,8 @@ func _bankrupt(p: int, creditor: int) -> void:
 	var left := alive()
 	if left.size() == 1:
 		_finish(left[0], "Pemain terakhir yang bertahan")
+	elif creditor >= 0:
+		_check_quick_win(creditor)
 
 
 func _finish_by_wealth() -> void:
@@ -591,7 +738,8 @@ func _finish(p: int, reason: String) -> void:
 func _give_tile(i: int, p: int) -> void:
 	tiles[i].owner = p
 	_emit({"t": "own", "tile": i})
-	_log("%s memiliki %s" % [players[p].name, Board.TILES[i].name])
+	_log("%s memiliki %s" % [players[p].name, board.tiles[i].name])
+	_check_quick_win(p)
 
 
 func _cash(from: int, to: int, amount: int) -> void:
@@ -621,20 +769,30 @@ static func money(v: int) -> String:
 
 # --- Simpan & muat ---------------------------------------------------------
 
-const _SAVED: Array[String] = ["players", "tiles", "decks", "phase", "current", "round_no",
+const _SAVED: Array[String] = ["mode", "players", "tiles", "decks", "phase", "current", "round_no",
 	"round_limit", "doubles", "can_reroll", "built_this_turn", "trade_used", "auction",
-	"trade", "payments", "rolls", "winner", "end_reason"]
+	"trade", "takeover", "payments", "rolls", "winner", "end_reason"]
 
 
 func to_dict() -> Dictionary:
-	var d := {"v": 1, "seed": rng.seed_hex, "counter": rng.counter}
+	var d := {"v": 2, "seed": rng.seed_hex, "counter": rng.counter}
 	for key in _SAVED:
 		d[key] = get(key)
 	return d.duplicate(true)
 
 
+## Simpanan versi 0.4 hanya mengenal aturan Klasik.
+static func _upgrade(d: Dictionary) -> void:
+	d.merge({"mode": Board.CLASSIC, "takeover": -1})
+	for pl in d.players:
+		pl.char = pl.token
+	d.v = 2
+
+
 static func from_dict(d: Dictionary) -> RintisGame:
-	if d.get("v", 0) != 1:
+	if d.get("v", 0) == 1:
+		_upgrade(d)
+	if d.get("v", 0) != 2:
 		return null
 	var g := RintisGame.new()
 	g.rng = FairRandom.new(d.seed) if d.seed != "" else FairRandom.hidden(d.commitment)

@@ -1,23 +1,33 @@
 class_name SetupScreen
 extends Control
 
-signal start_pressed(setup: Array, round_limit: int)
+signal start_pressed(setup: Array, round_limit: int, game_mode: String)
 signal back_pressed
 
 const BOT_NAMES: Array[String] = ["Bot Sari", "Bot Bima", "Bot Laras", "Bot Raka"]
-const LIMITS := {15: "Singkat", 25: "Sedang", 0: "Sampai tuntas"}
+const LIMITS := {
+	Board.QUICK: {12: "Singkat", 20: "Sedang", 0: "Sampai tuntas"},
+	Board.CLASSIC: {15: "Singkat", 25: "Sedang", 0: "Sampai tuntas"},
+}
+const MODE_TEXT := {
+	Board.QUICK: ["Cepat", "zap", "Rebut kota lawan. Kuasai 3 warna atau satu sisi papan untuk langsung menang."],
+	Board.CLASSIC: ["Klasik", "scroll-text", "Lelang, tawar-menawar, dan gadai. Pemain terkaya yang menang."],
+}
 
 var mode: Array[String] = ["human", "bot", "bot", "off"]
 var names: Array[String] = ["Pemain 1", "Pemain 2", "Pemain 3", "Pemain 4"]
-var limit := 15
+var chars: Array[int] = [0, 1, 2, 3]
+var game_mode := Board.QUICK
+var limit := 20
 var _list: VBoxContainer
+var _footer := Ui.row(18)
 var _m: MarginContainer
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.13, 0.42, 0.62, 0.55)
+	dim.color = Color(0.2, 0.12, 0.07, 0.4)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(dim)
 	var m := MarginContainer.new()
@@ -30,8 +40,7 @@ func _ready() -> void:
 	var sheet := Ui.card(56, 36)
 	sheet.size_flags_vertical = SIZE_SHRINK_CENTER
 	m.add_child(sheet)
-	_list = Ui.col(20)
-	sheet.add_child(_list)
+	_list = Ui.fitted(sheet, _footer, 18)
 	_rebuild()
 	_fit()
 	resized.connect(_fit)
@@ -44,16 +53,22 @@ func _fit() -> void:
 
 
 func _rebuild() -> void:
-	for c in _list.get_children():
+	for c in _list.get_children() + _footer.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	_list.add_child(Ui.label("Siapa yang main?", 72, Ui.INK, 800))
-	_list.add_child(Ui.label("Teman bergantian memakai perangkat ini. Urutan main diacak saat mulai.", 34, Ui.INK_SOFT, 500, true))
+	_list.add_child(Ui.label("Teman bergantian memakai perangkat ini. Ketuk ikon untuk mengganti karakter.", 34, Ui.INK_SOFT, 500, true))
 	for i in 4:
 		_list.add_child(_player_row(i))
-	_list.add_child(Ui.label("Lama permainan", 48, Ui.INK, 800))
+	_list.add_child(Ui.label("Mode dan lama permainan", 44, Ui.INK, 800))
+	_list.add_child(mode_row(game_mode, func(x: String) -> void:
+		limit = same_limit(game_mode, x, limit)
+		game_mode = x
+		_rebuild()))
+	_list.add_child(Ui.label(MODE_TEXT[game_mode][2], 31, Ui.INK_SOFT, 500, true))
 	var h := Ui.row(18)
-	for l: int in LIMITS:
-		var text: String = LIMITS[l] + ("\n%d putaran" % l if l else "\ntanpa batas")
+	for l: int in LIMITS[game_mode]:
+		var text: String = LIMITS[game_mode][l] + ("\n%d putaran" % l if l else "\ntanpa batas")
 		var b := Ui.button(text, func() -> void:
 			limit = l
 			_rebuild(), "dark" if limit == l else "plain", "", 32)
@@ -61,37 +76,92 @@ func _rebuild() -> void:
 		h.add_child(b)
 	_list.add_child(h)
 	var ready_count := mode.filter(func(x: String) -> bool: return x != "off").size()
-	var bottom := Ui.row(18)
 	var back := Ui.button("Kembali", func() -> void: back_pressed.emit(), "plain")
 	back.size_flags_stretch_ratio = 0.5
-	bottom.add_child(back)
+	_footer.add_child(back)
 	var go := Ui.button("Mulai main" if ready_count > 1 else "Minimal 2 pemain", _start, "primary", "play", 44)
 	go.disabled = ready_count < 2
-	bottom.add_child(go)
-	_list.add_child(bottom)
+	_footer.add_child(go)
+
+
+static func mode_row(now: String, pick: Callable) -> Control:
+	var h := Ui.row(18)
+	for x in Board.MODES:
+		h.add_child(Ui.button(MODE_TEXT[x][0], pick.bind(x), "dark" if x == now else "plain", MODE_TEXT[x][1], 40))
+	return h
+
+
+## Pilihan lama permainan yang setara di mode lain.
+static func same_limit(from: String, to: String, l: int) -> int:
+	return LIMITS[to].keys()[LIMITS[from].keys().find(l)]
+
+
+## Lembar pilihan karakter. taken: karakter yang sudah dipakai pemain lain.
+static func character_sheet(now: int, taken: Array[int], color: Color, with_perk: bool, pick: Callable) -> Sheet:
+	var s := Sheet.new("Pilih karakter", "users", Ui.PURPLE, Color.WHITE)
+	s.body.add_child(Ui.label("Semua karakter gratis dan terbuka sejak awal." + ("" if with_perk else " Di mode Klasik kemampuannya tidak dipakai."), 32, Ui.INK_SOFT, 500, true))
+	for id in Characters.LIST.size():
+		var b := Button.new()
+		b.focus_mode = FOCUS_NONE
+		b.custom_minimum_size.y = 136
+		b.disabled = id in taken
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, Ui.box(Ui.SAND, 28, 0, 6, Ui.ORANGE if id == now else Ui.SAND))
+		var r := Ui.character_row(id, color, true)
+		r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 22)
+		r.modulate.a = 0.4 if id in taken else 1.0
+		b.add_child(r)
+		b.pressed.connect(func() -> void:
+			s.close()
+			pick.call(id))
+		s.body.add_child(b)
+	return s
+
+
+func _pick_character(i: int) -> void:
+	var taken: Array[int] = []
+	for k in 4:
+		if k != i and mode[k] == "human":
+			taken.append(chars[k])
+	add_child(character_sheet(chars[i], taken, Ui.PLAYER_COLORS[i], game_mode == Board.QUICK, func(id: int) -> void:
+		# Bot atau kursi kosong mengalah dan mengambil karakter yang ditinggalkan.
+		var other := chars.find(id)
+		if other >= 0:
+			chars[other] = chars[i]
+		chars[i] = id
+		_rebuild()))
 
 
 func _player_row(i: int) -> Control:
 	var off := mode[i] == "off"
-	var p := Ui.panel(Color("efe9de") if off else Ui.SAND, 40, 22)
+	var p := Ui.panel(Color(Ui.SAND, 0.5) if off else Ui.SAND, 36, 16)
 	var h := Ui.row(24)
 	p.add_child(h)
-	h.add_child(Ui.badge(Ui.PLAYER_ICONS[i], 104, Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0)))
+	var face := Ui.round_button(Ui.char_icon(chars[i]), Color(Ui.PLAYER_COLORS[i], 0.35 if off else 1.0), 112, _pick_character.bind(i))
+	face.size_flags_vertical = SIZE_SHRINK_CENTER
+	face.disabled = off
+	h.add_child(face)
+	var info := Ui.col(4)
+	info.size_flags_horizontal = SIZE_EXPAND_FILL
+	info.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(info)
 	if mode[i] == "human":
 		var e := Ui.line_edit(names[i])
 		e.text_changed.connect(func(t: String) -> void: names[i] = t)
-		h.add_child(e)
+		info.add_child(e)
 	else:
 		var l := Ui.label("Kosong" if off else BOT_NAMES[i], 40, Ui.INK_SOFT if off else Ui.INK, 800)
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
-		l.size_flags_vertical = SIZE_SHRINK_CENTER
-		h.add_child(l)
+		info.add_child(l)
+	if not off:
+		var perk: String = ": " + Characters.LIST[chars[i]].text if game_mode == Board.QUICK else ""
+		info.add_child(Ui.label(Characters.LIST[chars[i]].name + perk, 27, Ui.INK_SOFT, 500, true))
 	var next: String = {"human": "bot", "bot": "off", "off": "human"}[mode[i]]
 	var b := Ui.button({"human": "Orang", "bot": "Bot", "off": "Tambah"}[mode[i]], func() -> void:
 		mode[i] = next
 		_rebuild(), "dark" if mode[i] == "human" else "primary" if off else "warm", {"human": "user", "bot": "bot", "off": "plus"}[mode[i]], 34)
 	b.size_flags_horizontal = SIZE_SHRINK_END
-	b.custom_minimum_size = Vector2(270, 108)
+	b.custom_minimum_size = Vector2(230, 100)
 	h.add_child(b)
 	return p
 
@@ -102,5 +172,5 @@ func _start() -> void:
 	for i in 4:
 		if mode[i] != "off":
 			var n := BOT_NAMES[i] if mode[i] == "bot" else names[i].strip_edges()
-			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i})
-	start_pressed.emit(setup, limit)
+			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i, "char": chars[i]})
+	start_pressed.emit(setup, limit, game_mode)

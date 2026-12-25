@@ -5,22 +5,23 @@ extends SceneTree
 ## sah), hasilnya, dan sidik keadaan sesudahnya.
 
 const KINDS: Array[String] = ["roll", "pay_server", "use_pass", "buy", "decline", "bid", "pass_bid", "build",
-	"sell_level", "pawn", "redeem", "settle", "offer", "accept", "reject", "end_turn"]
+	"sell_level", "pawn", "redeem", "settle", "offer", "accept", "reject", "end_turn", "takeover", "skip_takeover"]
 
 
 func _init() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 7
 	var games := []
-	for k in 60:
+	for k in 120:
 		var n := 2 + k % 3
 		var wild := [0.0, 0.3, 0.7][k / 3 % 3] as float
 		var g := RintisGame.new()
 		var setup := []
 		for i in n:
-			setup.append({"name": "P%d" % i, "bot": i > 0, "token": i})
+			setup.append({"name": "P%d" % i, "bot": i > 0, "token": i, "char": (i * 5 + k) % Characters.LIST.size()})
 		var limit := [0, 15, 25][k % 3] as int
-		g.start(setup, limit, "paritas%d" % k)
+		var mode := Board.MODES[k / 9 % 2]
+		g.start(setup, limit, "paritas%d" % k, mode)
 		var steps := []
 		while g.phase != RintisGame.Phase.OVER and steps.size() < 1500:
 			var bot := Bot.choose(g)
@@ -29,7 +30,7 @@ func _init() -> void:
 				a = {"do": KINDS[r.randi() % KINDS.size()], "tile": r.randi() % Board.SIZE, "amount": r.randi_range(-5, 400)}
 			var ok := g.apply(a)
 			steps.append([bot, a, ok, _digest([g.to_dict(), g.take_events()])])
-		games.append({"players": n, "limit": limit, "seed": "paritas%d" % k, "steps": steps})
+		games.append({"mode": mode, "setup": setup, "limit": limit, "seed": "paritas%d" % k, "steps": steps})
 	DirAccess.make_dir_recursive_absolute("res://build")
 	FileAccess.open("res://build/parity.json", FileAccess.WRITE).store_string(JSON.stringify(games))
 	quit()

@@ -32,6 +32,7 @@ func _drive() -> void:
 		while main.room.room.get("seats", [null, null])[1] == null:
 			await process_frame
 		main.room.send({"t": "bot", "slot": 2})
+		main.room.send({"t": "limit", "limit": 12})
 		main.room.send({"t": "start"})
 	else:
 		while not FileAccess.file_exists(code_file) or FileAccess.get_file_as_string(code_file).length() < 6:

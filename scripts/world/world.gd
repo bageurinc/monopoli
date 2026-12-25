@@ -21,7 +21,12 @@ const MAX_PIXELS := 2.6e6
 const CAM_SMOOTH := 0.38
 const OVERVIEW_SIZE := 56.0
 
+const GROUND := Color("a7bd78")
+const PRICE := Color("b4541f")
+const PLATE := Color("f3e6cc")
+
 var game: RintisGame
+var map: Board
 var token_tile: Array[int] = []
 var highlight := -1:
 	set = _set_highlight
@@ -45,6 +50,11 @@ var _names: Array[Label3D] = []
 ## Ikon dan nama petak yang tidak bisa dibeli.
 var _marks: Array[Node3D] = []
 var _buildings: Array[MeshInstance3D] = []
+var _landmarks: Array[MeshInstance3D] = []
+var _plinths: Array[MeshInstance3D] = []
+var _band_icons: Array[Sprite3D] = []
+## Semua yang bergantung pada papan yang dipakai, diganti saat mode berubah.
+var _tiles_root: Node3D
 var _flags: Array[MeshInstance3D] = []
 var _dice: Array[MeshInstance3D] = []
 var _ring: MeshInstance3D
@@ -65,8 +75,7 @@ var _veil: ColorRect
 var _cuts := 0
 var _unveil: Tween
 var _menu_spin := true
-var _materials := {}
-var _startup_cache := {}
+var _building_cache := {}
 var _flag_cache := {}
 var _time := 0.0
 var _quality := 1.0
@@ -77,13 +86,14 @@ var _frame_time := -3.0
 func _ready() -> void:
 	_build_environment()
 	_build_scenery()
-	_build_tiles()
+	use_board(Board.of(Board.QUICK))
+	_build_markers()
 	_build_center()
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	add_child(layer)
 	_veil = ColorRect.new()
-	_veil.color = Color("8fdc6a", 0.0)
+	_veil.color = Color(GROUND, 0.0)
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_veil)
@@ -92,9 +102,9 @@ func _ready() -> void:
 	_apply_quality()
 	_orient_labels()
 	# Semua bangunan dibuat di awal supaya tidak tersendat di tengah permainan.
-	for level in 5:
+	for level in Board.MAX_LEVEL:
 		for cluster in Board.CLUSTERS.size():
-			_startup(level, cluster)
+			_building(level, cluster)
 	for k in 2:
 		var d := MeshInstance3D.new()
 		d.mesh = Models.die()
@@ -139,20 +149,20 @@ static func is_corner(i: int) -> bool:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("8fdc6a")
+	env.background_color = GROUND
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c9dcf5")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_color = Color("cfc6e6")
+	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 118, 0)
-	sun.light_color = Color("fff3da")
-	sun.light_energy = 0.68
+	sun.rotation_degrees = Vector3(-40, 122, 0)
+	sun.light_color = Color("ffd3a0")
+	sun.light_energy = 0.74
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.85
+	sun.shadow_opacity = 0.75
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 130
 	sun.shadow_bias = 0.05
@@ -175,32 +185,24 @@ func _build_scenery() -> void:
 	sm.shader = preload("res://scripts/world/water.gdshader")
 	sm.set_shader_parameter("island", ISLAND)
 	sm.set_shader_parameter("land", LAND)
+	sm.set_shader_parameter("paper", preload("res://assets/paper/paper.png"))
 	sea.material_override = sm
 	add_child(sea)
 
 	var k := MeshKit.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
-	# Pulau: badan tebal, trotoar, lalu tanggul kecil berselang-seling.
-	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b9ad95"), Color("cdbfa4"))
-	var n := 0
+	# Pulau: badan tebal, trotoar, lalu pita batik di tepinya.
+	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("dcc9a3"))
 	for side in [-1.0, 1.0]:
-		var x := -ISLAND.x + 0.25
-		while x < ISLAND.x:
-			k.box(Vector3(x, -0.1, side * (ISLAND.y - 0.2)), Vector3(0.9, 0.34, 0.4), RED_WHITE[n % 2])
-			x += 0.96
-			n += 1
-		var z := -ISLAND.y + 0.7
-		while z < ISLAND.y - 0.4:
-			k.box(Vector3(side * (ISLAND.x - 0.2), -0.1, z), Vector3(0.4, 0.34, 0.9), RED_WHITE[n % 2])
-			z += 0.96
-			n += 1
+		_batik(Vector3(0, -0.05, side * (ISLAND.y - 0.3)), Vector2(ISLAND.x * 2, 0.6))
+		_batik(Vector3(side * (ISLAND.x - 0.3), -0.05, 0), Vector2(0.6, ISLAND.y * 2 - 1.2))
 	# Daratan mengelilingi laut.
 	var far := 90.0
-	var g := Color("9be36a")
+	var g := GROUND
 	for side in [-1.0, 1.0]:
-		k.box(Vector3(0, -1.5, side * (LAND.y + far / 2)), Vector3(far * 2 + LAND.x * 2, 1.0, far), Color("e9d79a"), g)
-		k.box(Vector3(side * (LAND.x + far / 2), -1.5, 0), Vector3(far, 1.0, LAND.y * 2), Color("e9d79a"), g)
+		k.box(Vector3(0, -1.5, side * (LAND.y + far / 2)), Vector3(far * 2 + LAND.x * 2, 1.0, far), Color("dcc89a"), g)
+		k.box(Vector3(side * (LAND.x + far / 2), -1.5, 0), Vector3(far, 1.0, LAND.y * 2), Color("dcc89a"), g)
 	for j in 330:
 		var p := Vector3(rng.randf_range(-LAND.x - 32, LAND.x + 32), -0.5, rng.randf_range(-LAND.y - 32, LAND.y + 32))
 		var out := maxf(absf(p.x) - LAND.x, absf(p.z) - LAND.y)
@@ -208,17 +210,17 @@ func _build_scenery() -> void:
 			continue
 		var s := rng.randf_range(1.0, 2.0)
 		match rng.randi() % 7:
-			0, 1, 2: k.pine(p, s * 1.5, [Color("2f9e6e"), Color("3bb07a"), Color("278a63")][rng.randi() % 3])
+			0, 1, 2: k.pine(p, s * 1.5, [Color("5b8a62"), Color("6d9a6a"), Color("4f7d5c")][rng.randi() % 3])
 			3: k.palm(p, s * 1.7)
 			4: k.rock(p, s * 1.8)
 			5: k.tree(p, s * 1.4)
-			6: k.dome(p, s * 0.7, Color("6fcf52"), 0.6, false, 7)
+			6: k.dome(p, s * 0.7, Color("a3b872"), 0.6, false, 7)
 	# Sawah terasering dan gunung.
 	for c: Vector3 in [Vector3(-LAND.x - 13, -0.5, 10), Vector3(LAND.x + 13, -0.5, -12), Vector3(8, -0.5, -LAND.y - 13), Vector3(-6, -0.5, LAND.y + 14)]:
 		for j in 6:
-			k.cyl(c + Vector3(j * 0.35, j * 0.55, 0), 7.0 - j * 1.1, 0.55, Color("7cc94e") if j % 2 else Color("b5e067"), 11)
+			k.cyl(c + Vector3(j * 0.35, j * 0.55, 0), 7.0 - j * 1.1, 0.55, Color("a5b96c") if j % 2 else Color("d3d695"), 11)
 	for c: Vector3 in [Vector3(-LAND.x - 26, -1, -16), Vector3(LAND.x + 28, -1, 18), Vector3(-14, -1, -LAND.y - 28), Vector3(18, -1, LAND.y + 30)]:
-		k.lathe(c, [Vector2(11, 0), Vector2(6, 7), Vector2(2.4, 12)], 8, Color("5f9fb0"))
+		k.lathe(c, [Vector2(11, 0), Vector2(6, 7), Vector2(2.4, 12)], 8, Color("8fa3a0"))
 		k.lathe(c, [Vector2(2.4, 12), Vector2(1.2, 13.4), Vector2(0.6, 12.8), Vector2(0, 12.8)], 8, Color("ffffff"))
 	add_child(k.node())
 	# Perahu di laut.
@@ -231,50 +233,75 @@ func _build_scenery() -> void:
 		add_child(node)
 
 
-const RED_WHITE: Array[Color] = [Color("f0675a"), Color("fff8ec")]
+## Pita batik kawung mendatar.
+func _batik(pos: Vector3, size: Vector2, cloth := Color("5a3a22"), thread := Color("eccf9c")) -> void:
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	m.mesh = pm
+	m.position = pos
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/world/batik.gdshader")
+	mat.set_shader_parameter("motif", preload("res://assets/paper/batik_kawung.svg"))
+	mat.set_shader_parameter("cloth", cloth)
+	mat.set_shader_parameter("thread", thread)
+	mat.set_shader_parameter("size", minf(size.x, size.y))
+	m.material_override = mat
+	add_child(m)
+
+
+## Menata ulang petak bila papannya berbeda dari yang sedang tampil.
+func use_board(board: Board) -> void:
+	if map == board:
+		return
+	map = board
+	_levels.clear()
+	if _tiles_root:
+		_tiles_root.queue_free()
+	_tiles_root = Node3D.new()
+	add_child(_tiles_root)
+	for list: Array in [_plates, _signs, _names, _marks, _buildings, _landmarks, _plinths, _band_icons, _flags]:
+		list.clear()
+	_build_tiles()
+	_orient_labels()
 
 
 func _build_tiles() -> void:
 	var road := MeshKit.new()
+	var plate_kit := MeshKit.new()
+	plate_kit.box(Vector3(0, -0.08, 0), Vector3(T - 0.08, 0.16, T - 0.08), Color.WHITE)
+	var plate_mesh := plate_kit.mesh()
 	for i in Board.SIZE:
 		var pos := tile_pos(i)
 		var yaw := side_yaw(i)
-		var def := Board.TILES[i]
+		var def := map.tiles[i]
 		var frame := Node3D.new()
 		frame.position = pos
 		frame.rotation.y = yaw
-		add_child(frame)
+		_tiles_root.add_child(frame)
 		# Pelat petak; warnanya berubah saat dimiliki.
 		var plate := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(T - 0.08, 0.16, T - 0.08)
-		plate.mesh = bm
-		plate.position.y = 0.0
+		plate.mesh = plate_mesh
 		plate.material_override = _flat(_plate_color(i))
 		frame.add_child(plate)
 		_plates.append(plate)
 		road.at(pos, yaw)
-		if Board.is_ownable(i):
+		if map.is_ownable(i):
 			# Pita kluster di sisi luar petak.
-			road.box(Vector3(0, 0.05, -T / 2 + 0.24), Vector3(T - 0.08, 0.05, 0.4), Board.tile_color(i).lightened(0.12))
-			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Color.WHITE, 1.95))
-			var price := _text(frame, "%d jt" % def.price, Vector3(0, 0.11, 0.42), 74, Ui.MANGO, 1.8)
+			road.box(Vector3(0, 0.05, -T / 2 + 0.24), Vector3(T - 0.08, 0.05, 0.4), map.tile_color(i))
+			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.115, -T / 2 + 0.24), 0.36)
+			_band_icons.append(mark)
+			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Ui.INK, 1.95))
+			var price := _text(frame, "%d jt" % def.price, Vector3(0, 0.11, 0.42), 74, PRICE, 1.8)
 			_signs.append(price)
 		else:
 			_names.append(null)
 			_signs.append(null)
-			var icon := Sprite3D.new()
-			icon.texture = Ui.icon(def.icon)
-			icon.axis = Vector3.AXIS_Y
-			icon.pixel_size = 1.35 / 96
-			icon.position = Vector3(0, 0.1, -0.18)
-			icon.modulate = Color.WHITE
-			frame.add_child(icon)
-			_marks.append(icon)
+			_marks.append(_icon(frame, def.icon, Vector3(0, 0.1, -0.18), 1.35))
 			_marks.append(_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 2.0))
 		# Lahan di luar petak.
 		var lot := MeshInstance3D.new()
-		lot.mesh = Models.landmark(i)
+		lot.mesh = Models.landmark(def.name)
 		if is_corner(i):
 			# Sudut menghadap diagonal ke dalam papan.
 			lot.position = Vector3(-T / 2 - 1.55, 0, -T / 2 - 1.55)
@@ -283,14 +310,21 @@ func _build_tiles() -> void:
 		else:
 			lot.position = Vector3(0, 0, -T / 2 - 0.92)
 			lot.scale = Vector3.ONE * 1.02
-			road.box(Vector3(0, -0.06, -T / 2 - DEPTH / 2), Vector3(T - 0.12, 0.08, DEPTH - 0.1), Color("e3d5b8"))
+			road.box(Vector3(0, -0.06, -T / 2 - DEPTH / 2), Vector3(T - 0.12, 0.08, DEPTH - 0.1), Color("e8d9b6"))
 		frame.add_child(lot)
+		_landmarks.append(lot)
+		var base := MeshInstance3D.new()
+		base.position = lot.position
+		base.visible = false
+		frame.add_child(base)
+		_plinths.append(base)
 		var b := MeshInstance3D.new()
 		b.position = Vector3(0, 0, -T / 2 - 2.68)
 		frame.add_child(b)
 		_buildings.append(b)
 		if def.kind == Board.Kind.CITY:
-			b.mesh = _startup(0, def.cluster)
+			base.mesh = Models.plinth(map.tile_color(i))
+			_show_level(i, 0)
 		elif not is_corner(i):
 			road.tree(Vector3(-0.55, 0, -T / 2 - 2.6), 1.2)
 			road.pine(Vector3(0.4, 0, -T / 2 - 2.9), 1.1)
@@ -300,7 +334,10 @@ func _build_tiles() -> void:
 		frame.add_child(f)
 		_flags.append(f)
 	road.home()
-	add_child(road.node())
+	_tiles_root.add_child(road.node())
+
+
+func _build_markers() -> void:
 	_ring = MeshInstance3D.new()
 	var k := MeshKit.new()
 	for s in [-1.0, 1.0]:
@@ -322,33 +359,33 @@ func _build_center() -> void:
 	var k := MeshKit.new()
 	var w := 5 * T
 	var d := 9 * T
-	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("dccfb3"))
+	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("e6d6b2"))
 	for s in [-1.0, 1.0]:
 		for t in [-1.0, 1.0]:
-			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("9bdc66"))
-			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(4.1, 0.07, 6.8), Color("fffaf0"))
+			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("9dba6b"))
+			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(4.1, 0.07, 6.8), Color("f8efdc"))
 	# Ubin melingkar mengelilingi roket.
-	k.cyl(Vector3(0, 0.0, 0), 3.9, 0.07, Color("fffaf0"), 24)
-	k.cyl(Vector3(0, 0.02, 0), 3.6, 0.07, Color("f4a259"), 24)
-	k.cyl(Vector3(0, 0.04, 0), 2.9, 0.07, Color("fff3d6"), 24)
+	k.cyl(Vector3(0, 0.0, 0), 3.9, 0.07, Color("f8efdc"), 24)
+	k.cyl(Vector3(0, 0.02, 0), 3.6, 0.07, Color("d98e4a"), 24)
+	k.cyl(Vector3(0, 0.04, 0), 2.9, 0.07, Color("f6e8c8"), 24)
 	for a in 8:
 		k.at(Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * 3.25, -a * TAU / 8)
-		k.box(Vector3(0, 0.05, 0), Vector3(0.35, 0.08, 0.9), Color("e4533c"))
+		k.box(Vector3(0, 0.05, 0), Vector3(0.35, 0.08, 0.9), Color("c8553d"))
 	k.home()
 	# Panggung dan roket.
 	k.cyl(Vector3.ZERO, 1.9, 0.45, Color("cfc8ba"), 16)
 	k.cyl(Vector3(0, 0.45, 0), 1.45, 0.3, Color("fbf6ec"), 16)
 	k.lathe(Vector3(0, 1.25, 0), [Vector2(0, 0), Vector2(0.62, 0), Vector2(0.95, 1.2), Vector2(0.85, 2.6), Vector2(0.45, 3.6)], 14, Color("fbf6ec"))
-	k.lathe(Vector3(0, 4.7, 0), [Vector2(0.52, 0), Vector2(0.3, 0.75), Vector2(0, 1.25)], 14, Color("e4533c"))
-	k.cyl(Vector3(0, 2.2, 0), 0.99, 0.3, Color("ffc93c"), 14)
+	k.lathe(Vector3(0, 4.7, 0), [Vector2(0.52, 0), Vector2(0.3, 0.75), Vector2(0, 1.25)], 14, Color("c8553d"))
+	k.cyl(Vector3(0, 2.2, 0), 0.99, 0.3, Color("e9a23b"), 14)
 	for a in 4:
 		k.at(Vector3.ZERO, a * PI / 2 + PI / 4)
-		k.box(Vector3(0, 0.7, 1.15), Vector3(0.2, 1.7, 0.9), Color("e4533c"))
-		k.hip(Vector3(0, 2.4, 0.9), Vector3(0.2, 0.7, 0.5), Color("e4533c"), 0.2)
+		k.box(Vector3(0, 0.7, 1.15), Vector3(0.2, 1.7, 0.9), Color("c8553d"))
+		k.hip(Vector3(0, 2.4, 0.9), Vector3(0.2, 0.7, 0.5), Color("c8553d"), 0.2)
 		k.home()
 		k.at(Vector3.ZERO, a * PI / 2)
-		k.dome(Vector3(0, 3.1, 0.78), 0.36, Color("ffc93c"), 1.0, true, 9)
-		k.dome(Vector3(0, 3.16, 0.88), 0.3, Color("7fd4f5"), 1.0, true, 9)
+		k.dome(Vector3(0, 3.1, 0.78), 0.36, Color("e9a23b"), 1.0, true, 9)
+		k.dome(Vector3(0, 3.16, 0.88), 0.3, Color("86bfc9"), 1.0, true, 9)
 	k.home()
 	for a in 9:
 		var p := Vector3(cos(a * 0.7), 0, sin(a * 0.7)) * 1.55
@@ -357,24 +394,24 @@ func _build_center() -> void:
 	for t in [-1.0, 1.0]:
 		var c := Vector3(-1.85 * t, 0, 6.0 * t)
 		k.cyl(c, 1.35, 0.26, Color("cfc8ba"), 14)
-		k.cyl(c + Vector3(0, 0.1, 0), 1.15, 0.18, Color("49c6e8"), 14)
+		k.cyl(c + Vector3(0, 0.1, 0), 1.15, 0.18, Color("5fb0bd"), 14)
 		k.cyl(c, 0.3, 0.7, Color("fbf6ec"), 8)
 		k.cyl(c + Vector3(0, 0.7, 0), 0.55, 0.1, Color("fbf6ec"), 10)
-		k.dome(c + Vector3(0, 0.75, 0), 0.32, Color("bdf0fb"), 1.3, false, 8)
+		k.dome(c + Vector3(0, 0.75, 0), 0.32, Color("cfe6e2"), 1.3, false, 8)
 		for a in 4:
-			k.dome(c + Vector3(cos(a * 1.6), 0.27, sin(a * 1.6)) * 0.85 + Vector3(0, 0.1, 0), 0.13, Color("f58fb6"), 0.8, false, 5)
+			k.dome(c + Vector3(cos(a * 1.6), 0.27, sin(a * 1.6)) * 0.85 + Vector3(0, 0.1, 0), 0.13, Color("e07a9b"), 0.8, false, 5)
 		# Beringin besar.
 		var b := Vector3(1.85 * t, 0.1, 5.6 * t)
 		k.cyl(b, 0.35, 1.2, Color("8a5a34"), 7, 0.25)
-		k.dome(b + Vector3(0, 0.95, 0), 1.3, Color("4fae48"), 0.72, true, 10)
-		k.dome(b + Vector3(0.6, 1.45, 0.3), 0.85, Color("6bc455"), 0.8, true, 9)
-		k.dome(b + Vector3(-0.7, 1.2, -0.2), 0.8, Color("5cb544"), 0.8, true, 9)
+		k.dome(b + Vector3(0, 0.95, 0), 1.3, Color("6f9f45"), 0.72, true, 10)
+		k.dome(b + Vector3(0.6, 1.45, 0.3), 0.85, Color("86b257"), 0.8, true, 9)
+		k.dome(b + Vector3(-0.7, 1.2, -0.2), 0.8, Color("7aa84c"), 0.8, true, 9)
 		k.box(b + Vector3(0, -0.02, 1.6 * t), Vector3(1.1, 0.3, 0.35), Color("a8733f"))
-		_cart(k, Vector3(2.8 * t, 0.06, 2.9 * t), Color("3f8fd2") if t > 0 else Color("e4533c"))
-		_cart(k, Vector3(-2.7 * t, 0.12, 3.3 * t), Color("ffb938") if t > 0 else Color("a45fd6"))
+		_cart(k, Vector3(2.8 * t, 0.06, 2.9 * t), Color("2a6f97") if t > 0 else Color("c8553d"))
+		_cart(k, Vector3(-2.7 * t, 0.12, 3.3 * t), Color("e9a23b") if t > 0 else Color("7b4b94"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var shirts: Array[Color] = [Color("e4533c"), Color("3f8fd2"), Color("ffc93c"), Color("a45fd6"), Color("35a98c"), Color("f58fb6")]
+	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
 	for j in 26:
 		var a := rng.randf() * TAU
 		var p := Vector3(cos(a) * rng.randf_range(2.3, 3.4), 0.1, sin(a) * rng.randf_range(2.3, 7.4))
@@ -388,23 +425,36 @@ func _build_center() -> void:
 	# Semak bunga rendah di tepi taman, tidak menghalangi dadu.
 	for j in 40:
 		var s := -1.0 if j % 2 else 1.0
-		k.dome(Vector3(s * 4.75, 0.1, -9.0 + j * 0.46), 0.17, shirts[j % 6] if j % 3 else Color("5cb544"), 0.8, false, 6)
+		k.dome(Vector3(s * 4.75, 0.1, -9.0 + j * 0.46), 0.17, shirts[j % 6] if j % 3 else Color("7aa84c"), 0.8, false, 6)
 	add_child(k.node())
-	var title := _text(self, "PETAK RINTIS", Vector3(0, 0.02, 9.3), 150, Color("e4533c"), 9.0)
+	for side in [-1.0, 1.0]:
+		_batik(Vector3(0, 0.05, side * (d / 2 - 0.35)), Vector2(w - 0.1, 0.5), Color("9c3f2c"))
+		_batik(Vector3(side * (w / 2 - 0.35), 0.05, 0), Vector2(0.5, d - 1.2), Color("9c3f2c"))
+	var title := _text(self, "PETAK RINTIS", Vector3(0, 0.02, 9.3), 150, Color("c8553d"), 9.0)
 	title.rotation = Vector3(-PI / 2, 0, 0)
 
 
 func _cart(k: MeshKit, p: Vector3, color: Color) -> void:
 	k.at(p, p.x, 1.25)
 	k.box(Vector3(0, 0.18, 0), Vector3(0.9, 0.42, 0.5), color)
-	k.box(Vector3(0, 0.6, 0), Vector3(0.7, 0.28, 0.36), Color("d8f3fb"))
+	k.box(Vector3(0, 0.6, 0), Vector3(0.7, 0.28, 0.36), Color("dbe9e2"))
 	for x in [-0.4, 0.4]:
 		k.box(Vector3(x, 0.6, 0), Vector3(0.05, 0.6, 0.05), Models.WOOD)
 		k.cyl(Vector3(x * 0.6, 0.0, 0.26), 0.14, 0.2, Models.DARK, 8)
 	for j in 5:
-		k.box(Vector3(-0.44 + j * 0.22, 1.2, 0), Vector3(0.22, 0.08, 0.75), color if j % 2 else Color("fffaf0"))
+		k.box(Vector3(-0.44 + j * 0.22, 1.2, 0), Vector3(0.22, 0.08, 0.75), color if j % 2 else Color("f8efdc"))
 	k.person(Vector3(0.75, 0, 0), color)
 	k.home()
+
+
+func _icon(parent: Node3D, icon_name: String, pos: Vector3, size: float) -> Sprite3D:
+	var icon := Sprite3D.new()
+	icon.texture = Ui.icon(icon_name)
+	icon.axis = Vector3.AXIS_Y
+	icon.pixel_size = size / 96
+	icon.position = pos
+	parent.add_child(icon)
+	return icon
 
 
 func _text(parent: Node3D, text: String, pos: Vector3, fs: int, color: Color, max_w: float) -> Label3D:
@@ -424,38 +474,43 @@ func _text(parent: Node3D, text: String, pos: Vector3, fs: int, color: Color, ma
 	return l
 
 
-func _flat(color: Color) -> StandardMaterial3D:
-	if not _materials.has(color):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.metallic_specular = 0.0
-		m.roughness = 1.0
-		_materials[color] = m
-	return _materials[color]
+func _flat(color: Color) -> ShaderMaterial:
+	return MeshKit.material(color)
 
 
-func _startup(level: int, cluster: int) -> ArrayMesh:
+func _building(level: int, cluster: int) -> ArrayMesh:
 	var key := level * 10 + cluster
-	if not _startup_cache.has(key):
-		_startup_cache[key] = Models.startup(level, Board.CLUSTERS[cluster].color)
-	return _startup_cache[key]
+	if not _building_cache.has(key):
+		_building_cache[key] = Models.building(level, Board.CLUSTERS[cluster].color)
+	return _building_cache[key]
+
+
+## Landmark kota berupa maket polos sampai pemiliknya membangunnya.
+func _show_level(i: int, level: int) -> void:
+	var done := level >= Board.MAX_LEVEL
+	_buildings[i].mesh = _building(mini(level, Board.MAX_LEVEL - 1), map.tiles[i].cluster)
+	_landmarks[i].material_override = null if done else MeshKit.material(Color.WHITE, true)
+	_landmarks[i].position.y = 0.18 if done else 0.0
+	_landmarks[i].scale = Vector3.ONE * (1.12 if done else 0.95)
+	_plinths[i].visible = done
 
 
 func _plate_color(i: int) -> Color:
-	match Board.TILES[i].kind:
-		Board.Kind.START: return Color("35b46a")
-		Board.Kind.SERVER: return Color("7a68c9")
-		Board.Kind.REST: return Color("a8663a")
-		Board.Kind.HACKED: return Color("e4533c")
-		Board.Kind.FEE: return Color("8f7ae0")
-		Board.Kind.CARD: return Color("4aa8ea") if Board.TILES[i].deck == "inovasi" else Color("f5a623")
-	return Color("46566b")
+	match map.tiles[i].kind:
+		Board.Kind.START: return Color("5b8e3e")
+		Board.Kind.SERVER: return Color("6a5a9c")
+		Board.Kind.REST: return Color("9a6238")
+		Board.Kind.HACKED: return Color("b8442f")
+		Board.Kind.FEE: return Color("7d6bab")
+		Board.Kind.CARD: return Color("2f86ad") if map.tiles[i].deck == "inovasi" else Color("dd8f27")
+	return PLATE
 
 
 # --- Keadaan permainan -----------------------------------------------------
 
 func setup(g: RintisGame) -> void:
 	game = g
+	use_board(g.board)
 	for t in _tokens:
 		t.queue_free()
 	_tokens.clear()
@@ -464,8 +519,8 @@ func setup(g: RintisGame) -> void:
 		token_tile.append(p.pos)
 	for p in g.players.size():
 		var m := MeshInstance3D.new()
-		m.mesh = Models.token(g.players[p].token, Ui.PLAYER_COLORS[g.players[p].token])
-		m.scale = Vector3.ONE * 1.15
+		m.mesh = Models.token(g.players[p].char, Ui.PLAYER_COLORS[g.players[p].token])
+		m.scale = Vector3.ONE * _piece()
 		add_child(m)
 		_tokens.append(m)
 	for p in _tokens.size():
@@ -495,17 +550,19 @@ func show_menu() -> void:
 	for i in Board.SIZE:
 		_flags[i].visible = false
 		_plates[i].material_override = _flat(_plate_color(i))
-		if Board.TILES[i].kind == Board.Kind.CITY:
-			_buildings[i].mesh = _startup((i * 7) % 5, Board.TILES[i].cluster)
+		if map.tiles[i].kind == Board.Kind.CITY:
+			_show_level(i, (i * 7) % 5)
 		if _signs[i]:
-			_signs[i].text = "%d jt" % Board.TILES[i].price
+			_names[i].modulate = Ui.INK
+			_signs[i].modulate = PRICE
+			_signs[i].text = "%d jt" % map.tiles[i].price
 
 
 func sync_tile(i: int, animate := true) -> void:
-	if not Board.is_ownable(i):
+	if not map.is_ownable(i):
 		return
 	var t := game.tiles[i]
-	var def := Board.TILES[i]
+	var def := map.tiles[i]
 	var color := _plate_color(i)
 	if t.owner >= 0:
 		var pc := Ui.PLAYER_COLORS[game.players[t.owner].token]
@@ -513,24 +570,77 @@ func sync_tile(i: int, animate := true) -> void:
 		if not _flag_cache.has(pc):
 			_flag_cache[pc] = Models.flag(pc)
 		_flags[i].mesh = _flag_cache[pc]
-	_names[i].modulate = Color.WHITE if t.owner < 0 or t.pawned else Ui.INK
-	_signs[i].modulate = Ui.MANGO if t.owner < 0 else (Color.WHITE if t.pawned else Ui.INK)
+	_names[i].modulate = Color.WHITE if t.pawned else Ui.INK
+	_signs[i].modulate = PRICE if t.owner < 0 else (Color.WHITE if t.pawned else Ui.INK)
 	_signs[i].text = "%d jt" % def.price if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
 	_flags[i].visible = t.owner >= 0
 	_plates[i].material_override = _flat(color)
 	if def.kind == Board.Kind.CITY:
-		var m := _startup(t.level, def.cluster)
-		if _buildings[i].mesh != m:
-			_buildings[i].mesh = m
-			if animate:
-				_buildings[i].scale = Vector3(1, 0.05, 1)
-				create_tween().tween_property(_buildings[i], "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		var old: int = _levels.get(i, 0)
+		_levels[i] = t.level
+		_show_level(i, t.level)
+		if animate and old != t.level:
+			var node := _landmarks[i] if t.level == Board.MAX_LEVEL else _buildings[i]
+			var full := node.scale
+			node.scale = Vector3(full.x, 0.05, full.z)
+			create_tween().tween_property(node, "scale", full, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+			if t.level > old:
+				_scraps(node.global_position + Vector3(0, 0.4, 0), map.tile_color(i))
+
+
+var _levels := {}
+
+
+## Serpihan kertas saat bangunan berdiri.
+func _scraps(pos: Vector3, color: Color) -> void:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.2, 0.13)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = mat
+	p.mesh = q
+	p.amount = 26
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = 1.1
+	p.direction = Vector3.UP
+	p.spread = 55
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 6.0
+	p.gravity = Vector3(0, -9, 0)
+	p.particle_flag_rotate_y = true
+	p.angle_max = 360
+	p.angular_velocity_max = 500
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array([0.0, 0.33, 0.66])
+	g.colors = PackedColorArray([color, PLATE, Ui.MANGO])
+	p.color_initial_ramp = g
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## Bendera lama roboh, lalu bendera pemilik baru berdiri.
+func swap_flag(i: int) -> void:
+	var tw := create_tween()
+	tw.tween_property(_flags[i], "rotation:x", -PI / 2, 0.25).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	tw.tween_callback(func() -> void:
+		sync_tile(i, false)
+		_flags[i].rotation.x = 0.0
+		_flags[i].scale = Vector3(1, 0.05, 1))
+	tw.tween_property(_flags[i], "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tw.finished
 
 
 ## Sewa tiap petak bisa berubah saat kluster berpindah tangan.
 func refresh_rents() -> void:
 	for i in Board.SIZE:
-		if Board.is_ownable(i) and game.tiles[i].owner >= 0:
+		if map.is_ownable(i) and game.tiles[i].owner >= 0:
 			sync_tile(i, false)
 
 
@@ -613,8 +723,12 @@ func _whole() -> bool:
 	return overview or still
 
 
-## Bidak dan dadu dibesarkan saat seluruh papan terlihat.
+## Bidak dibesarkan saat seluruh papan terlihat.
 func _piece() -> float:
+	return 1.6 if _whole() else 1.38
+
+
+func _die_size() -> float:
 	return 1.4 if _whole() else 1.15
 
 
@@ -692,7 +806,7 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 	var tws: Array[Tween] = []
 	for k in 2:
 		var die := _dice[k]
-		var to := mid + side * Vector3((k - 0.5) * 1.52 * _piece(), 0.626 * _piece(), 0.35 * k)
+		var to := mid + side * Vector3((k - 0.5) * 1.52 * _die_size(), 0.626 * _die_size(), 0.35 * k)
 		var from := to + side * Vector3(-2.5 + k, 6.5, 4.0)
 		var final := Basis(Vector3.UP, (_map_yaw() if _whole() else CAM_YAW) + (0.25 if k else -0.2)) * Models.die_basis([d1, d2][k])
 		var axis := Vector3(randf_range(-1, 1), randf_range(-0.4, 0.4), randf_range(-1, 1)).normalized()
@@ -703,7 +817,7 @@ func roll_dice(p: int, d1: int, d2: int, time: float) -> void:
 			var bounce := absf(sin((t - 0.55) / 0.45 * PI * 2)) * 1.1 * (1.0 - t) * 2.0 if t > 0.55 else 0.0
 			var slide := 1.0 - (1.0 - t) * (1.0 - t)
 			die.position = Vector3(lerpf(from.x, to.x, slide), lerpf(from.y, to.y, fall * fall) + bounce, lerpf(from.z, to.z, slide))
-			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * _piece()), 0.0, 1.0, time)
+			die.basis = (Basis(axis, (1.0 - slide) * 11.0) * final).scaled(Vector3.ONE * _die_size()), 0.0, 1.0, time)
 		tws.append(tw)
 	await tws[1].finished
 
@@ -733,6 +847,8 @@ func _orient_labels() -> void:
 		_signs[i].rotation.y = PI if flip else 0.0
 		_names[i].position.z = 0.42 if flip else -0.2
 		_signs[i].position.z = -0.2 if flip else 0.42
+	for m in _band_icons:
+		m.rotation.y = PI if absf(angle_difference(m.get_parent().rotation.y, yaw)) > PI / 2 + 0.1 else 0.0
 	for m in _marks:
 		var flip := absf(angle_difference(m.get_parent().rotation.y, yaw)) > PI / 2 + 0.1
 		m.rotation.y = PI if flip else 0.0
@@ -830,7 +946,7 @@ func _process(dt: float) -> void:
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()
 	if _pointer.visible:
 		var a := game.current
-		_pointer.position = _tokens[a].position + Vector3(0, 1.75 * _piece() + 0.15 * sin(_time * 4), 0)
+		_pointer.position = _tokens[a].position + Vector3(0, 1.6 * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
 
 
@@ -839,6 +955,15 @@ func pan(screen_delta: Vector2) -> void:
 	var b := Basis(Vector3.UP, _cam_yaw)
 	_pan -= b * Vector3(screen_delta.x * k, 0, screen_delta.y * k / sin(_pitch))
 	_pan = _pan.limit_length(24)
+
+
+func dice_screen() -> Vector2:
+	return _cam.unproject_position((_dice[0].position + _dice[1].position) / 2 + Vector3(0, 1.4, 0))
+
+
+## Posisi layar di atas petak.
+func tile_screen(i: int) -> Vector2:
+	return _cam.unproject_position(tile_pos(i) + Vector3(0, 0.6, 0))
 
 
 ## Posisi layar tepat di atas bidak pemain.

@@ -3,22 +3,27 @@ extends RefCounted
 ## Penyusun model low-poly: semua bentuk digabung ke satu mesh berwarna verteks,
 ## jadi satu bangunan hanya butuh satu draw call.
 
-static var _material: StandardMaterial3D
+static var _materials := {}
 
 var xf := Transform3D.IDENTITY
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
+var _uv := PackedVector2Array()
+var _uv2 := PackedVector2Array()
 
 
-static func material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 1.0
-		_material.metallic_specular = 0.0
-	return _material
+## Kertas dengan warna dasar tint. blank: maket polos yang belum dicat.
+static func material(tint := Color.WHITE, blank := false) -> ShaderMaterial:
+	var key := [tint, blank]
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://scripts/world/paper.gdshader")
+		m.set_shader_parameter("paper", preload("res://assets/paper/paper.png"))
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("blank", 1.0 if blank else 0.0)
+		_materials[key] = m
+	return _materials[key]
 
 
 func at(pos: Vector3, yaw := 0.0, s := 1.0) -> MeshKit:
@@ -49,9 +54,19 @@ func poly(p: Array, color: Color, inner: Vector3, shade := 0.0) -> void:
 	if flip:
 		nrm = -nrm
 	var wn := (xf.basis * nrm).normalized()
+	# Sisi segi empat mendapat garis potongan kertas di tepinya.
+	const CORNERS: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	var span := Vector2.ZERO
+	if p.size() == 4:
+		span = Vector2(((p[1] - p[0]) as Vector3).length(), ((p[2] - p[1]) as Vector3).length()) * xf.basis.get_scale().x
+		if minf(span.x, span.y) < 0.24:
+			span = Vector2.ZERO
 	for k in range(1, p.size() - 1):
-		var tri := [a, p[k], p[k + 1]] if flip else [a, p[k + 1], p[k]]
-		for q: Vector3 in tri:
+		var order := [0, k, k + 1] if flip else [0, k + 1, k]
+		for j: int in order:
+			var q: Vector3 = p[j]
+			_uv.append(CORNERS[j] if span.x > 0 else Vector2.ZERO)
+			_uv2.append(span)
 			_v.append(xf * q)
 			_n.append(wn)
 			_c.append(color.darkened(shade) if shade > 0 and q.y <= low + 0.001 else color)
@@ -237,6 +252,8 @@ func mesh() -> ArrayMesh:
 	a[Mesh.ARRAY_VERTEX] = _v
 	a[Mesh.ARRAY_NORMAL] = _n
 	a[Mesh.ARRAY_COLOR] = _c
+	a[Mesh.ARRAY_TEX_UV] = _uv
+	a[Mesh.ARRAY_TEX_UV2] = _uv2
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	m.surface_set_material(0, material())

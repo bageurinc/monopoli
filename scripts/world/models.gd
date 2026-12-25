@@ -2,50 +2,56 @@ class_name Models
 extends RefCounted
 ## Semua model game, dibuat dari bentuk dasar. Depan bangunan menghadap +z (jalan).
 
-const WHITE := Color("fbf6ec")
+const WHITE := Color("f7eedd")
 const STONE := Color("cfc8ba")
-const GOLD := Color("ffc93c")
-const RED := Color("e4533c")
+const GOLD := Color("eab13c")
+const RED := Color("cf5740")
 const BRICK := Color("c9693f")
 const WOOD := Color("9a6238")
 const DARK := Color("3c4a63")
-const GLASS := Color("7fd4f5")
-const LEAF := Color("5cb544")
-const PURPLE := Color("a45fd6")
+const GLASS := Color("86bfc9")
+const LEAF := Color("6f9f45")
+const PURPLE := Color("8a5da6")
 
 
-## Landmark khas tiap petak, muat di lahan sekitar 1,9 x 1,7.
-static func landmark(i: int) -> ArrayMesh:
+## Landmark khas tiap petak menurut namanya, muat di lahan sekitar 1,9 x 1,7.
+static func landmark(tile_name: String) -> ArrayMesh:
 	var k := MeshKit.new()
-	match i:
-		0: _gapura(k)
-		1: _malang(k)
-		3: _lampung(k)
-		4: _merauke(k)
-		5: _kabel_laut(k)
-		6: _ruang_server(k)
-		7: _yogyakarta(k)
-		8: _padang(k)
-		10: _kupang(k)
-		11: _cloud(k)
-		12: _denpasar(k)
-		13: _manado(k)
-		15: _labuan_bajo(k)
-		16: _kopi_darat(k)
-		17: _semarang(k)
-		18: _medan(k)
-		19: _satelit(k)
-		20: _banjarmasin(k)
-		22: _kena_retas(k)
-		23: _surabaya(k)
-		24: _makassar(k)
-		26: _balikpapan(k)
-		27: _menara(k)
-		28: _bandung(k)
-		30: _jakarta(k)
-		31: _nusantara(k)
-		2, 14, 25: _balai(k)
-		_: _lab(k)
+	match tile_name:
+		"Malang": _malang(k)
+		"Lampung": _lampung(k)
+		"Merauke": _merauke(k)
+		"Kabel Laut": _kabel_laut(k)
+		"Yogyakarta": _yogyakarta(k)
+		"Padang": _padang(k)
+		"Kupang": _kupang(k)
+		"Biaya Cloud": _cloud(k)
+		"Denpasar": _denpasar(k)
+		"Manado": _manado(k)
+		"Labuan Bajo": _labuan_bajo(k)
+		"Kopi Darat": _kopi_darat(k)
+		"Semarang": _semarang(k)
+		"Medan": _medan(k)
+		"Satelit": _satelit(k)
+		"Banjarmasin": _banjarmasin(k)
+		"Kena Retas": _kena_retas(k)
+		"Surabaya": _surabaya(k)
+		"Makassar": _makassar(k)
+		"Balikpapan": _balikpapan(k)
+		"Menara 5G": _menara(k)
+		"Bandung": _bandung(k)
+		"Jakarta": _jakarta(k)
+		"Nusantara": _nusantara(k)
+		"Gotong Royong": _balai(k)
+		"Inovasi": _lab(k)
+		"Mulai": _gapura(k)
+		"Ruang Server": _ruang_server(k)
+		"Bukittinggi": _bukittinggi(k)
+		"Palembang": _palembang(k)
+		"Ambon": _ambon(k)
+		"Pontianak": _pontianak(k)
+		"Jayapura": _jayapura(k)
+		"Raja Ampat": _raja_ampat(k)
 	return k.mesh()
 
 
@@ -67,7 +73,7 @@ static func _gapura(k: MeshKit) -> void:
 static func _malang(k: MeshKit) -> void:
 	# Tugu bundar di kolam teratai dan apel.
 	k.cyl(Vector3.ZERO, 0.85, 0.16, STONE, 12)
-	k.cyl(Vector3(0, 0.1, 0), 0.72, 0.09, Color("49c6e8"), 12)
+	k.cyl(Vector3(0, 0.1, 0), 0.72, 0.09, Color("5fb0bd"), 12)
 	k.cyl(Vector3(0, 0.1, 0), 0.26, 0.3, WHITE, 8)
 	k.cyl(Vector3(0, 0.4, 0), 0.16, 0.9, Color("55606e"), 6, 0.08)
 	k.cone(Vector3(0, 1.3, 0), 0.12, 0.3, GOLD, 6)
@@ -191,23 +197,24 @@ static func _cloud(k: MeshKit) -> void:
 
 
 static func _denpasar(k: MeshKit) -> void:
-	# Candi bentar dan meru.
+	# Gerbang belah dan monumen perjuangan bertingkat.
 	for s in [-1.0, 1.0]:
 		for j in 5:
-			var w := 0.55 - j * 0.09
-			k.box(Vector3(s * (0.2 + w / 2) - 0.35, j * 0.27, 0.4), Vector3(w, 0.28, 0.42 - j * 0.05), Color("d2683c") if j % 2 else Color("b9b3a6"))
-	k.box(Vector3(0.55, 0, -0.4), Vector3(0.7, 0.35, 0.7), STONE)
-	for j in 4:
-		var w := 0.85 - j * 0.16
-		k.box(Vector3(0.55, 0.35 + j * 0.34, -0.4), Vector3(w * 0.45, 0.2, w * 0.45), RED)
-		k.hip(Vector3(0.55, 0.5 + j * 0.34, -0.4), Vector3(w, 0.24, w), Color("4d4038"), 0.4)
-	k.cone(Vector3(0.55, 1.75, -0.4), 0.05, 0.2, GOLD, 5)
-	k.palm(Vector3(-0.75, 0, -0.5), 1.0)
+			var w := 0.5 - j * 0.085
+			k.box(Vector3(s * (0.2 + w / 2), j * 0.22, 0.55), Vector3(w, 0.23, 0.36 - j * 0.045), Color("c0643e") if j % 2 else Color("b9b3a6"))
+	k.box(Vector3(0, 0, -0.3), Vector3(1.5, 0.2, 1.0), STONE)
+	k.box(Vector3(0, 0.2, -0.3), Vector3(0.95, 0.4, 0.75), Color("6b625c"))
+	k.windows(Vector3(0, 0.2, -0.3), Vector3(0.95, 0.4, 0.75), 4, 1, GOLD, 3)
+	k.hip(Vector3(0, 0.6, -0.3), Vector3(1.15, 0.22, 0.95), Color("4d4038"), 0.6)
+	k.box(Vector3(0, 0.8, -0.3), Vector3(0.5, 0.3, 0.45), Color("6b625c"))
+	k.lathe(Vector3(0, 1.1, -0.3), [Vector2(0.36, 0), Vector2(0.3, 0.16), Vector2(0.17, 0.5), Vector2(0.06, 0.8), Vector2(0, 0.95)], 8, Color("57504b"))
+	k.cone(Vector3(0, 1.95, -0.3), 0.05, 0.18, GOLD, 5)
+	k.palm(Vector3(-0.85, 0, -0.1), 0.9)
 
 
 static func _manado(k: MeshKit) -> void:
 	# Jembatan kabel di atas teluk.
-	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.0), Color("49c6e8"))
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.0), Color("5fb0bd"))
 	k.box(Vector3(0, 0.4, 0), Vector3(1.9, 0.09, 0.4), Color("55606e"))
 	for z in [-0.24, 0.24]:
 		k.box(Vector3(0, 0, z), Vector3(0.12, 1.7, 0.09), WHITE)
@@ -242,7 +249,7 @@ static func _ship(k: MeshKit, p: Vector3, s: float, hull: Color, sail: Color) ->
 
 
 static func _labuan_bajo(k: MeshKit) -> void:
-	k.box(Vector3(0, 0, 0.1), Vector3(1.9, 0.07, 1.3), Color("49c6e8"))
+	k.box(Vector3(0, 0, 0.1), Vector3(1.9, 0.07, 1.3), Color("5fb0bd"))
 	_ship(k, Vector3(-0.1, 0.05, 0.25), 1.0, Color("7a4527"), WHITE)
 	k.lathe(Vector3(0.45, 0, -0.55), [Vector2(0.55, 0), Vector2(0.35, 0.45), Vector2(0, 0.75)], 6, Color("8fc95a"))
 	k.lathe(Vector3(-0.4, 0, -0.6), [Vector2(0.45, 0), Vector2(0.2, 0.4), Vector2(0, 0.5)], 6, Color("7dbb4c"))
@@ -322,7 +329,7 @@ static func _satelit(k: MeshKit) -> void:
 
 static func _banjarmasin(k: MeshKit) -> void:
 	# Rumah Banjar beratap tinggi dan pasar terapung.
-	k.box(Vector3(0, 0, 0.55), Vector3(1.9, 0.07, 0.65), Color("49c6e8"))
+	k.box(Vector3(0, 0, 0.55), Vector3(1.9, 0.07, 0.65), Color("5fb0bd"))
 	k.box(Vector3(0, 0.18, -0.3), Vector3(1.5, 0.4, 0.75), Color("e0a75a"))
 	k.windows(Vector3(0, 0.18, -0.3), Vector3(1.5, 0.4, 0.75), 5, 1, WOOD)
 	k.hip(Vector3(0, 0.58, -0.3), Vector3(1.75, 0.22, 0.95), Color("7b4a2e"), 0.6)
@@ -366,19 +373,19 @@ static func _surabaya(k: MeshKit) -> void:
 
 
 static func _makassar(k: MeshKit) -> void:
-	# Masjid berkubah banyak di tepi laut dan kapal pinisi.
-	k.box(Vector3(-0.3, 0, -0.3), Vector3(1.2, 0.3, 0.95), WHITE)
-	k.windows(Vector3(-0.3, 0, -0.3), Vector3(1.2, 0.3, 0.95), 6, 1, Color("2f9c8f"), 4)
-	var domes := [[0.0, 0.0, 0.34], [-0.36, 0.0, 0.22], [0.36, 0.0, 0.22], [0.0, 0.3, 0.2], [-0.34, 0.32, 0.15], [0.34, 0.32, 0.15], [0.0, -0.3, 0.2]]
-	for j in domes.size():
-		var d: Array = domes[j]
-		var p := Vector3(-0.3 + d[0], 0.3, -0.3 + d[1])
-		k.dome(p, d[2], [Color("f07a3a"), GOLD, Color("ff9d4d")][j % 3], 1.15, false, 9)
-		k.cone(p + Vector3(0, d[2] * 1.1, 0), 0.03, 0.16, GOLD, 5)
-	k.cyl(Vector3(-0.85, 0, 0.2), 0.08, 1.2, WHITE, 6)
-	k.cone(Vector3(-0.85, 1.2, 0.2), 0.12, 0.3, Color("f07a3a"), 6)
-	k.box(Vector3(0.1, 0, 0.62), Vector3(1.7, 0.06, 0.5), Color("49c6e8"))
-	_ship(k, Vector3(0.4, 0.04, 0.6), 0.75, Color("8c3f28"), Color("fff3d6"))
+	# Benteng tepi laut beratap merah dan kapal pinisi.
+	for x in [-0.85, 0.85]:
+		k.hip(Vector3(x, 0, -0.65), Vector3(0.42, 0.42, 0.42), Color("8a7f72"), 0.75)
+		k.hip(Vector3(x, 0, 0.12), Vector3(0.42, 0.42, 0.42), Color("8a7f72"), 0.75)
+	k.box(Vector3(0, 0, -0.65), Vector3(1.6, 0.3, 0.16), Color("9d9183"))
+	k.box(Vector3(0, 0, 0.14), Vector3(1.6, 0.3, 0.16), Color("9d9183"))
+	k.box(Vector3(0, 0, 0.23), Vector3(0.34, 0.24, 0.05), WOOD)
+	for d: Array in [[-0.42, 0.62], [0.36, 0.8]]:
+		k.box(Vector3(d[0], 0, -0.28), Vector3(d[1], 0.6, 0.42), WHITE)
+		k.windows(Vector3(d[0], 0.12, -0.28), Vector3(d[1], 0.48, 0.42), 4, 1, Color("4f7f6b"), 2)
+		k.gable(Vector3(d[0], 0.6, -0.28), Vector3(d[1] + 0.12, 0.42, 0.56), Color("b5552f"), WHITE)
+	k.box(Vector3(0.1, 0, 0.62), Vector3(1.7, 0.06, 0.5), Color("5fb0bd"))
+	_ship(k, Vector3(0.1, 0.04, 0.6), 0.8, Color("8c3f28"), Color("fff3d6"))
 
 
 static func _balikpapan(k: MeshKit) -> void:
@@ -461,6 +468,116 @@ static func _nusantara(k: MeshKit) -> void:
 	k.tree(Vector3(0.75, 0.1, 0.55), 0.55)
 
 
+static func _bukittinggi(k: MeshKit) -> void:
+	# Menara jam beratap gonjong.
+	k.box(Vector3.ZERO, Vector3(1.3, 0.14, 1.1), STONE)
+	k.box(Vector3(0, 0.14, 0), Vector3(0.85, 0.35, 0.7), WHITE)
+	k.box(Vector3(0, 0.14, 0.36), Vector3(0.24, 0.27, 0.04), WOOD)
+	for j in 3:
+		var w := 0.58 - j * 0.05
+		k.box(Vector3(0, 0.49 + j * 0.42, 0), Vector3(w, 0.42, w), WHITE)
+		k.box(Vector3(0, 0.86 + j * 0.42, 0), Vector3(w + 0.08, 0.06, w + 0.08), BRICK)
+	for a in 4:
+		k.at(Vector3.ZERO, a * PI / 2)
+		k.xf.basis = k.xf.basis * Basis(Vector3.RIGHT, PI / 2)
+		k.cyl(Vector3(0, 0.245, -1.54), 0.17, 0.03, DARK, 12)
+		k.cyl(Vector3(0, 0.26, -1.54), 0.14, 0.03, Color("fffaf0"), 12)
+	k.home()
+	k.gonjong(Vector3(0, 1.78, 0), 0.85, 0.62, 0.2, 0.34, Color("54413a"))
+	k.gonjong(Vector3(0, 1.98, 0), 0.5, 0.36, 0.16, 0.24, Color("6b5047"))
+	k.tree(Vector3(-0.75, 0, 0.45), 0.6)
+	k.tree(Vector3(0.78, 0, 0.4), 0.7)
+
+
+static func _palembang(k: MeshKit) -> void:
+	# Jembatan merah bermenara kembar di atas sungai.
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), Color("5fb0bd"))
+	k.box(Vector3(0, 0.45, 0), Vector3(1.95, 0.1, 0.42), Color("6b625c"))
+	for x in [-0.45, 0.45]:
+		k.box(Vector3(x, 0, 0), Vector3(0.24, 0.45, 0.62), STONE)
+		for z in [-0.26, 0.26]:
+			k.box(Vector3(x, 0.45, z), Vector3(0.17, 1.35, 0.12), RED)
+		for y in [0.95, 1.4, 1.68]:
+			k.box(Vector3(x, y, 0), Vector3(0.14, 0.1, 0.44), RED)
+	for z in [-0.23, 0.23]:
+		k.box(Vector3(0, 0.62, z), Vector3(1.95, 0.05, 0.04), RED)
+	_ship(k, Vector3(0.05, 0.04, 0.42), 0.42, WOOD, GOLD)
+
+
+static func _ambon(k: MeshKit) -> void:
+	# Gong perdamaian di gerbang batu.
+	k.cyl(Vector3.ZERO, 0.85, 0.12, STONE, 12)
+	k.cyl(Vector3(0, 0.12, 0), 0.62, 0.12, WHITE, 12)
+	for x in [-0.55, 0.55]:
+		k.box(Vector3(x, 0.24, 0), Vector3(0.16, 1.15, 0.24), Color("8a6a4c"))
+	k.gable(Vector3(0, 1.39, 0), Vector3(1.5, 0.35, 0.5), Color("b5552f"), WHITE)
+	k.xf = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.82, 0))
+	k.cyl(Vector3(0, -0.06, 0), 0.42, 0.12, GOLD, 16)
+	k.cyl(Vector3(0, 0.05, 0), 0.3, 0.04, Color("cf8f2a"), 16)
+	k.dome(Vector3(0, 0.08, 0), 0.13, GOLD, 0.7, false, 10)
+	k.home()
+	k.palm(Vector3(-0.8, 0, -0.5), 0.95)
+	k.palm(Vector3(0.82, 0, -0.45), 1.05)
+
+
+static func _pontianak(k: MeshKit) -> void:
+	# Tugu garis khatulistiwa: tiang, busur, dan panah.
+	k.box(Vector3(0, 0, 0), Vector3(1.8, 0.1, 1.2), STONE)
+	k.box(Vector3(0, 0.1, 0), Vector3(0.1, 0.012, 1.2), GOLD)
+	k.cyl(Vector3(0, 0.1, 0), 0.5, 0.35, WHITE, 12, 0.44)
+	for a in 4:
+		var p := Vector3(cos(a * PI / 2 + PI / 4), 0, sin(a * PI / 2 + PI / 4)) * 0.2
+		k.cyl(p + Vector3(0, 0.45, 0), 0.05, 0.85 + 0.15 * (a % 2), Color("3b2b22"), 6)
+	for j in 14:
+		var a := TAU * j / 14
+		var b := TAU * (j + 1) / 14
+		var c := Vector3(0, 1.45, 0)
+		var u := Vector3(cos(a), sin(a), 0)
+		var w := Vector3(cos(b), sin(b), 0)
+		for f in [-1.0, 1.0]:
+			k.poly([c + u * 0.36, c + w * 0.36, c + w * 0.46, c + u * 0.46], DARK, c - Vector3(0, 0, f))
+	k.box(Vector3(0, 1.42, 0), Vector3(1.25, 0.07, 0.07), GOLD)
+	for f in [-1.0, 1.0]:
+		k.poly([Vector3(0.6, 1.32, 0), Vector3(0.86, 1.455, 0), Vector3(0.6, 1.59, 0)], GOLD, Vector3(0.6, 1.45, f))
+	k.tree(Vector3(-0.72, 0.08, 0.4), 0.55)
+	k.tree(Vector3(0.74, 0.08, 0.35), 0.5)
+
+
+static func _jayapura(k: MeshKit) -> void:
+	# Jembatan dua lengkung merah di atas teluk.
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.1), Color("5fb0bd"))
+	k.box(Vector3(0, 0.34, 0), Vector3(1.95, 0.08, 0.44), WHITE)
+	for x in [-0.92, 0.0, 0.92]:
+		k.box(Vector3(x, 0, 0), Vector3(0.14, 0.34, 0.4), STONE)
+	for x in [-0.46, 0.46]:
+		for z in [-0.23, 0.23]:
+			for j in 7:
+				var a := PI * j / 7.0
+				var b := PI * (j + 1) / 7.0
+				var p := Vector3(x - cos(a) * 0.45, 0.42 + sin(a) * 0.72, z)
+				var q := Vector3(x - cos(b) * 0.45, 0.42 + sin(b) * 0.72, z)
+				var out := Vector3(-cos((a + b) / 2), sin((a + b) / 2), 0) * 0.09
+				for f in [-1.0, 1.0]:
+					k.poly([p, q, q + out, p + out], RED, p - Vector3(0, 0, f))
+				k.poly([p + out - Vector3(0, 0, 0.03), q + out - Vector3(0, 0, 0.03), q + out + Vector3(0, 0, 0.03), p + out + Vector3(0, 0, 0.03)], RED.lightened(0.1), Vector3(x, 0.2, z))
+				if j in [2, 3, 4]:
+					k.box(Vector3(p.x, 0.42, z), Vector3(0.025, p.y - 0.42, 0.025), WHITE)
+	k.lathe(Vector3(-0.62, 0, -0.65), [Vector2(0.4, 0), Vector2(0.22, 0.4), Vector2(0, 0.55)], 6, LEAF)
+	k.lathe(Vector3(0.6, 0, -0.65), [Vector2(0.45, 0), Vector2(0.2, 0.5), Vector2(0, 0.7)], 6, Color("5f8f3c"))
+
+
+static func _raja_ampat(k: MeshKit) -> void:
+	# Pulau karst berbentuk jamur di laguna.
+	k.box(Vector3(0, 0, 0), Vector3(1.9, 0.08, 1.5), Color("5fb0bd"))
+	k.box(Vector3(0, 0.02, 0.1), Vector3(1.2, 0.08, 0.8), Color("8fd0cb"))
+	for d: Array in [[-0.55, -0.35, 1.0], [0.1, -0.5, 1.3], [0.65, -0.15, 0.85], [-0.2, 0.3, 0.6], [0.45, 0.5, 0.45], [-0.75, 0.45, 0.4]]:
+		var s: float = d[2]
+		var p := Vector3(d[0], 0.06, d[1])
+		k.lathe(p, [Vector2(0.2 * s, 0), Vector2(0.33 * s, 0.22 * s), Vector2(0.3 * s, 0.4 * s)], 7, Color("cfc4ae"), s * 3)
+		k.dome(p + Vector3(0, 0.38 * s, 0), 0.34 * s, LEAF if s > 0.7 else Color("86b257"), 1.15, false, 7)
+	_ship(k, Vector3(0.0, 0.05, 0.62), 0.4, WOOD, WHITE)
+
+
 static func _balai(k: MeshKit) -> void:
 	# Pendopo terbuka tempat warga berkumpul.
 	k.box(Vector3.ZERO, Vector3(1.6, 0.16, 1.2), STONE)
@@ -484,58 +601,81 @@ static func _lab(k: MeshKit) -> void:
 	k.lathe(Vector3(0, 0.9, -0.1), [Vector2(0.18, 0), Vector2(0.42, 0.42), Vector2(0.4, 0.68), Vector2(0.24, 0.88), Vector2(0, 0.96)], 10, Color("ffdf5e"))
 
 
-# --- Bangunan rintisan -----------------------------------------------------
+# --- Bangunan --------------------------------------------------------------
 
-## Tingkat 0 (lahan) sampai 4 (Unicorn), warna mengikuti kluster.
-static func startup(level: int, accent: Color) -> ArrayMesh:
+## Tingkat 0 (lahan), 1 (warung), 2 (ruko), 3 (startup); warna mengikuti kluster.
+## Tingkat 4 adalah landmark kotanya sendiri, lihat World.
+static func building(level: int, accent: Color) -> ArrayMesh:
 	var k := MeshKit.new()
 	var soft := accent.lightened(0.25)
 	match level:
 		0:
-			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.25), Color("b7d777"))
+			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.25), Color("abc27a"))
 			k.box(Vector3(-0.45, 0.06, 0.25), Vector3(0.05, 0.4, 0.05), WOOD)
 			k.box(Vector3(-0.45, 0.35, 0.28), Vector3(0.5, 0.3, 0.05), soft)
 			k.tree(Vector3(0.5, 0.05, -0.2), 0.75)
 			k.rock(Vector3(0.1, 0.05, 0.3), 0.4)
 		1:
-			k.box(Vector3.ZERO, Vector3(1.5, 0.7, 1.0), WHITE)
-			k.box(Vector3(-0.2, 0, 0.5), Vector3(0.85, 0.5, 0.05), soft)
-			for j in 3:
-				k.box(Vector3(-0.2, 0.12 + j * 0.14, 0.53), Vector3(0.85, 0.03, 0.03), accent)
-			k.gable(Vector3(0, 0.7, 0), Vector3(1.7, 0.45, 1.25), accent, WHITE)
-			k.box(Vector3(0.5, 0.95, -0.2), Vector3(0.16, 0.35, 0.16), BRICK)
-		2:
-			k.box(Vector3.ZERO, Vector3(1.45, 1.6, 1.0), WHITE)
-			k.windows(Vector3(0, 0.1, 0), Vector3(1.45, 1.5, 1.0), 4, 4, GLASS, 3)
-			k.box(Vector3(0, 1.6, 0), Vector3(1.6, 0.14, 1.15), accent)
-			k.box(Vector3(0, 0.38, 0.55), Vector3(0.7, 0.08, 0.3), accent)
-			k.box(Vector3(0.35, 1.74, -0.15), Vector3(0.4, 0.25, 0.35), Color("a9b6c4"))
-			k.cyl(Vector3(-0.4, 1.74, 0), 0.03, 0.55, DARK, 5)
-		3:
-			k.box(Vector3(-0.35, 0, 0), Vector3(0.95, 2.5, 1.0), soft)
-			k.windows(Vector3(-0.35, 0.1, 0), Vector3(0.95, 2.4, 1.0), 3, 6, WHITE, 3)
-			k.box(Vector3(-0.35, 2.5, 0), Vector3(1.05, 0.12, 1.1), WHITE)
-			k.dome(Vector3(-0.35, 2.62, 0), 0.32, GLASS, 0.9, false, 10)
-			k.box(Vector3(0.5, 0, 0.05), Vector3(0.8, 1.5, 0.95), WHITE)
-			k.windows(Vector3(0.5, 0.1, 0.05), Vector3(0.8, 1.4, 0.95), 2, 4, GLASS, 3)
-			k.box(Vector3(0.5, 1.5, 0.05), Vector3(0.86, 0.1, 1.0), LEAF)
-			k.tree(Vector3(0.55, 1.58, 0.1), 0.6)
-		4:
-			for j in 5:
-				var w := 1.35 - j * 0.14
-				k.box(Vector3(0, j * 0.75, 0), Vector3(w, 0.75, w * 0.78), Color("63c3f0") if j % 2 else Color("4fb0e4"))
-				for r in 3:
-					k.box(Vector3(0, j * 0.75 + r * 0.25, 0), Vector3(w + 0.05, 0.05, w * 0.78 + 0.05), Color("dff5ff"))
-				k.box(Vector3(0, j * 0.75 + 0.69, 0), Vector3(w + 0.1, 0.07, w * 0.78 + 0.1), accent)
-			# Kepala unicorn: surai warna-warni dan tanduk emas.
-			k.dome(Vector3(0, 3.74, 0), 0.34, WHITE, 1.0, true, 9)
-			k.box(Vector3(0, 3.85, 0.3), Vector3(0.3, 0.26, 0.3), WHITE)
-			for s in [-1.0, 1.0]:
-				k.cone(Vector3(s * 0.17, 4.3, -0.05), 0.08, 0.2, WHITE, 5)
-				k.dome(Vector3(s * 0.2, 4.1, 0.26), 0.045, DARK, 1.0, true, 5)
+			# Warung kayu dengan tenda bergaris.
+			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.35), Color("d9c9a3"))
+			k.box(Vector3(0, 0.06, -0.25), Vector3(1.3, 0.75, 0.7), Color("c08a55"))
+			k.box(Vector3(0, 0.4, 0.105), Vector3(1.1, 0.36, 0.02), Color("4a3122"))
+			k.box(Vector3(0, 0.06, 0.28), Vector3(1.3, 0.34, 0.24), soft)
+			k.box(Vector3(0, 0.4, 0.28), Vector3(1.4, 0.05, 0.32), WOOD)
 			for j in 4:
-				k.dome(Vector3(0, 3.62 + j * 0.2, -0.3 + j * 0.05), 0.15, [PURPLE, Color("4fb3e8"), Color("f58fb6"), GOLD][j], 1.0, true, 6)
-			k.cone(Vector3(0, 4.38, 0.1), 0.09, 0.65, GOLD, 7)
+				k.cyl(Vector3(-0.45 + j * 0.3, 0.45, 0.26), 0.07, 0.14, [GOLD, RED, LEAF, WHITE][j], 7)
+			for j in 7:
+				var x := -0.72 + j * 0.24
+				var c := accent if j % 2 == 0 else WHITE
+				k.poly([Vector3(x - 0.12, 0.98, -0.1), Vector3(x + 0.12, 0.98, -0.1), Vector3(x + 0.12, 0.74, 0.62), Vector3(x - 0.12, 0.74, 0.62)], c, Vector3(x, 0, 0))
+				k.poly([Vector3(x - 0.12, 0.74, 0.62), Vector3(x + 0.12, 0.74, 0.62), Vector3(x + 0.12, 0.64, 0.62), Vector3(x - 0.12, 0.64, 0.62)], c.darkened(0.08), Vector3(x, 0.7, 0))
+			k.gable(Vector3(0, 0.81, -0.28), Vector3(1.5, 0.42, 0.95), Color("b5603c"), Color("c08a55"))
+			for x in [-0.8, 0.8]:
+				k.box(Vector3(x, 0, 0.58), Vector3(0.05, 0.74, 0.05), WOOD)
+			k.box(Vector3(0.35, 0.06, 0.56), Vector3(0.5, 0.18, 0.16), WOOD)
+		2:
+			# Ruko dua pintu dengan toren air di atap.
+			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.35), Color("d9c9a3"))
+			k.box(Vector3(0, 0.06, -0.1), Vector3(1.55, 1.65, 0.95), WHITE)
+			for x in [-0.39, 0.39]:
+				k.box(Vector3(x, 0.06, 0.38), Vector3(0.64, 0.52, 0.03), Color("9fb0b5"))
+				for j in 4:
+					k.box(Vector3(x, 0.14 + j * 0.11, 0.4), Vector3(0.64, 0.025, 0.02), Color("7f9196"))
+				k.box(Vector3(x, 0.95, 0.38), Vector3(0.44, 0.4, 0.03), GLASS)
+				k.box(Vector3(x, 0.86, 0.46), Vector3(0.6, 0.06, 0.18), STONE)
+				k.box(Vector3(x, 0.92, 0.54), Vector3(0.6, 0.14, 0.03), accent)
+			k.box(Vector3(0, 0.62, 0.42), Vector3(1.6, 0.18, 0.12), accent)
+			k.box(Vector3(0, 0.06, 0.38), Vector3(0.08, 1.65, 0.05), Color("d9cbb0"))
+			k.box(Vector3(0, 1.71, -0.1), Vector3(1.65, 0.12, 1.05), accent)
+			k.cyl(Vector3(0.4, 1.83, -0.2), 0.21, 0.34, Color("dd8f27"), 10)
+			k.dome(Vector3(0.4, 2.17, -0.2), 0.21, Color("e8a545"), 0.4, false, 10)
+			k.box(Vector3(-0.4, 1.83, -0.2), Vector3(0.36, 0.2, 0.3), Color("b9c2c4"))
+			k.windows(Vector3(0, 0.75, -0.1), Vector3(1.55, 0.8, 0.95), 0, 1, GLASS, 2)
+		_:
+			# Kantor startup: menara kaca, kebun atap, dan roket kecil.
+			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.35), Color("d9c9a3"))
+			k.box(Vector3(-0.32, 0.06, -0.1), Vector3(0.95, 2.35, 0.95), soft)
+			k.windows(Vector3(-0.32, 0.16, -0.1), Vector3(0.95, 2.2, 0.95), 3, 6, Color("e8f2ee"), 3)
+			k.box(Vector3(-0.32, 2.41, -0.1), Vector3(1.05, 0.1, 1.05), WHITE)
+			k.box(Vector3(0.48, 0.06, 0.0), Vector3(0.72, 1.3, 0.9), WHITE)
+			k.windows(Vector3(0.48, 0.16, 0.0), Vector3(0.72, 1.15, 0.9), 2, 3, GLASS, 2)
+			k.box(Vector3(0.48, 1.36, 0.0), Vector3(0.78, 0.08, 0.96), LEAF)
+			k.tree(Vector3(0.5, 1.42, 0.05), 0.55)
+			k.box(Vector3(-0.32, 0.52, 0.42), Vector3(0.6, 0.07, 0.26), accent)
+			k.lathe(Vector3(-0.32, 2.51, -0.1), [Vector2(0.14, 0), Vector2(0.2, 0.25), Vector2(0.15, 0.5)], 8, WHITE)
+			k.cone(Vector3(-0.32, 3.0, -0.1), 0.15, 0.28, accent, 8)
+			for a in 3:
+				k.at(Vector3(-0.32, 2.51, -0.1), a * TAU / 3)
+				k.box(Vector3(0, 0, 0.2), Vector3(0.05, 0.24, 0.14), accent)
+			k.home()
+	return k.mesh()
+
+
+## Alas emas untuk landmark yang sudah dibangun.
+static func plinth(accent: Color) -> ArrayMesh:
+	var k := MeshKit.new()
+	k.box(Vector3.ZERO, Vector3(2.06, 0.1, 1.95), GOLD)
+	k.box(Vector3(0, 0.1, 0), Vector3(1.94, 0.08, 1.83), accent.lightened(0.45))
 	return k.mesh()
 
 
@@ -551,49 +691,90 @@ static func flag(color: Color) -> ArrayMesh:
 
 # --- Bidak -----------------------------------------------------------------
 
-static func token(kind: int, color: Color) -> ArrayMesh:
+const SKIN := Color("d9a074")
+const HAIR := Color("33261f")
+
+## Karakter kertas berkepala besar; baju dan alasnya memakai warna pemain.
+static func token(id: int, color: Color) -> ArrayMesh:
 	var k := MeshKit.new()
 	k.cyl(Vector3.ZERO, 0.52, 0.1, WHITE, 16)
 	k.cyl(Vector3(0, 0.1, 0), 0.44, 0.07, color, 16)
 	k.at(Vector3(0, 0.17, 0))
-	match kind:
-		0:  # Roket
-			k.lathe(Vector3(0, 0.2, 0), [Vector2(0, 0), Vector2(0.2, 0), Vector2(0.3, 0.35), Vector2(0.26, 0.75), Vector2(0.12, 1.05)], 10, WHITE)
-			k.lathe(Vector3(0, 1.0, 0), [Vector2(0.21, -0.1), Vector2(0.12, 0.1), Vector2(0, 0.3)], 10, color)
-			for a in 4:
-				k.at(Vector3(0, 0.17, 0), a * PI / 2)
-				k.box(Vector3(0, 0.02, 0.32), Vector3(0.08, 0.42, 0.22), color)
-			k.at(Vector3(0, 0.17, 0))
-			k.dome(Vector3(0, 0.62, 0.2), 0.12, GLASS, 1.0, true, 8)
-			k.cone(Vector3(0, 0.0, 0), 0.15, 0.22, Color("ff9a2e"), 7)
-		1:  # Robot
+	var role: String = Characters.LIST[id].name
+	var cloth := color.darkened(0.08)
+	for s in [-1.0, 1.0]:
+		k.box(Vector3(s * 0.1, 0, 0), Vector3(0.14, 0.2, 0.18), DARK)
+	k.cyl(Vector3(0, 0.17, 0), 0.25, 0.4, cloth, 9, 0.17)
+	for s in [-1.0, 1.0]:
+		k.cyl(Vector3(s * 0.25, 0.24, 0.04), 0.065, 0.26, cloth.darkened(0.12), 6)
+		k.dome(Vector3(s * 0.25, 0.18, 0.05), 0.065, SKIN, 1.0, true, 6)
+	# Kepala besar sedikit menengadah, supaya wajah terlihat dari kamera atas.
+	var body := k.xf
+	k.xf = body * Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, 0.55, 0)) * Transform3D(Basis(), Vector3(0, -0.55, 0))
+	k.dome(Vector3(0, 0.52, 0), 0.33, SKIN, 0.92, true, 12)
+	for s in [-1.0, 1.0]:
+		k.dome(Vector3(s * 0.12, 0.76, 0.285), 0.045, HAIR, 1.3, true, 6)
+		k.dome(Vector3(s * 0.2, 0.68, 0.235), 0.05, Color("e08a72"), 0.7, true, 6)
+		k.dome(Vector3(s * 0.32, 0.76, 0), 0.06, SKIN, 1.0, true, 6)
+	k.box(Vector3(0, 0.665, 0.305), Vector3(0.1, 0.025, 0.03), Color("9a4a3a"))
+	k.dome(Vector3(0, 0.84, -0.03), 0.335, HAIR, 0.88, false, 12)
+	match role:
+		"Mandor":
+			k.dome(Vector3(0, 0.9, -0.04), 0.35, Color("f7eedd"), 0.85, false, 12)
+			k.cyl(Vector3(0, 0.89, 0.0), 0.385, 0.045, Color("f7eedd"), 12)
+			k.box(Vector3(0, 0.93, -0.04), Vector3(0.1, 0.29, 0.56), Color("e8803a"))
+			k.xf = body
 			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.15, 0, 0), Vector3(0.16, 0.2, 0.22), DARK)
-				k.box(Vector3(s * 0.37, 0.3, 0), Vector3(0.12, 0.32, 0.18), color.darkened(0.15))
-				k.dome(Vector3(s * 0.14, 0.86, 0.23), 0.075, DARK, 1.0, true, 7)
-			k.box(Vector3(0, 0.18, 0), Vector3(0.6, 0.5, 0.4), color)
-			k.box(Vector3(0, 0.32, 0.2), Vector3(0.3, 0.2, 0.04), WHITE)
-			k.box(Vector3(0, 0.72, 0), Vector3(0.66, 0.44, 0.46), WHITE)
-			k.cyl(Vector3(0, 1.16, 0), 0.03, 0.16, DARK, 5)
-			k.dome(Vector3(0, 1.3, 0), 0.075, RED, 1.0, true, 6)
-		2:  # Bajaj
-			for p: Vector3 in [Vector3(0, 0, 0.32), Vector3(-0.27, 0, -0.25), Vector3(0.27, 0, -0.25)]:
-				k.box(p, Vector3(0.12, 0.22, 0.24), DARK)
-			k.box(Vector3(0, 0.12, -0.08), Vector3(0.74, 0.32, 0.78), color)
-			k.box(Vector3(0, 0.24, -0.08), Vector3(0.76, 0.07, 0.8), WHITE)
-			k.box(Vector3(0, 0.12, 0.38), Vector3(0.42, 0.26, 0.2), color)
-			k.box(Vector3(0, 0.44, -0.1), Vector3(0.62, 0.32, 0.66), DARK)
-			k.box(Vector3(0, 0.48, 0.24), Vector3(0.54, 0.24, 0.03), GLASS)
-			k.hip(Vector3(0, 0.76, -0.08), Vector3(0.82, 0.2, 0.9), color.darkened(0.12), 0.75)
-			k.dome(Vector3(0, 0.26, 0.45), 0.08, Color("fff1a8"), 1.0, true, 7)
-		_:  # Gelas kopi
-			k.lathe(Vector3.ZERO, [Vector2(0.24, 0), Vector2(0.34, 0.75), Vector2(0, 0.75)], 12, WHITE)
-			k.lathe(Vector3(0, 0.2, 0), [Vector2(0.285, 0), Vector2(0.33, 0.32)], 12, color)
-			k.cyl(Vector3(0, 0.75, 0), 0.38, 0.1, Color("7a4527"), 12)
-			k.cyl(Vector3(0, 0.85, 0), 0.32, 0.07, Color("8f5836"), 12)
-			k.cyl(Vector3(0.12, 0.85, 0), 0.035, 0.45, RED, 6)
+				k.box(Vector3(s * 0.09, 0.2, 0.17), Vector3(0.06, 0.34, 0.08), Color("e8803a"))
+			k.cyl(Vector3(0.36, 0.1, 0.2), 0.03, 0.5, WOOD, 5)
+			k.box(Vector3(0.36, 0.56, 0.2), Vector3(0.12, 0.13, 0.28), Color("7d8790"))
+		"Juragan":
+			k.dome(Vector3(0, 1.06, -0.12), 0.15, HAIR, 1.0, true, 8)
+			k.dome(Vector3(0.2, 1.0, 0.14), 0.08, RED, 0.8, true, 6)
+			k.xf = body
+			k.box(Vector3(0, 0.17, 0.19), Vector3(0.26, 0.32, 0.06), WHITE)
+			k.box(Vector3(0, 0.3, 0.24), Vector3(0.12, 0.09, 0.02), GOLD)
+			k.lathe(Vector3(0.36, 0.12, 0.22), [Vector2(0.11, 0), Vector2(0.2, 0.16), Vector2(0, 0.16)], 9, Color("b98a4a"))
+			for j in 3:
+				k.dome(Vector3(0.28 + 0.08 * j, 0.26, 0.18 + 0.07 * (j % 2)), 0.075, [RED, GOLD, LEAF][j], 1.0, true, 6)
+		"Kurir":
+			k.dome(Vector3(0, 0.88, -0.03), 0.365, color.darkened(0.12), 0.9, false, 12)
+			k.box(Vector3(0, 0.93, 0.27), Vector3(0.4, 0.08, 0.16), DARK)
+			k.box(Vector3(0, 0.94, -0.03), Vector3(0.1, 0.27, 0.6), WHITE)
+			k.xf = body
+			k.box(Vector3(0, 0.16, -0.32), Vector3(0.52, 0.52, 0.34), Color("c08a55"))
+			k.box(Vector3(0, 0.16, -0.32), Vector3(0.1, 0.53, 0.35), WHITE)
+		"Pelaut":
+			k.cyl(Vector3(0, 1.0, -0.04), 0.29, 0.08, Color("2a6f97"), 12)
+			k.cyl(Vector3(0, 1.08, -0.04), 0.32, 0.1, WHITE, 12, 0.37)
+			k.box(Vector3(0, 1.0, 0.24), Vector3(0.1, 0.1, 0.05), GOLD)
+			k.xf = body
+			k.box(Vector3(0, 0.44, 0.13), Vector3(0.26, 0.08, 0.1), WHITE)
+			for j in 10:
+				k.at(Vector3(0, 0.4, 0), TAU * j / 10)
+				k.box(Vector3(0, -0.03, 0.3), Vector3(0.2, 0.13, 0.13), WHITE if j % 2 else RED)
+		"Teknisi":
+			k.box(Vector3(0, 1.1, -0.04), Vector3(0.7, 0.06, 0.12), DARK)
 			for s in [-1.0, 1.0]:
-				k.dome(Vector3(s * 0.1, 0.52, 0.29), 0.045, DARK, 1.0, true, 6)
+				k.box(Vector3(s * 0.345, 0.74, -0.04), Vector3(0.05, 0.38, 0.1), DARK)
+				k.box(Vector3(s * 0.37, 0.66, 0), Vector3(0.12, 0.22, 0.22), RED)
+				k.box(Vector3(s * 0.12, 0.71, 0.33), Vector3(0.18, 0.15, 0.02), DARK)
+				k.box(Vector3(s * 0.12, 0.73, 0.34), Vector3(0.13, 0.11, 0.02), Color("bfe3e6"))
+			k.box(Vector3(0, 0.77, 0.33), Vector3(0.42, 0.03, 0.03), DARK)
+			k.xf = body
+			k.box(Vector3(0, 0.26, 0.34), Vector3(0.46, 0.035, 0.28), DARK)
+			k.box(Vector3(0, 0.29, 0.33), Vector3(0.4, 0.02, 0.2), Color("cfd8da"))
+			k.box(Vector3(0, 0.27, 0.48), Vector3(0.46, 0.12, 0.03), DARK)
+		"Makelar":
+			k.cyl(Vector3(0, 0.96, -0.04), 0.31, 0.2, Color("2b2a33"), 12, 0.29)
+			k.box(Vector3(0, 0.635, 0.32), Vector3(0.2, 0.035, 0.03), HAIR)
+			k.xf = body
+			for s in [-1.0, 1.0]:
+				k.box(Vector3(s * 0.1, 0.19, 0.16), Vector3(0.12, 0.36, 0.09), DARK)
+			k.box(Vector3(0, 0.24, 0.2), Vector3(0.06, 0.26, 0.04), RED)
+			k.box(Vector3(0.38, 0.0, 0.1), Vector3(0.15, 0.28, 0.42), Color("8a5a34"))
+			k.box(Vector3(0.38, 0.28, 0.1), Vector3(0.05, 0.05, 0.16), GOLD)
+	k.home()
 	return k.mesh()
 
 

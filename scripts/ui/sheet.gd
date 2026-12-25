@@ -12,7 +12,7 @@ var _scroll: ScrollContainer
 func _init(title: String, icon_name := "", icon_bg := Ui.MANGO, icon_fg := Ui.INK, closable := true) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.08, 0.2, 0.3, 0.55)
+	dim.color = Color(0.2, 0.12, 0.07, 0.55)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	if closable:
 		dim.gui_input.connect(func(e: InputEvent) -> void:
@@ -20,7 +20,7 @@ func _init(title: String, icon_name := "", icon_bg := Ui.MANGO, icon_fg := Ui.IN
 				close())
 	add_child(dim)
 	_panel = PanelContainer.new()
-	var s := Ui.box(Ui.CREAM, 0, 40)
+	var s := Ui.box(Ui.PAPER, 0, 40)
 	s.corner_radius_top_left = 48
 	s.corner_radius_top_right = 48
 	_panel.add_theme_stylebox_override("panel", s)
@@ -42,6 +42,7 @@ func _init(title: String, icon_name := "", icon_bg := Ui.MANGO, icon_fg := Ui.IN
 		x.size_flags_horizontal = SIZE_SHRINK_END
 		head.add_child(x)
 	outer.add_child(head)
+	outer.add_child(Ui.batik(26, icon_bg if icon_bg != Ui.MANGO else Ui.CORAL))
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(_scroll)

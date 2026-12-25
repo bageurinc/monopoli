@@ -2,11 +2,12 @@
 // hanya mengirim pilihan. Keadaan disimpan tiap langkah karena objek ini
 // dikeluarkan dari memori saat tidak ada pesan.
 import { DurableObject } from 'cloudflare:workers';
-import { Game, Phase } from './rules.js';
+import { CHARACTERS, Game, MODES, Phase } from './rules.js';
 import { choose } from './bot.js';
 
 const SEATS = 4;
-const LIMITS = [15, 25, 0];
+const PROTOCOL = 2; // dinaikkan bila aplikasi lama tidak bisa ikut lagi
+const LIMITS = { cepat: [12, 20, 0], klasik: [15, 25, 0] };
 const BOT_NAMES = ['Bot Sari', 'Bot Bima', 'Bot Laras', 'Bot Raka'];
 const THINK = 60_000; // waktu untuk satu keputusan
 const GONE = 20_000; // tenggang bagi pemain yang sambungannya putus
@@ -20,12 +21,13 @@ const ERRORS = {
 	started: 'Permainan di ruangan ini sudah dimulai.',
 	removed: 'Kamu dikeluarkan dari ruangan.',
 	closed: 'Ruangan ditutup karena lama tidak dipakai.',
+	old: 'Versi game kamu sudah lama. Pasang atau muat ulang versi terbaru dulu.',
 	replaced: 'Kamu masuk ke ruangan ini dari tempat lain.',
 };
 
 /** Perkiraan lama animasi di layar pemain, supaya bot tidak mendahului. */
 function playTime(events) {
-	const seconds = { turn: 1.3, roll: 1.6, server: 1.1, cash: 0.35, card: 2.7, build: 0.3, auction: 0.4, bid: 0.3, offer: 0.6, bankrupt: 0.8, log: 0.5 };
+	const seconds = { turn: 1.3, roll: 1.6, server: 1.1, cash: 0.45, takeover: 1.2, card: 2.7, build: 0.3, auction: 0.4, bid: 0.3, offer: 0.6, bankrupt: 0.8, log: 0.5 };
 	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.2 + 0.27 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
 }
 
@@ -44,6 +46,11 @@ export class Room extends DurableObject {
 		ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
 		ctx.blockConcurrencyWhile(async () => {
 			this.room = await ctx.storage.get('room');
+			if (this.room && !this.room.mode) {
+				// Ruangan dari versi 0.4.
+				this.room.mode = 'klasik';
+				this.room.seats.forEach((s, i) => { if (s) s.char = i; });
+			}
 			if (this.room?.game) this.game = Game.fromDict(this.room.game);
 		});
 	}
@@ -52,7 +59,7 @@ export class Room extends DurableObject {
 		const create = new URL(request.url).pathname.match(/^\/create\/(\d{6})$/);
 		if (create) {
 			if (this.room) return new Response(null, { status: 409 });
-			this.room = { code: create[1], state: 'lobby', host: 0, limit: LIMITS[0], seats: Array(SEATS).fill(null), n: 0, at: 0, kind: 'idle' };
+			this.room = { code: create[1], state: 'lobby', host: 0, mode: 'cepat', limit: LIMITS.cepat[1], seats: Array(SEATS).fill(null), n: 0, at: 0, kind: 'idle' };
 			this.game = null;
 			await this.save();
 		}
@@ -92,16 +99,23 @@ export class Room extends DurableObject {
 			case 'back': return this.back(ws, slot);
 			case 'leave': return this.leave(ws, slot);
 			case 'again': return this.again();
+			case 'char': return this.pickChar(slot, m.char);
 		}
 		if (this.room.state !== 'lobby' || slot !== this.hostSlot()) return;
 		switch (m.t) {
 			case 'limit':
-				if (!LIMITS.includes(m.limit)) return;
+				if (!LIMITS[this.room.mode].includes(m.limit)) return;
 				this.room.limit = m.limit;
+				break;
+			case 'mode':
+				if (!MODES.includes(m.mode)) return;
+				// Pilihan lama permainan yang setara tetap terpakai.
+				this.room.limit = LIMITS[m.mode][LIMITS[this.room.mode].indexOf(this.room.limit)];
+				this.room.mode = m.mode;
 				break;
 			case 'bot':
 				if (!this.freeSlot(m.slot)) return;
-				this.room.seats[m.slot] = { name: BOT_NAMES[m.slot], bot: true };
+				this.room.seats[m.slot] = { name: BOT_NAMES[m.slot], bot: true, char: this.freeChar() };
 				break;
 			case 'remove': {
 				const seat = Number.isInteger(m.slot) && m.slot !== slot ? this.room.seats[m.slot] : null;
@@ -142,6 +156,7 @@ export class Room extends DurableObject {
 
 	async join(ws, m) {
 		const { room } = this;
+		if (m.v !== PROTOCOL) return this.refuse(ws, 'old');
 		let slot = typeof m.key === 'string' && m.key ? room.seats.findIndex((s) => s?.key === m.key) : -1;
 		if (slot >= 0) {
 			for (const old of this.sockets(m.key)) this.refuse(old, 'replaced');
@@ -151,7 +166,7 @@ export class Room extends DurableObject {
 			if (slot < 0) return this.refuse(ws, 'full');
 			let name = cleanName(m.name, slot);
 			for (let k = 2; room.seats.some((s) => s?.name === name); k++) name = `${[...name].slice(0, 10).join('')} ${k}`;
-			room.seats[slot] = { name, bot: false, key: randomHex(16), away: false, miss: 0 };
+			room.seats[slot] = { name, bot: false, char: this.freeChar(), key: randomHex(16), away: false, miss: 0 };
 		}
 		const seat = room.seats[slot];
 		const paused = room.state === 'play' && !this.anyone();
@@ -162,6 +177,23 @@ export class Room extends DurableObject {
 		ws.send(JSON.stringify({ t: 'joined', code: room.code, key: seat.key }));
 		this.sendRoom();
 		if (this.game) this.sendGame(ws, [], true);
+	}
+
+	/** Karakter pertama yang belum dipakai; jumlahnya selalu lebih banyak dari kursi. */
+	freeChar() {
+		for (let c = 0; ; c++) if (!this.room.seats.some((s) => s?.char === c)) return c;
+	}
+
+	async pickChar(slot, char) {
+		const { room } = this;
+		if (room.state !== 'lobby' || !Number.isInteger(char) || char < 0 || char >= CHARACTERS) return;
+		if (room.seats.some((s) => s && !s.bot && s.char === char)) return;
+		// Bot mengalah dan mengambil karakter yang ditinggalkan.
+		const bot = room.seats.find((s) => s?.char === char);
+		if (bot) bot.char = room.seats[slot].char;
+		room.seats[slot].char = char;
+		await this.save();
+		this.sendRoom();
 	}
 
 	/** Pemain kembali memegang kursinya; bila sedang gilirannya, waktunya diulang. */
@@ -199,12 +231,12 @@ export class Room extends DurableObject {
 
 	async start() {
 		const { room } = this;
-		const setup = room.seats.flatMap((s, token) => (s ? [{ name: s.name, bot: s.bot, token }] : []));
+		const setup = room.seats.flatMap((s, token) => (s ? [{ name: s.name, bot: s.bot, token, char: s.char }] : []));
 		if (setup.length < 2) return;
 		for (const s of room.seats) {
 			if (s && !s.bot) Object.assign(s, { miss: 0, away: !this.sockets(s.key).length });
 		}
-		this.game = Game.start(setup, room.limit, randomHex(16));
+		this.game = Game.start(setup, room.limit, randomHex(16), room.mode);
 		room.state = 'play';
 		room.n += 1;
 		await this.publish();
@@ -330,9 +362,9 @@ export class Room extends DurableObject {
 		const { room } = this;
 		const host = this.hostSlot(except);
 		const seats = room.seats.map((s, i) => s && {
-			name: s.name, bot: s.bot, host: i === host, away: !!s.away, online: s.bot || this.sockets(s.key, except).length > 0,
+			name: s.name, bot: s.bot, char: s.char, host: i === host, away: !!s.away, online: s.bot || this.sockets(s.key, except).length > 0,
 		});
-		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, limit: room.limit, seats, you: slot }));
+		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, mode: room.mode, limit: room.limit, seats, you: slot }));
 	}
 
 	each(except, make) {

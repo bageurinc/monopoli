@@ -5,15 +5,21 @@ import { createHash } from 'node:crypto';
 import board from './board.json' with { type: 'json' };
 
 export const BOARD = board;
-export const SIZE = board.tiles.length;
-export const Phase = { ROLL: 0, BUY: 1, AUCTION: 2, DEBT: 3, MANAGE: 4, TRADE: 5, OVER: 6 };
+export const SIZE = board.boards.klasik.length;
+export const MODES = Object.keys(board.boards);
+export const CHARACTERS = board.characters.length;
+export const Phase = { ROLL: 0, BUY: 1, AUCTION: 2, DEBT: 3, MANAGE: 4, TRADE: 5, OVER: 6, TAKEOVER: 7 };
 const { CITY, NET, CARD, FEE, HACKED } = board.kind;
+const QUICK = 'cepat';
 const START_CASH = 1000;
+const QUICK_START_CASH = 1500;
 const SEAT_BONUS = 50;
 const AUCTION_STEP = 10;
 const MAX_SERVER_TURNS = 3;
 
 const mod = (a, n) => ((a % n) + n) % n;
+/** Persentase dibulatkan ke 5 jt, sama dengan Board.percent. */
+const percent = (v, pct) => Math.trunc((v * pct + 250) / 500) * 5;
 const half = (v) => Math.trunc(v / 2);
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -51,8 +57,8 @@ export function money(v) {
 	return `${v < 0 ? '-' : ''}${s} jt`;
 }
 
-const SAVED = ['players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
-	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'payments', 'rolls', 'winner', 'end_reason'];
+const SAVED = ['mode', 'players', 'tiles', 'decks', 'phase', 'current', 'round_no', 'round_limit', 'doubles',
+	'can_reroll', 'built_this_turn', 'trade_used', 'auction', 'trade', 'takeover', 'payments', 'rolls', 'winner', 'end_reason'];
 const TILE_ACTIONS = new Set(['build', 'sell_level', 'pawn', 'redeem', 'offer']);
 const AMOUNT_ACTIONS = new Set(['bid', 'offer']);
 
@@ -61,18 +67,18 @@ export class Game {
 		this.events = [];
 	}
 
-	static start(setup, roundLimit, seed) {
+	static start(setup, roundLimit, seed, mode) {
 		const g = new Game();
 		g.rng = new FairRandom(seed);
 		Object.assign(g, {
-			players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
-			doubles: 0, can_reroll: false, built_this_turn: [], trade_used: false, auction: {}, trade: {},
+			mode, players: [], tiles: [], decks: {}, phase: Phase.ROLL, current: 0, round_no: 1, round_limit: roundLimit,
+			doubles: 0, can_reroll: false, built_this_turn: [], trade_used: false, auction: {}, trade: {}, takeover: -1,
 			payments: [], rolls: [], winner: -1, end_reason: '',
 		});
 		for (const idx of g.rng.shuffled(setup.length)) {
 			g.players.push({
-				name: setup[idx].name, bot: setup[idx].bot, token: setup[idx].token ?? idx,
-				cash: START_CASH + SEAT_BONUS * g.players.length, pos: 0, server: -1, passes: 0, out: false,
+				name: setup[idx].name, bot: setup[idx].bot, token: setup[idx].token ?? idx, char: setup[idx].char ?? idx,
+				cash: (g.quick() ? QUICK_START_CASH : START_CASH) + SEAT_BONUS * g.players.length, pos: 0, server: -1, passes: 0, out: false,
 			});
 		}
 		for (let i = 0; i < SIZE; i++) g.tiles.push({ owner: -1, level: 0, pawned: false });
@@ -85,18 +91,37 @@ export class Game {
 		const g = new Game();
 		g.rng = new FairRandom(d.seed, d.counter);
 		for (const key of SAVED) g[key] = d[key];
+		if (d.v === 1) {
+			// Simpanan versi 0.4 hanya mengenal aturan Klasik.
+			g.mode = 'klasik';
+			g.takeover = -1;
+			for (const pl of g.players) pl.char = pl.token;
+		}
 		return g;
 	}
 
+	get defs() {
+		return board.boards[this.mode];
+	}
+
+	quick() {
+		return this.mode === QUICK;
+	}
+
+	perk(p, what) {
+		const c = board.characters[this.players[p].char];
+		return this.quick() && c.perk === what ? c.value : 100;
+	}
+
 	toDict() {
-		const d = { v: 1, seed: this.rng.seed, counter: this.rng.counter };
+		const d = { v: 2, seed: this.rng.seed, counter: this.rng.counter };
 		for (const key of SAVED) d[key] = this[key];
 		return d;
 	}
 
 	/** Keadaan yang boleh dilihat pemain: tanpa kunci acak dan urutan kartu. */
 	view() {
-		const d = { v: 1, seed: this.phase === Phase.OVER ? this.rng.seed : '', commitment: sha256(this.rng.seed), counter: 0 };
+		const d = { v: 2, seed: this.phase === Phase.OVER ? this.rng.seed : '', commitment: sha256(this.rng.seed), counter: 0 };
 		for (const key of SAVED) d[key] = key === 'decks' ? {} : this[key];
 		return d;
 	}
@@ -129,7 +154,7 @@ export class Game {
 			case 'pay_server': return this.leaveServer(false);
 			case 'use_pass': return this.leaveServer(true);
 			case 'buy': return this.buy();
-			case 'decline': return this.startAuction();
+			case 'decline': return this.decline();
 			case 'bid': return this.bid(a.amount);
 			case 'pass_bid': return this.passBid();
 			case 'build': return this.build(a.tile);
@@ -140,6 +165,8 @@ export class Game {
 			case 'offer': return this.offer(a.tile, a.amount);
 			case 'accept': return this.answerOffer(true);
 			case 'reject': return this.answerOffer(false);
+			case 'takeover': return this.takeOver();
+			case 'skip_takeover': return this.skipTakeover();
 			case 'end_turn': return this.endTurn();
 		}
 		return false;
@@ -147,16 +174,20 @@ export class Game {
 
 	canBuild(p, i) {
 		const t = this.tiles[i];
-		const def = board.tiles[i];
+		const def = this.defs[i];
 		return def.kind === CITY && t.owner === p && !t.pawned && t.level < board.max_level
-			&& this.clusterCount(p, def.cluster) >= 2 && p === this.current
+			&& (this.quick() ? !this.built_this_turn.length : this.clusterCount(p, def.cluster) >= 2) && p === this.current
 			&& (this.phase === Phase.ROLL || this.phase === Phase.MANAGE)
-			&& !this.built_this_turn.includes(i) && this.players[p].cash >= def.build;
+			&& !this.built_this_turn.includes(i) && this.players[p].cash >= this.buildCost(p, i);
+	}
+
+	buildCost(p, i) {
+		return percent(this.defs[i].build, this.perk(p, 'build'));
 	}
 
 	canOffer(p, i) {
 		const t = this.tiles[i];
-		return (this.phase === Phase.ROLL || this.phase === Phase.MANAGE) && p === this.current && !this.trade_used
+		return !this.quick() && (this.phase === Phase.ROLL || this.phase === Phase.MANAGE) && p === this.current && !this.trade_used
 			&& t.owner >= 0 && t.owner !== p && t.level === 0 && this.players[p].cash >= 10;
 	}
 
@@ -210,15 +241,21 @@ export class Game {
 
 	buy() {
 		const i = this.players[this.current].pos;
-		if (this.phase !== Phase.BUY || this.players[this.current].cash < board.tiles[i].price) return false;
-		this.cash(this.current, -1, board.tiles[i].price);
+		if (this.phase !== Phase.BUY || this.players[this.current].cash < this.defs[i].price) return false;
+		this.cash(this.current, -1, this.defs[i].price);
 		this.giveTile(i, this.current);
 		this.proceed();
 		return true;
 	}
 
-	startAuction() {
+	decline() {
 		if (this.phase !== Phase.BUY) return false;
+		if (this.quick()) this.proceed();
+		else this.startAuction();
+		return true;
+	}
+
+	startAuction() {
 		const order = [];
 		for (let k = 0; k < this.players.length; k++) {
 			const p = (this.current + 1 + k) % this.players.length;
@@ -228,7 +265,6 @@ export class Game {
 		this.phase = Phase.AUCTION;
 		this.emit({ t: 'auction', tile: this.auction.tile });
 		this.skipBrokeBidders();
-		return true;
 	}
 
 	minBid() {
@@ -277,7 +313,7 @@ export class Game {
 			this.cash(au.leader, -1, au.bid);
 			this.giveTile(au.tile, au.leader);
 		} else {
-			this.log(`Lelang ${board.tiles[au.tile].name} sepi peminat`);
+			this.log(`Lelang ${this.defs[au.tile].name} sepi peminat`);
 		}
 		this.auction = {};
 		this.proceed();
@@ -285,12 +321,12 @@ export class Game {
 
 	build(i) {
 		if (!this.canBuild(this.current, i)) return false;
-		this.cash(this.current, -1, board.tiles[i].build);
+		this.cash(this.current, -1, this.buildCost(this.current, i));
 		this.tiles[i].level += 1;
 		this.built_this_turn.push(i);
 		const { level } = this.tiles[i];
 		this.emit({ t: 'build', p: this.current, tile: i, level });
-		this.log(`${this.players[this.current].name} membangun ${board.level_names[level]} di ${board.tiles[i].name}`);
+		this.log(`${this.players[this.current].name} membangun ${board.level_names[level]} di ${this.defs[i].name}`);
 		return true;
 	}
 
@@ -303,7 +339,7 @@ export class Game {
 		const t = this.tiles[i];
 		if (!this.canManage() || t.owner !== p || t.level < 1) return false;
 		t.level -= 1;
-		this.cash(-1, p, half(board.tiles[i].build));
+		this.cash(-1, p, half(this.defs[i].build));
 		this.emit({ t: 'build', p, tile: i, level: t.level });
 		return true;
 	}
@@ -313,7 +349,7 @@ export class Game {
 		const t = this.tiles[i];
 		if (!this.canManage() || t.owner !== p || t.level > 0 || t.pawned) return false;
 		t.pawned = true;
-		this.cash(-1, p, board.tiles[i].pawn);
+		this.cash(-1, p, this.defs[i].pawn);
 		this.emit({ t: 'own', tile: i });
 		return true;
 	}
@@ -322,16 +358,50 @@ export class Game {
 		const p = this.actor();
 		const t = this.tiles[i];
 		if (!this.canManage() || this.phase === Phase.DEBT || t.owner !== p || !t.pawned) return false;
-		if (this.players[p].cash < board.tiles[i].redeem) return false;
+		if (this.players[p].cash < this.defs[i].redeem) return false;
 		t.pawned = false;
-		this.cash(p, -1, board.tiles[i].redeem);
+		this.cash(p, -1, this.defs[i].redeem);
 		this.emit({ t: 'own', tile: i });
+		this.checkQuickWin(p);
 		return true;
 	}
 
 	settle() {
 		if (this.phase !== Phase.DEBT || this.players[this.payments[0].from].cash < this.payments[0].amount) return false;
 		this.processPayments();
+		return true;
+	}
+
+	takeoverCost(p, i) {
+		const def = this.defs[i];
+		return percent(board.takeover_factor * (def.price + this.tiles[i].level * def.build), this.perk(p, 'takeover'));
+	}
+
+	canTakeOver(p, i) {
+		const t = this.tiles[i];
+		return this.quick() && this.defs[i].kind === CITY && t.owner >= 0 && t.owner !== p
+			&& !t.pawned && t.level < board.max_level && this.players[p].cash >= this.takeoverCost(p, i);
+	}
+
+	takeOver() {
+		if (this.phase !== Phase.TAKEOVER) return false;
+		const cur = this.current;
+		const i = this.takeover;
+		const from = this.tiles[i].owner;
+		this.takeover = -1;
+		this.cash(cur, from, this.takeoverCost(cur, i));
+		this.tiles[i].owner = cur;
+		this.emit({ t: 'takeover', p: cur, from, tile: i });
+		this.log(`${this.players[cur].name} mengambil alih ${this.defs[i].name} dari ${this.players[from].name}`);
+		this.checkQuickWin(cur);
+		this.proceed();
+		return true;
+	}
+
+	skipTakeover() {
+		if (this.phase !== Phase.TAKEOVER) return false;
+		this.takeover = -1;
+		this.proceed();
 		return true;
 	}
 
@@ -369,6 +439,7 @@ export class Game {
 		this.doubles = 0;
 		this.can_reroll = false;
 		this.trade_used = false;
+		this.takeover = -1;
 		this.built_this_turn = [];
 		let n = this.current;
 		do {
@@ -390,6 +461,7 @@ export class Game {
 	proceed() {
 		if (this.phase === Phase.OVER) return;
 		if (this.players[this.current].out) this.nextTurn();
+		else if (this.takeover >= 0 && this.canTakeOver(this.current, this.takeover)) this.phase = Phase.TAKEOVER;
 		else this.phase = this.can_reroll ? Phase.ROLL : Phase.MANAGE;
 	}
 
@@ -398,8 +470,9 @@ export class Game {
 		this.players[p].pos = mod(from + steps, SIZE);
 		this.emit({ t: 'move', p, from, steps });
 		if (steps > 0 && from + steps >= SIZE) {
-			this.cash(-1, p, board.start_bonus);
-			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(board.start_bonus)}`);
+			const bonus = percent(this.quick() ? board.quick_start_bonus : board.start_bonus, this.perk(p, 'start'));
+			this.cash(-1, p, bonus);
+			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(bonus)}`);
 		}
 	}
 
@@ -413,7 +486,7 @@ export class Game {
 	land() {
 		const cur = this.current;
 		const i = this.players[cur].pos;
-		const def = board.tiles[i];
+		const def = this.defs[i];
 		switch (def.kind) {
 			case CITY:
 			case NET: {
@@ -422,13 +495,21 @@ export class Game {
 					this.phase = Phase.BUY;
 					return;
 				}
-				if (o !== cur && !this.tiles[i].pawned) this.owe(cur, o, this.rent(i), `Sewa ${def.name}`);
+				if (o !== cur && !this.tiles[i].pawned) {
+					this.owe(cur, o, this.toll(cur, i), `Sewa ${def.name}`);
+					this.takeover = this.quick() ? i : -1;
+				}
 				break;
 			}
 			case FEE:
-				this.owe(cur, -1, def.fee, def.name);
+				if (this.perk(cur, 'fee') > 0) this.owe(cur, -1, def.fee, def.name);
+				else this.log(`${this.players[cur].name} bebas ${def.name}`);
 				break;
 			case HACKED:
+				if (this.perk(cur, 'fee') === 0) {
+					this.log(`${this.players[cur].name} kebal retasan`);
+					break;
+				}
 				this.log(`${this.players[cur].name} kena retas`);
 				this.sendToServer(cur);
 				break;
@@ -474,24 +555,67 @@ export class Game {
 
 	rent(i) {
 		const t = this.tiles[i];
-		const def = board.tiles[i];
+		const def = this.defs[i];
 		if (t.owner < 0 || t.pawned) return 0;
 		if (def.kind === NET) {
-			return board.net_rent[this.tiles.filter((x, k) => board.tiles[k].kind === NET && x.owner === t.owner).length];
+			return board.net_rent[this.tiles.filter((x, k) => this.defs[k].kind === NET && x.owner === t.owner).length];
 		}
 		const full = t.level === 0 && this.clusterCount(t.owner, def.cluster) === 3;
-		return def.rent[t.level] * (full ? 2 : 1);
+		return percent(def.rent[t.level] * (full ? 2 : 1), this.perk(t.owner, 'rent_in'));
+	}
+
+	toll(p, i) {
+		return percent(this.rent(i), this.perk(p, 'rent_out'));
+	}
+
+	holds(p, i) {
+		return this.tiles[i].owner === p && !this.tiles[i].pawned;
+	}
+
+	clusterTiles(c) {
+		return this.defs.flatMap((d, i) => (d.cluster === c ? [i] : []));
+	}
+
+	sideCities([from, to]) {
+		return this.defs.flatMap((d, i) => (d.kind === CITY && i >= from && i <= to ? [i] : []));
+	}
+
+	fullClusters(p) {
+		let n = 0;
+		for (let c = 0; c < board.clusters; c++) {
+			const list = this.clusterTiles(c);
+			if (list.length && list.every((i) => this.holds(p, i))) n++;
+		}
+		return n;
+	}
+
+	/** Kota yang membuat pemain p langsung menang bila didapatkannya. */
+	winningTiles(p) {
+		if (!this.quick() || this.players[p].out) return [];
+		const full = this.fullClusters(p);
+		return this.defs.flatMap((d, i) => {
+			if (d.kind !== CITY || this.holds(p, i)) return [];
+			const missing = (list) => list.every((k) => k === i || this.holds(p, k));
+			const side = board.sides.find(([from, to]) => i >= from && i <= to);
+			return (full === board.win_clusters - 1 && missing(this.clusterTiles(d.cluster))) || missing(this.sideCities(side)) ? [i] : [];
+		});
+	}
+
+	checkQuickWin(p) {
+		if (!this.quick() || this.phase === Phase.OVER) return;
+		if (this.fullClusters(p) >= board.win_clusters) this.finish(p, `Menguasai ${board.win_clusters} warna`);
+		else if (board.sides.some((s) => this.sideCities(s).every((i) => this.holds(p, i)))) this.finish(p, 'Menguasai satu sisi papan');
 	}
 
 	clusterCount(p, cluster) {
-		return this.tiles.filter((t, i) => t.owner === p && board.tiles[i].cluster === cluster).length;
+		return this.tiles.filter((t, i) => t.owner === p && this.defs[i].cluster === cluster).length;
 	}
 
 	netWorth(p) {
 		if (this.players[p].out) return 0;
 		return this.tiles.reduce((w, t, i) => {
 			if (t.owner !== p) return w;
-			const def = board.tiles[i];
+			const def = this.defs[i];
 			return w + (t.pawned ? def.pawn : def.price) + t.level * def.build;
 		}, this.players[p].cash);
 	}
@@ -499,7 +623,7 @@ export class Game {
 	raisable(p) {
 		return this.tiles.reduce((w, t, i) => {
 			if (t.owner !== p) return w;
-			const def = board.tiles[i];
+			const def = this.defs[i];
 			return w + t.level * half(def.build) + (t.pawned ? 0 : def.pawn);
 		}, this.players[p].cash);
 	}
@@ -532,7 +656,7 @@ export class Game {
 		const pl = this.players[p];
 		this.tiles.forEach((t, i) => {
 			if (t.owner !== p) return;
-			pl.cash += t.level * half(board.tiles[i].build ?? 0);
+			pl.cash += t.level * half(this.defs[i].build ?? 0);
 			t.level = 0;
 			t.owner = creditor;
 			if (creditor < 0) t.pawned = false;
@@ -547,6 +671,7 @@ export class Game {
 		this.log(`${pl.name} bangkrut`);
 		const left = this.alive();
 		if (left.length === 1) this.finish(left[0], 'Pemain terakhir yang bertahan');
+		else if (creditor >= 0) this.checkQuickWin(creditor);
 	}
 
 	ranking() {
@@ -565,7 +690,8 @@ export class Game {
 	giveTile(i, p) {
 		this.tiles[i].owner = p;
 		this.emit({ t: 'own', tile: i });
-		this.log(`${this.players[p].name} memiliki ${board.tiles[i].name}`);
+		this.log(`${this.players[p].name} memiliki ${this.defs[i].name}`);
+		this.checkQuickWin(p);
 	}
 
 	cash(from, to, amount) {

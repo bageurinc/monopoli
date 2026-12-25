@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7b5wfgc404pk"
-path="res://.godot/imported/rocket.svg-98dc17a1a1306aa34261eb0387ffa171.ctex"
+uid="uid://82eeds6p0x4c"
+path="res://.godot/imported/hard-hat.svg-c3c110700d90c481197e345a0e9748e5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/rocket.svg"
-dest_files=["res://.godot/imported/rocket.svg-98dc17a1a1306aa34261eb0387ffa171.ctex"]
+source_file="res://assets/icons/hard-hat.svg"
+dest_files=["res://.godot/imported/hard-hat.svg-c3c110700d90c481197e345a0e9748e5.ctex"]
 
 [params]
 

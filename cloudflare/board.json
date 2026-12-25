@@ -11,14 +11,15 @@
 	},
 	"server_pos": 6,
 	"start_bonus": 200,
+	"quick_start_bonus": 300,
 	"server_fee": 50,
 	"max_level": 4,
 	"level_names": [
 		"Lahan",
-		"Garasi",
-		"Kantor",
-		"Kampus",
-		"Unicorn"
+		"Warung",
+		"Ruko",
+		"Startup",
+		"Landmark"
 	],
 	"net_rent": [
 		0,
@@ -26,371 +27,842 @@
 		75,
 		150
 	],
-	"tiles": [
+	"clusters": 8,
+	"sides": [
+		[
+			1,
+			5
+		],
+		[
+			7,
+			15
+		],
+		[
+			17,
+			21
+		],
+		[
+			23,
+			31
+		]
+	],
+	"takeover_factor": 2,
+	"win_clusters": 3,
+	"characters": [
 		{
-			"kind": 0,
-			"name": "Mulai"
+			"perk": "build",
+			"value": 85
 		},
 		{
-			"kind": 1,
-			"name": "Malang",
-			"cluster": 0,
-			"price": 60,
-			"build": 50,
-			"pawn": 30,
-			"redeem": 35,
-			"rent": [
-				5,
-				25,
-				70,
-				140,
-				210
-			]
+			"perk": "rent_in",
+			"value": 110
 		},
 		{
-			"kind": 3,
-			"name": "Gotong Royong",
-			"deck": "gotong"
+			"perk": "rent_out",
+			"value": 88
 		},
 		{
-			"kind": 1,
-			"name": "Lampung",
-			"cluster": 0,
-			"price": 60,
-			"build": 50,
-			"pawn": 30,
-			"redeem": 35,
-			"rent": [
-				5,
-				25,
-				70,
-				140,
-				210
-			]
+			"perk": "start",
+			"value": 120
 		},
 		{
-			"kind": 1,
-			"name": "Merauke",
-			"cluster": 0,
-			"price": 80,
-			"build": 60,
-			"pawn": 40,
-			"redeem": 45,
-			"rent": [
-				10,
-				35,
-				90,
-				185,
-				280
-			]
+			"perk": "fee",
+			"value": 0
 		},
 		{
-			"kind": 2,
-			"name": "Kabel Laut",
-			"price": 150,
-			"build": 100,
-			"pawn": 75,
-			"redeem": 85
-		},
-		{
-			"kind": 5,
-			"name": "Ruang Server"
-		},
-		{
-			"kind": 1,
-			"name": "Yogyakarta",
-			"cluster": 1,
-			"price": 100,
-			"build": 70,
-			"pawn": 50,
-			"redeem": 55,
-			"rent": [
-				10,
-				45,
-				115,
-				230,
-				350
-			]
-		},
-		{
-			"kind": 1,
-			"name": "Padang",
-			"cluster": 1,
-			"price": 100,
-			"build": 70,
-			"pawn": 50,
-			"redeem": 55,
-			"rent": [
-				10,
-				45,
-				115,
-				230,
-				350
-			]
-		},
-		{
-			"kind": 3,
-			"name": "Inovasi",
-			"deck": "inovasi"
-		},
-		{
-			"kind": 1,
-			"name": "Kupang",
-			"cluster": 1,
-			"price": 120,
-			"build": 80,
-			"pawn": 60,
-			"redeem": 65,
-			"rent": [
-				10,
-				55,
-				140,
-				275,
-				420
-			]
-		},
-		{
-			"kind": 4,
-			"name": "Biaya Cloud",
-			"fee": 100
-		},
-		{
-			"kind": 1,
-			"name": "Denpasar",
-			"cluster": 2,
-			"price": 140,
-			"build": 90,
-			"pawn": 70,
-			"redeem": 75,
-			"rent": [
-				15,
-				65,
-				160,
-				320,
-				490
-			]
-		},
-		{
-			"kind": 1,
-			"name": "Manado",
-			"cluster": 2,
-			"price": 140,
-			"build": 90,
-			"pawn": 70,
-			"redeem": 75,
-			"rent": [
-				15,
-				65,
-				160,
-				320,
-				490
-			]
-		},
-		{
-			"kind": 3,
-			"name": "Gotong Royong",
-			"deck": "gotong"
-		},
-		{
-			"kind": 1,
-			"name": "Labuan Bajo",
-			"cluster": 2,
-			"price": 160,
-			"build": 100,
-			"pawn": 80,
-			"redeem": 90,
-			"rent": [
-				15,
-				70,
-				185,
-				370,
-				560
-			]
-		},
-		{
-			"kind": 6,
-			"name": "Kopi Darat"
-		},
-		{
-			"kind": 1,
-			"name": "Semarang",
-			"cluster": 3,
-			"price": 180,
-			"build": 110,
-			"pawn": 90,
-			"redeem": 100,
-			"rent": [
-				20,
-				80,
-				205,
-				415,
-				630
-			]
-		},
-		{
-			"kind": 1,
-			"name": "Medan",
-			"cluster": 3,
-			"price": 180,
-			"build": 110,
-			"pawn": 90,
-			"redeem": 100,
-			"rent": [
-				20,
-				80,
-				205,
-				415,
-				630
-			]
-		},
-		{
-			"kind": 2,
-			"name": "Satelit",
-			"price": 150,
-			"build": 100,
-			"pawn": 75,
-			"redeem": 85
-		},
-		{
-			"kind": 1,
-			"name": "Banjarmasin",
-			"cluster": 3,
-			"price": 200,
-			"build": 120,
-			"pawn": 100,
-			"redeem": 110,
-			"rent": [
-				20,
-				90,
-				230,
-				460,
-				700
-			]
-		},
-		{
-			"kind": 3,
-			"name": "Inovasi",
-			"deck": "inovasi"
-		},
-		{
-			"kind": 7,
-			"name": "Kena Retas"
-		},
-		{
-			"kind": 1,
-			"name": "Surabaya",
-			"cluster": 4,
-			"price": 220,
-			"build": 130,
-			"pawn": 110,
-			"redeem": 120,
-			"rent": [
-				20,
-				100,
-				255,
-				505,
-				770
-			]
-		},
-		{
-			"kind": 1,
-			"name": "Makassar",
-			"cluster": 4,
-			"price": 220,
-			"build": 130,
-			"pawn": 110,
-			"redeem": 120,
-			"rent": [
-				20,
-				100,
-				255,
-				505,
-				770
-			]
-		},
-		{
-			"kind": 3,
-			"name": "Gotong Royong",
-			"deck": "gotong"
-		},
-		{
-			"kind": 1,
-			"name": "Balikpapan",
-			"cluster": 4,
-			"price": 240,
-			"build": 140,
-			"pawn": 120,
-			"redeem": 130,
-			"rent": [
-				25,
-				110,
-				275,
-				550,
-				840
-			]
-		},
-		{
-			"kind": 2,
-			"name": "Menara 5G",
-			"price": 150,
-			"build": 100,
-			"pawn": 75,
-			"redeem": 85
-		},
-		{
-			"kind": 1,
-			"name": "Bandung",
-			"cluster": 5,
-			"price": 280,
-			"build": 160,
-			"pawn": 140,
-			"redeem": 155,
-			"rent": [
-				30,
-				125,
-				320,
-				645,
-				980
-			]
-		},
-		{
-			"kind": 3,
-			"name": "Inovasi",
-			"deck": "inovasi"
-		},
-		{
-			"kind": 1,
-			"name": "Jakarta",
-			"cluster": 5,
-			"price": 300,
-			"build": 170,
-			"pawn": 150,
-			"redeem": 165,
-			"rent": [
-				30,
-				135,
-				345,
-				690,
-				1050
-			]
-		},
-		{
-			"kind": 1,
-			"name": "Nusantara",
-			"cluster": 5,
-			"price": 350,
-			"build": 200,
-			"pawn": 175,
-			"redeem": 195,
-			"rent": [
-				35,
-				160,
-				400,
-				805,
-				1225
-			]
+			"perk": "takeover",
+			"value": 70
 		}
 	],
+	"boards": {
+		"cepat": [
+			{
+				"kind": 0,
+				"name": "Mulai"
+			},
+			{
+				"kind": 1,
+				"name": "Malang",
+				"cluster": 0,
+				"price": 60,
+				"build": 50,
+				"pawn": 30,
+				"redeem": 35,
+				"rent": [
+					5,
+					25,
+					70,
+					140,
+					210
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Lampung",
+				"cluster": 0,
+				"price": 60,
+				"build": 50,
+				"pawn": 30,
+				"redeem": 35,
+				"rent": [
+					5,
+					25,
+					70,
+					140,
+					210
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Merauke",
+				"cluster": 0,
+				"price": 80,
+				"build": 60,
+				"pawn": 40,
+				"redeem": 45,
+				"rent": [
+					10,
+					35,
+					90,
+					185,
+					280
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Padang",
+				"cluster": 1,
+				"price": 100,
+				"build": 70,
+				"pawn": 50,
+				"redeem": 55,
+				"rent": [
+					10,
+					45,
+					115,
+					230,
+					350
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Kupang",
+				"cluster": 1,
+				"price": 100,
+				"build": 70,
+				"pawn": 50,
+				"redeem": 55,
+				"rent": [
+					10,
+					45,
+					115,
+					230,
+					350
+				]
+			},
+			{
+				"kind": 5,
+				"name": "Ruang Server"
+			},
+			{
+				"kind": 1,
+				"name": "Yogyakarta",
+				"cluster": 1,
+				"price": 120,
+				"build": 80,
+				"pawn": 60,
+				"redeem": 65,
+				"rent": [
+					10,
+					55,
+					140,
+					275,
+					420
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Gotong Royong",
+				"deck": "gotong"
+			},
+			{
+				"kind": 1,
+				"name": "Denpasar",
+				"cluster": 2,
+				"price": 140,
+				"build": 90,
+				"pawn": 70,
+				"redeem": 75,
+				"rent": [
+					15,
+					65,
+					160,
+					320,
+					490
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Labuan Bajo",
+				"cluster": 2,
+				"price": 140,
+				"build": 90,
+				"pawn": 70,
+				"redeem": 75,
+				"rent": [
+					15,
+					65,
+					160,
+					320,
+					490
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Raja Ampat",
+				"cluster": 2,
+				"price": 160,
+				"build": 100,
+				"pawn": 80,
+				"redeem": 90,
+				"rent": [
+					15,
+					70,
+					185,
+					370,
+					560
+				]
+			},
+			{
+				"kind": 4,
+				"name": "Biaya Cloud",
+				"fee": 100
+			},
+			{
+				"kind": 1,
+				"name": "Semarang",
+				"cluster": 3,
+				"price": 170,
+				"build": 110,
+				"pawn": 85,
+				"redeem": 95,
+				"rent": [
+					15,
+					75,
+					195,
+					390,
+					595
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Ambon",
+				"cluster": 3,
+				"price": 170,
+				"build": 110,
+				"pawn": 85,
+				"redeem": 95,
+				"rent": [
+					15,
+					75,
+					195,
+					390,
+					595
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Banjarmasin",
+				"cluster": 3,
+				"price": 190,
+				"build": 120,
+				"pawn": 95,
+				"redeem": 105,
+				"rent": [
+					20,
+					85,
+					220,
+					435,
+					665
+				]
+			},
+			{
+				"kind": 6,
+				"name": "Kopi Darat"
+			},
+			{
+				"kind": 1,
+				"name": "Palembang",
+				"cluster": 4,
+				"price": 200,
+				"build": 120,
+				"pawn": 100,
+				"redeem": 110,
+				"rent": [
+					20,
+					90,
+					230,
+					460,
+					700
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Pontianak",
+				"cluster": 4,
+				"price": 200,
+				"build": 120,
+				"pawn": 100,
+				"redeem": 110,
+				"rent": [
+					20,
+					90,
+					230,
+					460,
+					700
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Balikpapan",
+				"cluster": 4,
+				"price": 220,
+				"build": 130,
+				"pawn": 110,
+				"redeem": 120,
+				"rent": [
+					20,
+					100,
+					255,
+					505,
+					770
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Jayapura",
+				"cluster": 6,
+				"price": 230,
+				"build": 140,
+				"pawn": 115,
+				"redeem": 125,
+				"rent": [
+					25,
+					105,
+					265,
+					530,
+					805
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Bukittinggi",
+				"cluster": 6,
+				"price": 230,
+				"build": 140,
+				"pawn": 115,
+				"redeem": 125,
+				"rent": [
+					25,
+					105,
+					265,
+					530,
+					805
+				]
+			},
+			{
+				"kind": 7,
+				"name": "Kena Retas"
+			},
+			{
+				"kind": 1,
+				"name": "Medan",
+				"cluster": 6,
+				"price": 250,
+				"build": 150,
+				"pawn": 125,
+				"redeem": 140,
+				"rent": [
+					25,
+					115,
+					290,
+					575,
+					875
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Gotong Royong",
+				"deck": "gotong"
+			},
+			{
+				"kind": 1,
+				"name": "Manado",
+				"cluster": 7,
+				"price": 260,
+				"build": 150,
+				"pawn": 130,
+				"redeem": 145,
+				"rent": [
+					25,
+					115,
+					300,
+					600,
+					910
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Makassar",
+				"cluster": 7,
+				"price": 260,
+				"build": 150,
+				"pawn": 130,
+				"redeem": 145,
+				"rent": [
+					25,
+					115,
+					300,
+					600,
+					910
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Surabaya",
+				"cluster": 7,
+				"price": 280,
+				"build": 160,
+				"pawn": 140,
+				"redeem": 155,
+				"rent": [
+					30,
+					125,
+					320,
+					645,
+					980
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Inovasi",
+				"deck": "inovasi"
+			},
+			{
+				"kind": 1,
+				"name": "Bandung",
+				"cluster": 5,
+				"price": 300,
+				"build": 170,
+				"pawn": 150,
+				"redeem": 165,
+				"rent": [
+					30,
+					135,
+					345,
+					690,
+					1050
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Jakarta",
+				"cluster": 5,
+				"price": 320,
+				"build": 180,
+				"pawn": 160,
+				"redeem": 175,
+				"rent": [
+					30,
+					145,
+					370,
+					735,
+					1120
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Nusantara",
+				"cluster": 5,
+				"price": 350,
+				"build": 200,
+				"pawn": 175,
+				"redeem": 195,
+				"rent": [
+					35,
+					160,
+					400,
+					805,
+					1225
+				]
+			}
+		],
+		"klasik": [
+			{
+				"kind": 0,
+				"name": "Mulai"
+			},
+			{
+				"kind": 1,
+				"name": "Malang",
+				"cluster": 0,
+				"price": 60,
+				"build": 50,
+				"pawn": 30,
+				"redeem": 35,
+				"rent": [
+					5,
+					25,
+					70,
+					140,
+					210
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Gotong Royong",
+				"deck": "gotong"
+			},
+			{
+				"kind": 1,
+				"name": "Lampung",
+				"cluster": 0,
+				"price": 60,
+				"build": 50,
+				"pawn": 30,
+				"redeem": 35,
+				"rent": [
+					5,
+					25,
+					70,
+					140,
+					210
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Merauke",
+				"cluster": 0,
+				"price": 80,
+				"build": 60,
+				"pawn": 40,
+				"redeem": 45,
+				"rent": [
+					10,
+					35,
+					90,
+					185,
+					280
+				]
+			},
+			{
+				"kind": 2,
+				"name": "Kabel Laut",
+				"price": 150,
+				"build": 100,
+				"pawn": 75,
+				"redeem": 85
+			},
+			{
+				"kind": 5,
+				"name": "Ruang Server"
+			},
+			{
+				"kind": 1,
+				"name": "Yogyakarta",
+				"cluster": 1,
+				"price": 100,
+				"build": 70,
+				"pawn": 50,
+				"redeem": 55,
+				"rent": [
+					10,
+					45,
+					115,
+					230,
+					350
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Padang",
+				"cluster": 1,
+				"price": 100,
+				"build": 70,
+				"pawn": 50,
+				"redeem": 55,
+				"rent": [
+					10,
+					45,
+					115,
+					230,
+					350
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Inovasi",
+				"deck": "inovasi"
+			},
+			{
+				"kind": 1,
+				"name": "Kupang",
+				"cluster": 1,
+				"price": 120,
+				"build": 80,
+				"pawn": 60,
+				"redeem": 65,
+				"rent": [
+					10,
+					55,
+					140,
+					275,
+					420
+				]
+			},
+			{
+				"kind": 4,
+				"name": "Biaya Cloud",
+				"fee": 100
+			},
+			{
+				"kind": 1,
+				"name": "Denpasar",
+				"cluster": 2,
+				"price": 140,
+				"build": 90,
+				"pawn": 70,
+				"redeem": 75,
+				"rent": [
+					15,
+					65,
+					160,
+					320,
+					490
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Manado",
+				"cluster": 2,
+				"price": 140,
+				"build": 90,
+				"pawn": 70,
+				"redeem": 75,
+				"rent": [
+					15,
+					65,
+					160,
+					320,
+					490
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Gotong Royong",
+				"deck": "gotong"
+			},
+			{
+				"kind": 1,
+				"name": "Labuan Bajo",
+				"cluster": 2,
+				"price": 160,
+				"build": 100,
+				"pawn": 80,
+				"redeem": 90,
+				"rent": [
+					15,
+					70,
+					185,
+					370,
+					560
+				]
+			},
+			{
+				"kind": 6,
+				"name": "Kopi Darat"
+			},
+			{
+				"kind": 1,
+				"name": "Semarang",
+				"cluster": 3,
+				"price": 180,
+				"build": 110,
+				"pawn": 90,
+				"redeem": 100,
+				"rent": [
+					20,
+					80,
+					205,
+					415,
+					630
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Medan",
+				"cluster": 3,
+				"price": 180,
+				"build": 110,
+				"pawn": 90,
+				"redeem": 100,
+				"rent": [
+					20,
+					80,
+					205,
+					415,
+					630
+				]
+			},
+			{
+				"kind": 2,
+				"name": "Satelit",
+				"price": 150,
+				"build": 100,
+				"pawn": 75,
+				"redeem": 85
+			},
+			{
+				"kind": 1,
+				"name": "Banjarmasin",
+				"cluster": 3,
+				"price": 200,
+				"build": 120,
+				"pawn": 100,
+				"redeem": 110,
+				"rent": [
+					20,
+					90,
+					230,
+					460,
+					700
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Inovasi",
+				"deck": "inovasi"
+			},
+			{
+				"kind": 7,
+				"name": "Kena Retas"
+			},
+			{
+				"kind": 1,
+				"name": "Surabaya",
+				"cluster": 4,
+				"price": 220,
+				"build": 130,
+				"pawn": 110,
+				"redeem": 120,
+				"rent": [
+					20,
+					100,
+					255,
+					505,
+					770
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Makassar",
+				"cluster": 4,
+				"price": 220,
+				"build": 130,
+				"pawn": 110,
+				"redeem": 120,
+				"rent": [
+					20,
+					100,
+					255,
+					505,
+					770
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Gotong Royong",
+				"deck": "gotong"
+			},
+			{
+				"kind": 1,
+				"name": "Balikpapan",
+				"cluster": 4,
+				"price": 240,
+				"build": 140,
+				"pawn": 120,
+				"redeem": 130,
+				"rent": [
+					25,
+					110,
+					275,
+					550,
+					840
+				]
+			},
+			{
+				"kind": 2,
+				"name": "Menara 5G",
+				"price": 150,
+				"build": 100,
+				"pawn": 75,
+				"redeem": 85
+			},
+			{
+				"kind": 1,
+				"name": "Bandung",
+				"cluster": 5,
+				"price": 280,
+				"build": 160,
+				"pawn": 140,
+				"redeem": 155,
+				"rent": [
+					30,
+					125,
+					320,
+					645,
+					980
+				]
+			},
+			{
+				"kind": 3,
+				"name": "Inovasi",
+				"deck": "inovasi"
+			},
+			{
+				"kind": 1,
+				"name": "Jakarta",
+				"cluster": 5,
+				"price": 300,
+				"build": 170,
+				"pawn": 150,
+				"redeem": 165,
+				"rent": [
+					30,
+					135,
+					345,
+					690,
+					1050
+				]
+			},
+			{
+				"kind": 1,
+				"name": "Nusantara",
+				"cluster": 5,
+				"price": 350,
+				"build": 200,
+				"pawn": 175,
+				"redeem": 195,
+				"rent": [
+					35,
+					160,
+					400,
+					805,
+					1225
+				]
+			}
+		]
+	},
 	"decks": {
 		"inovasi": [
 			{

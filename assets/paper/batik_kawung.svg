@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <!-- Motif kawung: empat kelopak bertemu di tengah, berulang ke segala arah. -->
+  <path fill="#ffffff" d="M29.5 28.5C17 27 7 17 5 5C17 7 27 17 28.5 29.5ZM23.2 21.2C20 15.5 15.5 12 11.5 10.5C13 15 16.5 19.5 22.2 22.2Z" fill-rule="evenodd"/>
+  <path fill="#ffffff" d="M29.5 28.5C17 27 7 17 5 5C17 7 27 17 28.5 29.5ZM23.2 21.2C20 15.5 15.5 12 11.5 10.5C13 15 16.5 19.5 22.2 22.2Z" fill-rule="evenodd" transform="rotate(90 32 32)"/>
+  <path fill="#ffffff" d="M29.5 28.5C17 27 7 17 5 5C17 7 27 17 28.5 29.5ZM23.2 21.2C20 15.5 15.5 12 11.5 10.5C13 15 16.5 19.5 22.2 22.2Z" fill-rule="evenodd" transform="rotate(180 32 32)"/>
+  <path fill="#ffffff" d="M29.5 28.5C17 27 7 17 5 5C17 7 27 17 28.5 29.5ZM23.2 21.2C20 15.5 15.5 12 11.5 10.5C13 15 16.5 19.5 22.2 22.2Z" fill-rule="evenodd" transform="rotate(270 32 32)"/>
+  <g fill="#ffffff">
+    <circle cx="32" cy="32" r="2.2"/>
+    <circle cx="32" cy="10" r="2.4"/><circle cx="32" cy="54" r="2.4"/><circle cx="10" cy="32" r="2.4"/><circle cx="54" cy="32" r="2.4"/>
+    <circle cx="0" cy="0" r="2.6"/><circle cx="64" cy="0" r="2.6"/><circle cx="0" cy="64" r="2.6"/><circle cx="64" cy="64" r="2.6"/>
+  </g>
+</svg>

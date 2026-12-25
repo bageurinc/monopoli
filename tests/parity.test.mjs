@@ -10,8 +10,7 @@ const text = (v) => JSON.stringify(sorted(v));
 let steps = 0;
 let refused = 0;
 for (const rec of JSON.parse(readFileSync(new URL('../build/parity.json', import.meta.url)))) {
-	const setup = Array.from({ length: rec.players }, (_, i) => ({ name: `P${i}`, bot: i > 0, token: i }));
-	const g = Game.start(setup, rec.limit, rec.seed);
+	const g = Game.start(rec.setup, rec.limit, rec.seed, rec.mode);
 	rec.steps.forEach(([bot, action, ok, digest], n) => {
 		const where = `${rec.seed} langkah ${n}`;
 		const mine = choose(g);

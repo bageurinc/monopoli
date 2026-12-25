@@ -5,22 +5,33 @@ extends SceneTree
 
 
 func _init() -> void:
-	var tiles := []
-	for i in Board.SIZE:
-		var t: Dictionary = Board.TILES[i].duplicate()
-		t.erase("icon")
-		if Board.is_ownable(i):
-			t.build = Board.build_cost(i)
-			t.pawn = Board.pawn_value(i)
-			t.redeem = Board.redeem_cost(i)
-		if t.kind == Board.Kind.CITY:
-			t.rent = range(Board.MAX_LEVEL + 1).map(func(l: int) -> int: return Board.city_rent(i, l))
-		tiles.append(t)
+	var boards := {}
+	for mode in Board.MODES:
+		boards[mode] = _tiles(Board.of(mode))
 	var data := {
-		"kind": Board.Kind, "server_pos": Board.SERVER_POS, "start_bonus": Board.START_BONUS,
+		"kind": Board.Kind, "server_pos": Board.SERVER_POS, "start_bonus": Board.START_BONUS, "quick_start_bonus": Board.QUICK_START_BONUS,
 		"server_fee": Board.SERVER_FEE, "max_level": Board.MAX_LEVEL, "level_names": Board.LEVEL_NAMES,
-		"net_rent": Board.NET_RENT, "tiles": tiles, "decks": Board.DECKS,
+		"net_rent": Board.NET_RENT, "clusters": Board.CLUSTERS.size(),
+		"sides": Board.SIDES.map(func(s: Vector2i) -> Array: return [s.x, s.y]),
+		"takeover_factor": RintisGame.TAKEOVER_FACTOR, "win_clusters": RintisGame.WIN_CLUSTERS,
+		"characters": Characters.LIST.map(func(c: Dictionary) -> Dictionary: return {"perk": c.perk, "value": c.value}),
+		"boards": boards, "decks": Board.DECKS,
 	}
 	var f := FileAccess.open("res://cloudflare/board.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(data, "\t", false) + "\n")
 	quit()
+
+
+func _tiles(board: Board) -> Array:
+	var out := []
+	for i in Board.SIZE:
+		var t := board.tiles[i].duplicate()
+		t.erase("icon")
+		if board.is_ownable(i):
+			t.build = board.build_cost(i)
+			t.pawn = board.pawn_value(i)
+			t.redeem = board.redeem_cost(i)
+		if t.kind == Board.Kind.CITY:
+			t.rent = range(Board.MAX_LEVEL + 1).map(func(l: int) -> int: return board.city_rent(i, l))
+		out.append(t)
+	return out

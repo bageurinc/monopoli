@@ -5,6 +5,36 @@ Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online deng
 
 <img src="docs/menu.png" alt="Layar utama Petak Rintis" width="320">
 
+## Dua mode
+
+| | Cepat | Klasik |
+|---|---|---|
+| Papan | 24 kota, 8 warna | 18 kota dan 3 jaringan |
+| Menang | Kuasai 3 warna atau semua kota di satu sisi papan, atau terkaya saat putaran habis | Pemain terakhir yang bertahan, atau terkaya saat putaran habis |
+| Rebut kota | Setelah membayar sewa, boleh diambil alih seharga 2x nilai kota, kecuali yang sudah punya landmark | Tidak ada |
+| Lelang dan tawar-menawar | Tidak ada | Ada |
+| Kemampuan karakter | Berlaku | Tidak berlaku |
+| Batas putaran | 12, 20, atau tanpa batas | 15, 25, atau tanpa batas |
+
+Kota tumbuh dari lahan ke warung, ruko, startup, lalu landmark khas kota itu.
+
+## Karakter
+
+Semua karakter gratis dan terbuka sejak awal. Kemampuannya kecil dan hanya berlaku di mode Cepat.
+
+| Karakter | Kemampuan | Menang, 2 pemain | 3 pemain | 4 pemain |
+|---|---|---|---|---|
+| Mandor | Biaya bangun lebih murah 15% | 51,3% | 35,4% | 25,6% |
+| Juragan | Menerima sewa 10% lebih besar | 49,8% | 32,6% | 26,1% |
+| Kurir | Membayar sewa 12% lebih murah | 46,3% | 35,0% | 24,9% |
+| Pelaut | Bonus lewat Mulai 20% lebih besar | 52,1% | 33,3% | 25,7% |
+| Teknisi | Bebas Biaya Cloud dan kebal retas | 50,8% | 31,2% | 23,4% |
+| Makelar | Ambil alih kota lebih murah 30% | 49,4% | 32,2% | 24,4% |
+
+Angka dari 3.600 permainan antarbot per jumlah pemain, 20 putaran. Nilai seimbangnya 50%, 33,3%, dan 25%. Kemampuan diatur di `scripts/core/characters.gd`.
+
+Dalam simulasi yang sama, 1% sampai 8% permainan 20 putaran berakhir lewat menang kilat (3 warna atau satu sisi). Sisanya hampir semua ditentukan kekayaan.
+
 ## Kenapa adil
 
 - Semua pemain, termasuk bot, memakai aturan dan jalur aksi yang sama (`RintisGame.apply`).
@@ -12,7 +42,7 @@ Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online deng
 - Urutan main diacak. Pemain yang jalan belakangan mendapat tambahan modal 50 jt per urutan.
 - Tidak ada pembelian apa pun yang memengaruhi permainan.
 
-Peluang menang empat bot identik, 1.500 permainan 20 putaran:
+Peluang menang empat bot identik di mode Klasik, 1.500 permainan 20 putaran:
 
 | Urutan main | Tanpa modal tambahan | Dengan modal tambahan |
 |---|---|---|
@@ -21,6 +51,8 @@ Peluang menang empat bot identik, 1.500 permainan 20 putaran:
 | 3 | 23,6% | 24,7% |
 | 4 | 19,4% | 22,6% |
 
+Di mode Cepat, urutan 1 sampai 4 menang 24,8%, 26,4%, 24,8%, dan 24,1% (3.600 permainan 20 putaran).
+
 ## Menjalankan
 
 Butuh [Godot 4.8](https://godotengine.org/download). Buka folder ini di Godot lalu tekan F5.
@@ -28,7 +60,7 @@ Butuh [Godot 4.8](https://godotengine.org/download). Buka folder ini di Godot la
 ```sh
 godot --headless --path . --import                                 # sekali setelah clone
 godot --headless --path . -s tests/run_tests.gd                    # uji aturan
-godot --headless --path . -s tests/simulate.gd -- 1500 4 20        # simulasi keadilan
+godot --headless --path . -s tests/simulate.gd -- 1500 4 20 "" cepat   # simulasi keadilan; pilihan lain ada di berkasnya
 godot --headless --path . --export-debug Android build/petak-rintis.apk
 ```
 
@@ -38,12 +70,13 @@ Satu pemain membuat ruangan, yang lain masuk dengan kode 6 angka atau link `?rua
 
 - Server ada di `cloudflare/`: satu Durable Object per ruangan (`room.js`). Dadu, kartu, dan uang dihitung di sana; pemain hanya mengirim pilihan. Kunci dadu baru dikirim setelah permainan selesai.
 - `cloudflare/rules.js` dan `bot.js` adalah padanan `scripts/core/`. Ubah aturan di GDScript dulu, lalu di sana. Uji paritas gagal bila hasilnya berbeda.
-- `cloudflare/board.json` dibuat dari `board.gd` oleh `tests/export_board.gd`.
+- `PROTOCOL` di `room.js` dan `online_room.gd` harus sama. Naikkan bila aplikasi lama tidak bisa ikut lagi; pemainnya diminta memperbarui.
+- `cloudflare/board.json` dibuat dari `board.gd` dan `characters.gd` oleh `tests/export_board.gd`.
 - Satu keputusan dibatasi 60 detik. Setelah itu bot memilihkan, dan setelah dua kali bot menggantikan sampai pemain kembali. Pemain yang terputus digantikan setelah 20 detik.
 - Permainan yang ditinggal semua pemain disimpan 24 jam, ruang tunggu 1 jam.
 
 ```sh
-godot --headless --path . -s tests/export_board.gd                 # setelah mengubah board.gd
+godot --headless --path . -s tests/export_board.gd                 # setelah mengubah board.gd atau characters.gd
 godot --headless --path . -s tests/parity.gd && node tests/parity.test.mjs
 npx wrangler@4 dev -c cloudflare/wrangler.jsonc                    # server lokal, setelah ekspor Web dan siapkan.sh
 node tests/online.test.mjs ws://localhost:8787                     # uji ruangan
@@ -66,9 +99,9 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 
 ## Isi
 
-- `scripts/core/`: aturan, papan, dadu, dan bot. Tidak bergantung pada tampilan.
+- `scripts/core/`: aturan, papan, karakter, dadu, dan bot. Tidak bergantung pada tampilan.
 - `scripts/net/`: sambungan ke ruangan online.
-- `scripts/world/`: papan 3D, model kota, bidak, dadu, dan kamera.
+- `scripts/world/`: papan 3D, model kota, bidak, dadu, kamera, dan shader kertas, batik, dan air.
 - `scripts/ui/`: semua layar.
 - `cloudflare/`: Worker, server ruangan, dan aturan untuk server.
 - `tests/`: uji aturan, simulasi, dan uji mode online.
@@ -78,4 +111,4 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 - Huruf Fredoka, lisensi OFL (`assets/fonts/OFL-Fredoka.txt`).
 - Ikon Lucide, lisensi ISC (`assets/icons/LICENSE-lucide.txt`).
 
-Semua model 3D disusun dari kode (`scripts/world/models.gd`). Ikon aplikasi dan suara juga dibuat khusus untuk game ini.
+Semua model 3D disusun dari kode (`scripts/world/models.gd`). Tekstur kertas dan motif batik kawung (`assets/paper/`), ikon aplikasi, dan suara juga dibuat khusus untuk game ini.
