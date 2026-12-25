@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmbcxijbvt0ow"
-path="res://.godot/imported/lightbulb.svg-c3ce31e298346e15873588553ad8101d.ctex"
+uid="uid://c3xyknxr0onne"
+path="res://.godot/imported/plane.svg-408b84b2b3f5a78a3f7e786990573f38.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/lightbulb.svg"
-dest_files=["res://.godot/imported/lightbulb.svg-c3ce31e298346e15873588553ad8101d.ctex"]
+source_file="res://assets/icons/plane.svg"
+dest_files=["res://.godot/imported/plane.svg-408b84b2b3f5a78a3f7e786990573f38.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b70jyfijjfuwr"
-path="res://.godot/imported/satellite.svg-0e72ec2b81266ee688288f1addf4869e.ctex"
+uid="uid://cvcidkq3jv1e7"
+path="res://.godot/imported/scale.svg-186bb260f0ce88907a54061362efaf54.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/satellite.svg"
-dest_files=["res://.godot/imported/satellite.svg-0e72ec2b81266ee688288f1addf4869e.ctex"]
+source_file="res://assets/icons/scale.svg"
+dest_files=["res://.godot/imported/scale.svg-186bb260f0ce88907a54061362efaf54.ctex"]
 
 [params]
 

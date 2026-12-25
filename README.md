@@ -1,6 +1,6 @@
 # Petak Rintis
 
-Game papan bisnis untuk Android dan Chrome. Pemain membangun startup di kota-kota Indonesia.
+Game papan bisnis untuk Android dan Chrome. Pemain membangun usaha di kota-kota Indonesia.
 Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online dengan kode ruangan.
 
 <img src="docs/menu.png" alt="Layar utama Petak Rintis" width="320">
@@ -9,14 +9,14 @@ Bisa dimainkan 2 sampai 4 orang di satu perangkat, melawan bot, atau online deng
 
 | | Cepat | Klasik |
 |---|---|---|
-| Papan | 24 kota, 8 warna | 18 kota dan 3 jaringan |
+| Papan | 24 kota, 8 warna | 18 kota dan 3 transportasi |
 | Menang | Kuasai 3 warna atau semua kota di satu sisi papan, atau terkaya saat putaran habis | Pemain terakhir yang bertahan, atau terkaya saat putaran habis |
-| Rebut kota | Setelah membayar sewa, boleh diambil alih seharga 2x nilai kota, kecuali yang sudah punya landmark | Tidak ada |
+| Rebut kota | Setelah membayar sewa, boleh diambil alih seharga 2x nilai kota, kecuali yang sudah punya Ikon Kota | Tidak ada |
 | Lelang dan tawar-menawar | Tidak ada | Ada |
 | Kemampuan karakter | Berlaku | Tidak berlaku |
 | Batas putaran | 12, 20, atau tanpa batas | 15, 25, atau tanpa batas |
 
-Kota tumbuh dari lahan ke warung, ruko, startup, lalu landmark khas kota itu.
+Kota tumbuh dari lahan ke warung, ruko, gedung, lalu Ikon Kota, bangunan khas kota itu.
 
 ## Karakter
 
@@ -28,7 +28,7 @@ Semua karakter gratis dan terbuka sejak awal. Kemampuannya kecil dan hanya berla
 | Juragan | Menerima sewa 10% lebih besar | 49,8% | 32,6% | 26,1% |
 | Kurir | Membayar sewa 12% lebih murah | 46,3% | 35,0% | 24,9% |
 | Pelaut | Bonus lewat Mulai 20% lebih besar | 52,1% | 33,3% | 25,7% |
-| Teknisi | Bebas Biaya Cloud dan kebal retas | 50,8% | 31,2% | 23,4% |
+| Pengacara | Bebas pajak dan lolos dari petak Masuk Penjara | 50,8% | 31,2% | 23,4% |
 | Makelar | Ambil alih kota lebih murah 30% | 49,4% | 32,2% | 24,4% |
 
 Angka dari 3.600 permainan antarbot per jumlah pemain, 20 putaran. Nilai seimbangnya 50%, 33,3%, dan 25%. Kemampuan diatur di `scripts/core/characters.gd`.

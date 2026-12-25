@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwwgnbtoise0m"
-path="res://.godot/imported/cable.svg-0bf683796a2ff25f49fa089a0d81c0ba.ctex"
+uid="uid://oviwkp52u4b7"
+path="res://.godot/imported/ship.svg-462946ac4ba79aa5277116400a75300a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/cable.svg"
-dest_files=["res://.godot/imported/cable.svg-0bf683796a2ff25f49fa089a0d81c0ba.ctex"]
+source_file="res://assets/icons/ship.svg"
+dest_files=["res://.godot/imported/ship.svg-462946ac4ba79aa5277116400a75300a.ctex"]
 
 [params]
 

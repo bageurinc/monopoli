@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://2yb70ghpe7mo"
-path="res://.godot/imported/radio-tower.svg-975fd1dab59cf9696bcd23698f0ffc77.ctex"
+uid="uid://dibno5ijsetdm"
+path="res://.godot/imported/gift.svg-b5f0ae62c9cced9c7f0c3247afc12404.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/radio-tower.svg"
-dest_files=["res://.godot/imported/radio-tower.svg-975fd1dab59cf9696bcd23698f0ffc77.ctex"]
+source_file="res://assets/icons/gift.svg"
+dest_files=["res://.godot/imported/gift.svg-b5f0ae62c9cced9c7f0c3247afc12404.ctex"]
 
 [params]
 

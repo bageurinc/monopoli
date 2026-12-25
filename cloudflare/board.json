@@ -18,8 +18,8 @@
 		"Lahan",
 		"Warung",
 		"Ruko",
-		"Startup",
-		"Landmark"
+		"Gedung",
+		"Ikon Kota"
 	],
 	"net_rent": [
 		0,
@@ -162,7 +162,7 @@
 			},
 			{
 				"kind": 5,
-				"name": "Ruang Server"
+				"name": "Penjara"
 			},
 			{
 				"kind": 1,
@@ -235,7 +235,7 @@
 			},
 			{
 				"kind": 4,
-				"name": "Biaya Cloud",
+				"name": "Pajak",
 				"fee": 100
 			},
 			{
@@ -288,7 +288,7 @@
 			},
 			{
 				"kind": 6,
-				"name": "Kopi Darat"
+				"name": "Warung Kopi"
 			},
 			{
 				"kind": 1,
@@ -372,7 +372,7 @@
 			},
 			{
 				"kind": 7,
-				"name": "Kena Retas"
+				"name": "Masuk Penjara"
 			},
 			{
 				"kind": 1,
@@ -445,7 +445,7 @@
 			},
 			{
 				"kind": 3,
-				"name": "Inovasi",
+				"name": "Kejutan",
 				"deck": "inovasi"
 			},
 			{
@@ -557,7 +557,7 @@
 			},
 			{
 				"kind": 2,
-				"name": "Kabel Laut",
+				"name": "Pelabuhan",
 				"price": 150,
 				"build": 100,
 				"pawn": 75,
@@ -565,7 +565,7 @@
 			},
 			{
 				"kind": 5,
-				"name": "Ruang Server"
+				"name": "Penjara"
 			},
 			{
 				"kind": 1,
@@ -601,7 +601,7 @@
 			},
 			{
 				"kind": 3,
-				"name": "Inovasi",
+				"name": "Kejutan",
 				"deck": "inovasi"
 			},
 			{
@@ -622,7 +622,7 @@
 			},
 			{
 				"kind": 4,
-				"name": "Biaya Cloud",
+				"name": "Pajak",
 				"fee": 100
 			},
 			{
@@ -680,7 +680,7 @@
 			},
 			{
 				"kind": 6,
-				"name": "Kopi Darat"
+				"name": "Warung Kopi"
 			},
 			{
 				"kind": 1,
@@ -716,7 +716,7 @@
 			},
 			{
 				"kind": 2,
-				"name": "Satelit",
+				"name": "Bandara",
 				"price": 150,
 				"build": 100,
 				"pawn": 75,
@@ -740,12 +740,12 @@
 			},
 			{
 				"kind": 3,
-				"name": "Inovasi",
+				"name": "Kejutan",
 				"deck": "inovasi"
 			},
 			{
 				"kind": 7,
-				"name": "Kena Retas"
+				"name": "Masuk Penjara"
 			},
 			{
 				"kind": 1,
@@ -802,7 +802,7 @@
 			},
 			{
 				"kind": 2,
-				"name": "Menara 5G",
+				"name": "Stasiun",
 				"price": 150,
 				"build": 100,
 				"pawn": 75,
@@ -826,7 +826,7 @@
 			},
 			{
 				"kind": 3,
-				"name": "Inovasi",
+				"name": "Kejutan",
 				"deck": "inovasi"
 			},
 			{
@@ -866,89 +866,89 @@
 	"decks": {
 		"inovasi": [
 			{
-				"text": "Aplikasimu viral semalam. Terima 150 jt.",
+				"text": "Jualanmu viral semalam. Terima 150 jt.",
 				"cash": 150
 			},
 			{
-				"text": "Menang hackathon nasional. Terima 100 jt.",
+				"text": "Menang lomba tingkat nasional. Terima 100 jt.",
 				"cash": 100
 			},
 			{
-				"text": "Pendanaan awal cair. Maju ke Mulai.",
+				"text": "Dapat tumpangan gratis. Maju ke Mulai.",
 				"goto": 0
 			},
 			{
-				"text": "Diundang konferensi AI. Maju ke Jakarta.",
+				"text": "Diundang ke acara besar. Maju ke Jakarta.",
 				"goto": 30
 			},
 			{
-				"text": "Riset lapangan. Maju ke Yogyakarta.",
+				"text": "Liburan keluarga. Maju ke Yogyakarta.",
 				"goto": 7
 			},
 			{
-				"text": "Rilis terlalu cepat. Mundur 3 petak.",
+				"text": "Salah jalan. Mundur 3 petak.",
 				"move": -3
 			},
 			{
-				"text": "Sprint selesai lebih awal. Maju 2 petak.",
+				"text": "Jalanan lancar. Maju 2 petak.",
 				"move": 2
 			},
 			{
-				"text": "Kata sandi bocor. Langsung ke Ruang Server.",
+				"text": "Melanggar aturan. Langsung ke Penjara.",
 				"server": true
 			},
 			{
-				"text": "Data dicadangkan rapi. Simpan 1 Kartu Cadangan.",
+				"text": "Kamu terbukti jujur. Simpan 1 Kartu Bebas Penjara.",
 				"pass": 1
 			},
 			{
-				"text": "Tagihan server membengkak. Bayar 80 jt.",
+				"text": "Tagihan listrik membengkak. Bayar 80 jt.",
 				"cash": -80
 			},
 			{
-				"text": "Perawatan gedung. Bayar 25 jt per tingkat bangunan.",
+				"text": "Perbaikan bangunan. Bayar 25 jt per tingkat bangunan.",
 				"per_level": 25
 			},
 			{
-				"text": "Paten disetujui. Terima 80 jt.",
+				"text": "Tabungan berbunga. Terima 80 jt.",
 				"cash": 80
 			}
 		],
 		"gotong": [
 			{
-				"text": "Komunitas patungan. Terima 25 jt dari tiap pemain.",
+				"text": "Warga patungan untukmu. Terima 25 jt dari tiap pemain.",
 				"each": 25
 			},
 			{
-				"text": "Kamu mentraktir tim lain. Bayar 20 jt ke tiap pemain.",
+				"text": "Kamu mentraktir semua orang. Bayar 20 jt ke tiap pemain.",
 				"each": -20
 			},
 			{
-				"text": "Koperasi digital bagi hasil. Terima 100 jt.",
+				"text": "Koperasi bagi hasil. Terima 100 jt.",
 				"cash": 100
 			},
 			{
-				"text": "Mentor membantu gratis. Terima 60 jt.",
+				"text": "Dapat arisan. Terima 60 jt.",
 				"cash": 60
 			},
 			{
-				"text": "Donasi kelas koding anak. Bayar 50 jt.",
+				"text": "Sumbangan untuk sekolah. Bayar 50 jt.",
 				"cash": -50
 			},
 			{
-				"text": "Kerja bakti kabel desa. Bayar 40 jt.",
+				"text": "Iuran kerja bakti. Bayar 40 jt.",
 				"cash": -40
 			},
 			{
-				"text": "Temu komunitas. Maju ke Kopi Darat.",
+				"text": "Diajak teman ngopi. Maju ke Warung Kopi.",
 				"goto": 16
 			},
 			{
-				"text": "Teman menjaga servermu. Simpan 1 Kartu Cadangan.",
+				"text": "Warga membelamu. Simpan 1 Kartu Bebas Penjara.",
 				"pass": 1
 			},
 			{
-				"text": "Produk lokal laris. Terima 120 jt.",
+				"text": "Daganganmu laris. Terima 120 jt.",
 				"cash": 120
 			},
 			{
@@ -956,11 +956,11 @@
 				"goto": 0
 			},
 			{
-				"text": "Beasiswa untuk timmu. Terima 50 jt.",
+				"text": "Dapat hadiah undian. Terima 50 jt.",
 				"cash": 50
 			},
 			{
-				"text": "Gotong royong renovasi. Bayar 15 jt per tingkat bangunan.",
+				"text": "Memperbaiki bangunan bersama. Bayar 15 jt per tingkat bangunan.",
 				"per_level": 15
 			}
 		]

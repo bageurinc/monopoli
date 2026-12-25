@@ -203,16 +203,16 @@ export class Game {
 		if (pl.server >= 0) {
 			pl.server += 1;
 			if (!isDouble && pl.server < MAX_SERVER_TURNS) {
-				this.log(`${pl.name} masih memulihkan server`);
+				this.log(`${pl.name} masih di penjara`);
 				this.phase = Phase.MANAGE;
 				return true;
 			}
 			pl.server = -1;
-			this.log(`${pl.name} keluar dari Ruang Server`);
+			this.log(`${pl.name} keluar dari penjara`);
 		} else if (isDouble) {
 			this.doubles += 1;
 			if (this.doubles === 3) {
-				this.log(`Tiga kali dadu kembar, server ${pl.name} kelebihan beban`);
+				this.log(`Tiga kali dadu kembar, ${pl.name} masuk penjara`);
 				this.sendToServer(this.current);
 				this.phase = Phase.MANAGE;
 				return true;
@@ -235,7 +235,7 @@ export class Game {
 			this.cash(this.current, -1, board.server_fee);
 		}
 		pl.server = -1;
-		this.log(`${pl.name} keluar dari Ruang Server`);
+		this.log(`${pl.name} keluar dari penjara`);
 		return true;
 	}
 
@@ -507,10 +507,10 @@ export class Game {
 				break;
 			case HACKED:
 				if (this.perk(cur, 'fee') === 0) {
-					this.log(`${this.players[cur].name} kebal retasan`);
+					this.log(`${this.players[cur].name} lolos dari penjara`);
 					break;
 				}
-				this.log(`${this.players[cur].name} kena retas`);
+				this.log(`${this.players[cur].name} masuk penjara`);
 				this.sendToServer(cur);
 				break;
 			case CARD:

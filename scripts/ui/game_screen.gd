@@ -442,7 +442,7 @@ func _play_events() -> void:
 				await board.build_up(e.tile, _levels[e.tile], _speed() * (1.0 if mine else 0.7), mine)
 				main.sfx("build")
 				if e.level == Board.MAX_LEVEL:
-					_fx.stamp("LANDMARK", board.tile_screen(e.tile), Ui.GREEN, 1.0 * _speed())
+					_fx.stamp("IKON KOTA", board.tile_screen(e.tile), Ui.GREEN, 1.0 * _speed())
 				await _wait(0.3)
 			"auction":
 				_say("Lelang %s dimulai" % game.board.tiles[e.tile].name)
@@ -543,7 +543,7 @@ func _show_card(e: Dictionary) -> void:
 	_clear_actions()
 	_use_card()
 	var inov: bool = e.deck == "inovasi"
-	action_box.add_child(_heading("lightbulb" if inov else "handshake", "Kartu Inovasi" if inov else "Kartu Gotong Royong",
+	action_box.add_child(_heading("gift" if inov else "handshake", "Kartu Kejutan" if inov else "Kartu Gotong Royong",
 		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("ff9d5c"), Ui.INK))
 	action_box.add_child(Ui.label(e.text, 38, Ui.INK, 700, true))
 	# Kartu sudah cukup lama untuk dibaca, jadi tidak ikut melambat.
@@ -681,7 +681,7 @@ func _show_actions(p: int) -> void:
 	match game.phase:
 		RintisGame.Phase.ROLL:
 			if pl.server >= 0:
-				action_box.add_child(_player_heading(p, pl.name, "Di Ruang Server, percobaan %d dari 3" % (pl.server + 1)))
+				action_box.add_child(_player_heading(p, pl.name, "Di penjara, percobaan %d dari 3" % (pl.server + 1)))
 				_buttons([_btn("Bayar 50 jt", {"do": "pay_server"}, "dark", "", pl.cash >= Board.SERVER_FEE),
 					_btn("Kartu (%d)" % pl.passes, {"do": "use_pass"}, "dark", "", pl.passes > 0)])
 				action_box.add_child(_btn("Coba dadu kembar", {"do": "roll"}, "primary", "dices"))
@@ -729,7 +729,7 @@ func _show_actions(p: int) -> void:
 
 func _tile_sub(i: int) -> String:
 	var def := game.board.tiles[i]
-	return Board.CLUSTERS[def.cluster].name if def.kind == Board.Kind.CITY else "Jaringan"
+	return Board.CLUSTERS[def.cluster].name if def.kind == Board.Kind.CITY else "Transportasi"
 
 
 func _rent_table(i: int, current := -1) -> Control:
@@ -737,7 +737,7 @@ func _rent_table(i: int, current := -1) -> Control:
 	var heads: Array = []
 	var vals: Array = []
 	if game.board.tiles[i].kind == Board.Kind.NET:
-		heads = ["1 jaringan", "2 jaringan", "3 jaringan"]
+		heads = ["Punya 1", "Punya 2", "Punya 3"]
 		vals = Board.NET_RENT.slice(1)
 	else:
 		heads = Board.LEVEL_NAMES
@@ -796,11 +796,11 @@ func open_tile(i: int) -> void:
 	s.body.add_child(Ui.label("%s, harga %d jt. %s%s." % [_tile_sub(i), def.price, owner_text, ", sedang digadai" if t.pawned else ""], 36, Ui.INK_SOFT, 600, true))
 	s.body.add_child(_rent_table(i, t.level if is_city and t.owner >= 0 else -1))
 	if is_city:
-		s.body.add_child(Ui.label("Biaya bangun %d jt per tingkat. Kluster lengkap membuat sewa lahan dua kali lipat." % game.build_cost(_human_player(), i), 32, Ui.INK_SOFT, 500, true))
+		s.body.add_child(Ui.label("Biaya bangun %d jt per tingkat. Punya semua kota sewarna membuat sewa lahan dua kali lipat." % game.build_cost(_human_player(), i), 32, Ui.INK_SOFT, 500, true))
 	if t.owner >= 0:
 		s.body.add_child(Ui.label("Sewa sekarang %d jt" % game.rent(i), 40, Ui.INK, 800))
 	if game.quick() and t.owner >= 0:
-		s.body.add_child(Ui.label("Aman dari ambil alih karena sudah punya landmark." if t.level >= Board.MAX_LEVEL
+		s.body.add_child(Ui.label("Aman dari ambil alih karena sudah punya Ikon Kota." if t.level >= Board.MAX_LEVEL
 			else "Lawan yang singgah bisa mengambil alih dengan %s." % RintisGame.money(RintisGame.TAKEOVER_FACTOR * (def.price + t.level * game.board.build_cost(i))), 32, Ui.INK_SOFT, 600, true))
 	var p := _human_actor()
 	var run := func(a: Dictionary) -> void:
@@ -857,18 +857,18 @@ func _add_offer(s: Sheet, i: int, p: int, run: Callable) -> void:
 func _special_text(i: int) -> String:
 	match game.board.tiles[i].kind:
 		Board.Kind.START: return "Setiap kali melewati petak ini, terima %d jt." % game.start_bonus()
-		Board.Kind.CARD: return "Ambil satu kartu dan jalankan isinya. Tumpukan kartu dikocok dengan sumber acak yang sama seperti dadu."
-		Board.Kind.FEE: return "Bayar biaya cloud 100 jt."
-		Board.Kind.SERVER: return "Kalau cuma lewat, tidak terjadi apa-apa. Kalau terkirim ke sini, keluar dengan 50 jt, Kartu Cadangan, atau dadu kembar."
+		Board.Kind.CARD: return "Ambil satu kartu dan jalankan isinya. Tumpukan kartu dikocok acak, sama adilnya dengan dadu."
+		Board.Kind.FEE: return "Bayar pajak 100 jt."
+		Board.Kind.SERVER: return "Kalau cuma lewat, tidak terjadi apa-apa. Kalau masuk penjara, keluar dengan 50 jt, Kartu Bebas Penjara, atau dadu kembar."
 		Board.Kind.REST: return "Istirahat sambil ngopi. Tidak ada biaya."
-	return "Akunmu diretas. Langsung pindah ke Ruang Server tanpa melewati Mulai."
+	return "Langsung pindah ke Penjara tanpa menerima uang dari Mulai."
 
 
 func open_assets() -> void:
 	var p := _human_player()
 	var pl := game.players[p]
 	var s := Sheet.new("Aset %s" % pl.name, Ui.char_icon(pl.char), Ui.PLAYER_COLORS[pl.token])
-	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Cadangan: %d." % [RintisGame.money(game.net_worth(p)), RintisGame.money(pl.cash), pl.passes], 34, Ui.INK_SOFT, 600, true))
+	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Bebas Penjara: %d." % [RintisGame.money(game.net_worth(p)), RintisGame.money(pl.cash), pl.passes], 34, Ui.INK_SOFT, 600, true))
 	if game.quick():
 		s.body.add_child(Ui.character_row(pl.char, Ui.PLAYER_COLORS[pl.token], true))
 	var any := false
@@ -897,7 +897,7 @@ func _asset_row(p: int, i: int) -> Control:
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	c.size_flags_vertical = SIZE_SHRINK_CENTER
 	c.add_child(Ui.label(game.board.tiles[i].name, 38, Ui.INK, 800))
-	var state: String = "Digadai" if t.pawned else ("Jaringan" if game.board.tiles[i].kind == Board.Kind.NET else Board.LEVEL_NAMES[t.level])
+	var state: String = "Digadai" if t.pawned else ("Transportasi" if game.board.tiles[i].kind == Board.Kind.NET else Board.LEVEL_NAMES[t.level])
 	c.add_child(Ui.label("%s, sewa %d jt" % [state, game.rent(i)], 30, Ui.INK_SOFT, 600))
 	h.add_child(c)
 	if game.can_build(p, i):
@@ -957,7 +957,7 @@ func _fill_dice_log(v: VBoxContainer) -> void:
 	code.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	v.add_child(code)
 	if over:
-		v.add_child(Ui.label("Kunci aslinya: %s\nSHA-256 dari kunci ini harus sama dengan kode di atas." % game.rng.seed_hex, 28, Ui.INK, 600, true))
+		v.add_child(Ui.label("Kunci aslinya: %s\nUntuk memeriksa: hitung SHA-256 dari kunci ini, hasilnya harus sama dengan kode di atas." % game.rng.seed_hex, 28, Ui.INK, 600, true))
 	else:
 		v.add_child(Ui.label("Kunci aslinya dibuka setelah permainan selesai, jadi siapa pun bisa menghitung ulang semua dadu.", 28, Ui.INK_SOFT, 500, true))
 

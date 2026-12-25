@@ -123,7 +123,7 @@ func _back(text: String, action: Callable) -> Button:
 
 
 func _home() -> void:
-	_title("Main online", "Main bareng teman dari HP atau laptop masing-masing. Dadu dan uang dihitung di server.")
+	_title("Main online", "Main bareng teman dari HP atau laptop masing-masing. Dadu dan uang dihitung otomatis, jadi tidak ada yang bisa curang.")
 	_list.add_child(_name_row())
 	_list.add_child(Ui.button("Buat ruangan", _start_room.bind(""), "primary", "plus", 44))
 	_list.add_child(Ui.button("Masuk dengan kode", func() -> void:

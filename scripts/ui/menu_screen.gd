@@ -74,15 +74,15 @@ static func rules_sheet() -> Sheet:
 	var rules := [
 		["trophy", "Tujuan", "Jadi pemain terkaya saat putaran habis, atau pemain terakhir yang bertahan. Di Mode Cepat ada jalan pintasnya."],
 		["trophy", "Mode Cepat: menang langsung", "Kuasai 3 warna, atau semua kota di satu sisi papan. Kota yang digadai tidak dihitung."],
-		["flag", "Mode Cepat: ambil alih", "Setelah membayar sewa, kota lawan boleh direbut dengan membayar dua kali nilai kota dan bangunannya. Kota yang sudah punya landmark aman."],
+		["flag", "Mode Cepat: ambil alih", "Setelah membayar sewa, kota lawan boleh direbut dengan membayar dua kali nilai kota dan bangunannya. Kota yang sudah punya Ikon Kota aman."],
 		["users", "Mode Cepat: karakter", "Tiap karakter punya satu kemampuan kecil. Semuanya gratis dan terbuka sejak awal. Di Klasik karakter hanya penampilan."],
-		["dices", "Jalan", "Lempar dua dadu. Dadu kembar berarti jalan lagi, tetapi tiga kali kembar langsung ke Ruang Server. Lewat Mulai dapat 300 jt di Mode Cepat dan 200 jt di Klasik."],
+		["dices", "Jalan", "Lempar dua dadu. Dadu kembar berarti jalan lagi, tetapi tiga kali kembar langsung ke Penjara. Lewat Mulai dapat 300 jt di Mode Cepat dan 200 jt di Klasik."],
 		["banknote", "Kota", "Berhenti di kota kosong? Beli, atau lewati. Di Klasik, kota yang dilewati dilelang. Lawan yang berhenti di kotamu membayar sewa."],
-		["house", "Bangun", "Mulai dari Warung, lalu Ruko, Startup, dan Landmark kota. Mode Cepat: di kota mana pun, satu bangunan per giliran. Klasik: butuh 2 dari 3 kota sewarna, satu tingkat per kota tiap giliran."],
-		["cable", "Klasik: jaringan", "Kabel Laut, Satelit, dan Menara 5G makin mahal sewanya bila dimiliki bersama."],
+		["house", "Bangun", "Mulai dari Warung, lalu Ruko, Gedung, dan Ikon Kota (bangunan khas kota itu). Mode Cepat: di kota mana pun, satu bangunan per giliran. Klasik: butuh 2 dari 3 kota sewarna, satu tingkat per kota tiap giliran."],
+		["ship", "Klasik: transportasi", "Pelabuhan, Bandara, dan Stasiun makin mahal sewanya bila dimiliki bersama."],
 		["handshake", "Klasik: tawar", "Ketuk kota lawan untuk menawar. Satu tawaran per giliran, dan pemilik bebas menolak."],
 		["zoom-in", "Melihat papan", "Tombol peta menampilkan papan penuh. Cubit dengan dua jari untuk memperbesar, geser untuk berpindah. Kecepatan gerakan diatur di Menu."],
-		["server", "Ruang Server", "Keluar dengan membayar 50 jt, Kartu Cadangan, atau dadu kembar. Setelah 3 giliran keluar gratis."],
+		["lock", "Penjara", "Keluar dengan membayar 50 jt, Kartu Bebas Penjara, atau dadu kembar. Setelah 3 giliran keluar gratis."],
 		["shield-check", "Adil", "Urutan main diacak. Yang jalan belakangan mendapat modal 50 jt lebih banyak per urutan, karena jalan duluan sedikit menguntungkan."],
 	]
 	for r in rules:

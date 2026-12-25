@@ -10,7 +10,7 @@ const LIST: Array[Dictionary] = [
 	{"name": "Juragan", "icon": "store", "perk": "rent_in", "value": 110, "text": "Menerima sewa 10% lebih besar."},
 	{"name": "Kurir", "icon": "bike", "perk": "rent_out", "value": 88, "text": "Membayar sewa 12% lebih murah."},
 	{"name": "Pelaut", "icon": "anchor", "perk": "start", "value": 120, "text": "Lewat Mulai dapat 20% lebih banyak."},
-	{"name": "Teknisi", "icon": "laptop", "perk": "fee", "value": 0, "text": "Bebas Biaya Cloud dan tidak bisa kena retas."},
+	{"name": "Pengacara", "icon": "scale", "perk": "fee", "value": 0, "text": "Bebas pajak dan lolos dari petak Masuk Penjara."},
 	{"name": "Makelar", "icon": "briefcase", "perk": "takeover", "value": 70, "text": "Ambil alih kota lebih murah 30%."},
 ]
 

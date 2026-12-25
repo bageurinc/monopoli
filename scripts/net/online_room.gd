@@ -160,7 +160,7 @@ func _lost() -> void:
 	_ws = null
 	connected = false
 	if _key == "":
-		_fail("Tidak bisa terhubung ke server. Periksa internet, lalu coba lagi.")
+		_fail("Tidak bisa tersambung. Periksa internet, lalu coba lagi.")
 		return
 	_retry_at = Time.get_ticks_msec() + _retry_ms
 	_retry_ms = mini(_retry_ms * 2, MAX_RETRY_MS)

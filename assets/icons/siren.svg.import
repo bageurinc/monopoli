@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ddsxbpi5sc62o"
-path="res://.godot/imported/cpu.svg-ee691c09487a8bcc9f547c290eb3d0a5.ctex"
+uid="uid://c2moocfv88r22"
+path="res://.godot/imported/siren.svg-b69572d1db485b7c6ae5680a8094399d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/cpu.svg"
-dest_files=["res://.godot/imported/cpu.svg-ee691c09487a8bcc9f547c290eb3d0a5.ctex"]
+source_file="res://assets/icons/siren.svg"
+dest_files=["res://.godot/imported/siren.svg-b69572d1db485b7c6ae5680a8094399d.ctex"]
 
 [params]
 

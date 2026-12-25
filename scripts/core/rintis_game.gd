@@ -149,9 +149,9 @@ func build_block_reason(p: int, i: int) -> String:
 	if t.pawned:
 		return "Kota sedang digadai"
 	if t.level >= Board.MAX_LEVEL:
-		return "Landmark sudah berdiri"
+		return "Ikon Kota sudah berdiri"
 	if not quick() and cluster_count(p, board.tiles[i].cluster) < 2:
-		return "Butuh 2 kota di kluster ini"
+		return "Butuh 2 kota sewarna"
 	if p != current or phase not in [Phase.ROLL, Phase.MANAGE]:
 		return "Tunggu giliranmu"
 	if i in built_this_turn or (quick() and not built_this_turn.is_empty()):
@@ -184,15 +184,15 @@ func _roll() -> bool:
 	if pl.server >= 0:
 		pl.server += 1
 		if not is_double and pl.server < MAX_SERVER_TURNS:
-			_log("%s masih memulihkan server" % pl.name)
+			_log("%s masih di penjara" % pl.name)
 			phase = Phase.MANAGE
 			return true
 		pl.server = -1
-		_log("%s keluar dari Ruang Server" % pl.name)
+		_log("%s keluar dari penjara" % pl.name)
 	elif is_double:
 		doubles += 1
 		if doubles == 3:
-			_log("Tiga kali dadu kembar, server %s kelebihan beban" % pl.name)
+			_log("Tiga kali dadu kembar, %s masuk penjara" % pl.name)
 			_send_to_server(current)
 			phase = Phase.MANAGE
 			return true
@@ -215,7 +215,7 @@ func _leave_server(with_pass: bool) -> bool:
 			return false
 		_cash(current, -1, Board.SERVER_FEE)
 	pl.server = -1
-	_log("%s keluar dari Ruang Server" % pl.name)
+	_log("%s keluar dari penjara" % pl.name)
 	return true
 
 
@@ -500,9 +500,9 @@ func _land() -> void:
 			else:
 				_log("%s bebas %s" % [players[current].name, def.name])
 		Board.Kind.HACKED when perk(current, "fee") == 0:
-			_log("%s kebal retasan" % players[current].name)
+			_log("%s lolos dari penjara" % players[current].name)
 		Board.Kind.HACKED:
-			_log("%s kena retas" % players[current].name)
+			_log("%s masuk penjara" % players[current].name)
 			_send_to_server(current)
 		Board.Kind.CARD:
 			if _draw_card(def.deck):

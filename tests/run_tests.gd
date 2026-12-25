@@ -47,10 +47,10 @@ func test_board() -> void:
 		var clusters := 8 if mode == Board.QUICK else 6
 		eq(board.tiles.size(), Board.SIZE, "jumlah petak")
 		for c in clusters:
-			eq(board.cluster_tiles(c).size(), 3, "kota per kluster")
+			eq(board.cluster_tiles(c).size(), 3, "kota per warna")
 		eq(board.tiles.filter(func(t: Dictionary) -> bool: return t.kind == Board.Kind.CITY).size(), clusters * 3, "jumlah kota")
-		eq(board.tiles[Board.SERVER_POS].kind, Board.Kind.SERVER, "posisi Ruang Server")
-		eq([board.tiles[7].name, board.tiles[16].name, board.tiles[30].name], ["Yogyakarta", "Kopi Darat", "Jakarta"], "tujuan kartu")
+		eq(board.tiles[Board.SERVER_POS].kind, Board.Kind.SERVER, "posisi Penjara")
+		eq([board.tiles[7].name, board.tiles[16].name, board.tiles[30].name], ["Yogyakarta", "Warung Kopi", "Jakarta"], "tujuan kartu")
 		for i in Board.SIZE:
 			if board.tiles[i].kind == Board.Kind.CITY:
 				for l in Board.MAX_LEVEL:
@@ -99,7 +99,7 @@ func test_build_rules() -> void:
 	eq(g.players[0].cash, RintisGame.START_CASH - g.board.build_cost(1) + g.board.build_cost(1) / 2, "harga jual setengah")
 	var bare := g.rent(3)
 	g.tiles[4].owner = 0
-	eq(g.rent(3), bare * 2, "kluster lengkap dua kali lipat")
+	eq(g.rent(3), bare * 2, "semua kota sewarna dua kali lipat")
 	g.tiles[3].pawned = true
 	eq(g.rent(3), 0, "kota digadai tanpa sewa")
 
@@ -214,7 +214,7 @@ func test_takeover() -> void:
 	eq(g.phase, RintisGame.Phase.MANAGE, "lanjut tanpa ambil alih")
 	g.tiles[1].level = Board.MAX_LEVEL
 	land_on(g, 1)
-	eq(g.phase, RintisGame.Phase.MANAGE, "landmark tidak bisa diambil alih")
+	eq(g.phase, RintisGame.Phase.MANAGE, "Ikon Kota tidak bisa diambil alih")
 	g.tiles[1].level = 0
 	g.players[0].cash = 130
 	land_on(g, 1)
@@ -277,9 +277,9 @@ func test_character_perks() -> void:
 	g.current = 3
 	var cash: int = g.players[3].cash
 	land_on(g, 12)
-	eq(g.players[3].cash, cash, "Teknisi bebas Biaya Cloud")
+	eq(g.players[3].cash, cash, "Pengacara bebas pajak")
 	land_on(g, 22)
-	eq([g.players[3].pos, g.players[3].server], [22, -1], "Teknisi kebal retasan")
+	eq([g.players[3].pos, g.players[3].server], [22, -1], "Pengacara lolos dari petak Masuk Penjara")
 
 
 func test_old_save_becomes_classic() -> void:
@@ -297,13 +297,13 @@ func test_old_save_becomes_classic() -> void:
 func test_server_room() -> void:
 	var g := new_game()
 	land_on(g, 22)
-	eq(g.players[0].pos, Board.SERVER_POS, "pindah ke Ruang Server")
+	eq(g.players[0].pos, Board.SERVER_POS, "pindah ke Penjara")
 	eq(g.phase, RintisGame.Phase.MANAGE, "giliran selesai")
 	g.current = 0
 	g.phase = RintisGame.Phase.ROLL
 	check(g.apply({"do": "pay_server"}), "bayar keluar")
 	eq(g.players[0].server, -1, "bebas")
-	check(not g.apply({"do": "use_pass"}), "tidak punya Kartu Cadangan")
+	check(not g.apply({"do": "use_pass"}), "tidak punya Kartu Bebas Penjara")
 
 
 func test_cards_all_resolve() -> void:

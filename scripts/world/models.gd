@@ -21,31 +21,31 @@ static func landmark(tile_name: String) -> ArrayMesh:
 		"Malang": _malang(k)
 		"Lampung": _lampung(k)
 		"Merauke": _merauke(k)
-		"Kabel Laut": _kabel_laut(k)
+		"Pelabuhan": _pelabuhan(k)
 		"Yogyakarta": _yogyakarta(k)
 		"Padang": _padang(k)
 		"Kupang": _kupang(k)
-		"Biaya Cloud": _cloud(k)
+		"Pajak": _pajak(k)
 		"Denpasar": _denpasar(k)
 		"Manado": _manado(k)
 		"Labuan Bajo": _labuan_bajo(k)
-		"Kopi Darat": _kopi_darat(k)
+		"Warung Kopi": _warung_kopi(k)
 		"Semarang": _semarang(k)
 		"Medan": _medan(k)
-		"Satelit": _satelit(k)
+		"Bandara": _bandara(k)
 		"Banjarmasin": _banjarmasin(k)
-		"Kena Retas": _kena_retas(k)
+		"Masuk Penjara": _masuk_penjara(k)
 		"Surabaya": _surabaya(k)
 		"Makassar": _makassar(k)
 		"Balikpapan": _balikpapan(k)
-		"Menara 5G": _menara(k)
+		"Stasiun": _stasiun(k)
 		"Bandung": _bandung(k)
 		"Jakarta": _jakarta(k)
 		"Nusantara": _nusantara(k)
 		"Gotong Royong": _balai(k)
-		"Inovasi": _lab(k)
+		"Kejutan": _kejutan(k)
 		"Mulai": _gapura(k)
-		"Ruang Server": _ruang_server(k)
+		"Penjara": _penjara(k)
 		"Bukittinggi": _bukittinggi(k)
 		"Palembang": _palembang(k)
 		"Ambon": _ambon(k)
@@ -109,37 +109,36 @@ static func _merauke(k: MeshKit) -> void:
 	k.palm(Vector3(-0.8, 0, -0.5), 1.1)
 
 
-static func _kabel_laut(k: MeshKit) -> void:
-	k.box(Vector3(0, 0, -0.35), Vector3(1.6, 0.8, 0.8), Color("5b7fb8"))
-	k.windows(Vector3(0, 0.1, -0.35), Vector3(1.6, 0.6, 0.8), 4, 1, GLASS)
-	k.box(Vector3(0, 0.8, -0.35), Vector3(1.7, 0.1, 0.9), WHITE)
-	# Gulungan kabel raksasa.
-	for x in [-0.42, 0.42]:
-		for j in 10:
-			var a := TAU * j / 10
-			var b := TAU * (j + 1) / 10
-			var c := Vector3(x, 0.5, 0.42)
-			k.poly([c, c + Vector3(0, sin(a), cos(a)) * 0.48, c + Vector3(0, sin(b), cos(b)) * 0.48], GOLD, Vector3(0, 0.5, 0.42))
-			k.poly([c, c + Vector3(0, sin(a), cos(a)) * 0.48, c + Vector3(0, sin(b), cos(b)) * 0.48], GOLD, Vector3(x * 3, 0.5, 0.42))
-	for j in 10:
-		var a := TAU * j / 10
-		var b := TAU * (j + 1) / 10
-		var c := Vector3(0, 0.5, 0.42)
-		var u := Vector3(0, sin(a), cos(a)) * 0.38
-		var w := Vector3(0, sin(b), cos(b)) * 0.38
-		k.poly([c + u - Vector3(0.42, 0, 0), c + w - Vector3(0.42, 0, 0), c + w + Vector3(0.42, 0, 0), c + u + Vector3(0.42, 0, 0)], DARK if j % 2 else Color("55678a"), c)
+static func _pelabuhan(k: MeshKit) -> void:
+	# Dermaga, peti kemas, derek, dan kapal.
+	k.box(Vector3(0, 0, 0.45), Vector3(1.9, 0.07, 0.8), Color("5fb0bd"))
+	k.box(Vector3(0, 0, -0.4), Vector3(1.9, 0.18, 0.85), STONE)
+	for d: Array in [[-0.65, 0, RED], [-0.15, 0, GOLD], [-0.65, 1, Color("2f86ad")], [-0.15, 1, LEAF], [-0.4, 2, RED]]:
+		k.box(Vector3(d[0], 0.18 + d[1] * 0.26, -0.5), Vector3(0.46, 0.25, 0.36), d[2])
+	for x in [0.42, 0.78]:
+		k.box(Vector3(x, 0.18, -0.35), Vector3(0.08, 1.3, 0.08), Color("e8803a"))
+	k.box(Vector3(0.6, 1.45, -0.05), Vector3(0.46, 0.12, 1.3), Color("e8803a"))
+	k.box(Vector3(0.6, 1.0, 0.4), Vector3(0.03, 0.46, 0.03), DARK)
+	k.box(Vector3(0.6, 0.8, 0.4), Vector3(0.3, 0.2, 0.24), Color("2f86ad"))
+	_ship(k, Vector3(-0.3, 0.04, 0.5), 0.85, Color("7a4527"), WHITE)
 
 
-static func _ruang_server(k: MeshKit) -> void:
-	k.box(Vector3.ZERO, Vector3(3.0, 0.2, 2.4), Color("9aa7b5"))
-	for r in 3:
-		var x := (r - 1) * 0.95
-		k.box(Vector3(x, 0.2, -0.3), Vector3(0.75, 1.9 + (0.5 if r == 1 else 0.0), 1.1), Color("34415c"))
-		for j in 6 + (2 if r == 1 else 0):
-			k.box(Vector3(x, 0.4 + j * 0.27, 0.26), Vector3(0.6, 0.15, 0.04), Color("55678a"))
-			k.box(Vector3(x + 0.2, 0.44 + j * 0.27, 0.29), Vector3(0.08, 0.07, 0.04), Color("7dff8a") if (j + r) % 3 else RED)
-	k.cyl(Vector3(-1.1, 0.2, 0.85), 0.22, 0.4, GLASS, 8)
-	k.cyl(Vector3(1.1, 0.2, 0.85), 0.22, 0.4, GLASS, 8)
+static func _penjara(k: MeshKit) -> void:
+	# Bangunan bata berjeruji dengan dua menara jaga.
+	k.box(Vector3.ZERO, Vector3(3.0, 0.15, 2.4), STONE)
+	k.box(Vector3(0, 0.15, -0.25), Vector3(2.5, 1.3, 1.2), Color("d8c7a6"))
+	k.box(Vector3(0, 1.45, -0.25), Vector3(2.7, 0.14, 1.4), DARK)
+	for x in [-0.72, 0.72]:
+		k.box(Vector3(x, 0.55, 0.36), Vector3(0.62, 0.6, 0.03), Color("3b2b22"))
+		for j in 4:
+			k.box(Vector3(x - 0.225 + j * 0.15, 0.53, 0.39), Vector3(0.06, 0.64, 0.06), Color("8896a8"))
+	k.box(Vector3(0, 0.15, 0.38), Vector3(0.5, 0.9, 0.08), Color("55606e"))
+	k.dome(Vector3(0.13, 0.52, 0.42), 0.05, GOLD, 1.0, true, 6)
+	for x in [-1.25, 1.25]:
+		k.box(Vector3(x, 0.15, 0.45), Vector3(0.5, 1.75, 0.5), BRICK)
+		k.windows(Vector3(x, 1.35, 0.45), Vector3(0.5, 0.5, 0.5), 1, 1, GLASS, 1)
+		k.hip(Vector3(x, 1.9, 0.45), Vector3(0.72, 0.42, 0.72), DARK)
+	k.person(Vector3(0.55, 0.15, 0.85), Color("5a6f86"))
 
 
 static func _yogyakarta(k: MeshKit) -> void:
@@ -186,14 +185,18 @@ static func _kupang(k: MeshKit) -> void:
 	k.box(Vector3(0.62, 0, 0.25), Vector3(0.4, 0.2, 0.4), STONE)
 
 
-static func _cloud(k: MeshKit) -> void:
-	k.box(Vector3.ZERO, Vector3(1.4, 1.0, 1.0), Color("8f7ae0"))
-	k.windows(Vector3(0, 0.05, 0), Vector3(1.4, 0.95, 1.0), 4, 2, Color("e6defc"))
-	k.box(Vector3(0, 1.0, 0), Vector3(1.5, 0.1, 1.1), WHITE)
-	k.cyl(Vector3(0, 1.1, 0), 0.06, 0.25, DARK, 5)
-	k.dome(Vector3(0, 1.3, 0), 0.38, Color.WHITE, 0.8, true, 9)
-	k.dome(Vector3(-0.4, 1.3, 0.05), 0.27, Color.WHITE, 0.8, true, 8)
-	k.dome(Vector3(0.42, 1.3, 0.05), 0.29, Color("eef6ff"), 0.8, true, 8)
+static func _pajak(k: MeshKit) -> void:
+	# Kantor pajak bertiang dengan tumpukan koin.
+	k.box(Vector3.ZERO, Vector3(1.7, 0.16, 1.2), STONE)
+	k.box(Vector3(0, 0.16, -0.15), Vector3(1.35, 0.75, 0.75), Color("8f7ae0"))
+	k.box(Vector3(0, 0.16, 0.24), Vector3(0.3, 0.5, 0.04), WOOD)
+	for j in 4:
+		k.cyl(Vector3(-0.54 + j * 0.36, 0.16, 0.36), 0.07, 0.75, WHITE, 8)
+	k.box(Vector3(0, 0.91, 0), Vector3(1.55, 0.12, 1.05), WHITE)
+	k.gable(Vector3(0, 1.03, 0), Vector3(1.6, 0.4, 1.1), Color("6a5a9c"), WHITE)
+	for d: Array in [[-0.68, 0.62, 4], [0.68, 0.62, 6]]:
+		for j in d[2]:
+			k.cyl(Vector3(d[0], j * 0.085, d[1]), 0.18, 0.075, GOLD if j % 2 else GOLD.lightened(0.2), 12)
 
 
 static func _denpasar(k: MeshKit) -> void:
@@ -255,7 +258,7 @@ static func _labuan_bajo(k: MeshKit) -> void:
 	k.lathe(Vector3(-0.4, 0, -0.6), [Vector2(0.45, 0), Vector2(0.2, 0.4), Vector2(0, 0.5)], 6, Color("7dbb4c"))
 
 
-static func _kopi_darat(k: MeshKit) -> void:
+static func _warung_kopi(k: MeshKit) -> void:
 	# Warung kopi dengan cangkir raksasa di atap.
 	k.box(Vector3(0, 0, -0.3), Vector3(2.4, 1.1, 1.5), Color("f4d9a8"))
 	k.windows(Vector3(0, 0.1, -0.3), Vector3(2.4, 0.9, 1.5), 4, 1, Color("8a4b28"))
@@ -301,30 +304,29 @@ static func _medan(k: MeshKit) -> void:
 		k.cone(Vector3(x, 1.14, 0.1), 0.03, 0.16, GOLD, 5)
 
 
-static func _dish(k: MeshKit, p: Vector3, r: float) -> void:
-	k.at(p)
-	k.xf.basis = Basis(Vector3(1, 0, 0.35).normalized(), 0.75)
-	k.lathe(Vector3.ZERO, [Vector2(0, 0), Vector2(r * 0.6, r * 0.12), Vector2(r, r * 0.4)], 12, Color("d5dde6"))
-	k.lathe(Vector3(0, 0.03, 0), [Vector2(r, r * 0.4), Vector2(r * 0.6, r * 0.14), Vector2(0, 0.02)], 12, WHITE)
-	# Sisi dalam piringan menghadap ke atas.
-	for j in 12:
-		var a := TAU * j / 12
-		var b := TAU * (j + 1) / 12
-		var da := Vector3(cos(a), 0, sin(a))
-		var db := Vector3(cos(b), 0, sin(b))
-		k.poly([Vector3(0, 0.03, 0), da * r + Vector3(0, r * 0.4, 0), db * r + Vector3(0, r * 0.4, 0)], WHITE, Vector3(0, -5, 0))
-	k.cyl(Vector3(0, 0.0, 0), 0.025, r * 0.8, RED, 5)
-	k.dome(Vector3(0, r * 0.75, 0), 0.07, RED, 1.0, true, 6)
+
+static func _bandara(k: MeshKit) -> void:
+	# Menara pengawas, terminal, dan pesawat di landasan.
+	k.box(Vector3(0, 0, 0.35), Vector3(1.9, 0.05, 0.9), Color("6f7a86"))
+	for j in 5:
+		k.box(Vector3(-0.72 + j * 0.36, 0.05, 0.68), Vector3(0.2, 0.012, 0.05), WHITE)
+	k.box(Vector3(0.25, 0, -0.5), Vector3(1.3, 0.42, 0.55), WHITE)
+	k.windows(Vector3(0.25, 0, -0.5), Vector3(1.3, 0.42, 0.55), 6, 1, GLASS)
+	k.box(Vector3(0.25, 0.42, -0.5), Vector3(1.4, 0.08, 0.65), Color("2f86ad"))
+	k.cyl(Vector3(-0.68, 0, -0.5), 0.15, 1.15, WHITE, 10, 0.12)
+	k.cyl(Vector3(-0.68, 1.15, -0.5), 0.18, 0.3, GLASS, 10, 0.28)
+	k.cyl(Vector3(-0.68, 1.45, -0.5), 0.32, 0.09, RED, 10)
+	k.cyl(Vector3(-0.68, 1.54, -0.5), 0.02, 0.25, DARK, 5)
+	# Badan pesawat dibaringkan, hidungnya ke +x.
+	k.xf = Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(-0.6, 0.34, 0.3))
+	k.lathe(Vector3.ZERO, [Vector2(0.05, 0), Vector2(0.16, 0.28), Vector2(0.17, 0.95), Vector2(0.1, 1.2), Vector2(0, 1.28)], 12, WHITE)
 	k.home()
-
-
-static func _satelit(k: MeshKit) -> void:
-	k.box(Vector3(0, 0, -0.1), Vector3(1.5, 0.5, 1.0), Color("7b8fb5"))
-	k.windows(Vector3(0, 0, -0.1), Vector3(1.5, 0.5, 1.0), 4, 1, GLASS)
-	k.box(Vector3(0, 0.5, -0.1), Vector3(1.6, 0.08, 1.1), WHITE)
-	k.cyl(Vector3(0, 0.55, -0.1), 0.16, 0.5, DARK, 6, 0.09)
-	_dish(k, Vector3(0, 1.05, -0.1), 0.72)
-	_dish(k, Vector3(-0.72, 0.62, 0.3), 0.26)
+	k.box(Vector3(0.02, 0.29, 0.3), Vector3(0.3, 0.05, 1.25), Color("2f86ad"))
+	k.box(Vector3(-0.5, 0.36, 0.3), Vector3(0.18, 0.04, 0.5), Color("2f86ad"))
+	k.box(Vector3(-0.52, 0.4, 0.3), Vector3(0.2, 0.36, 0.05), RED)
+	k.box(Vector3(0.5, 0.4, 0.3), Vector3(0.09, 0.07, 0.22), DARK)
+	for z in [0.0, 0.6]:
+		k.cyl(Vector3(0.05, 0.05, z), 0.06, 0.24, DARK, 8)
 
 
 static func _banjarmasin(k: MeshKit) -> void:
@@ -341,20 +343,23 @@ static func _banjarmasin(k: MeshKit) -> void:
 		k.person(Vector3(d[0] + 0.24, 0.1, 0.6), d[1], 0.8)
 
 
-static func _kena_retas(k: MeshKit) -> void:
-	# Menara gelap dengan serangga digital.
-	k.box(Vector3.ZERO, Vector3(2.6, 0.25, 2.0), Color("4a3a66"))
-	k.box(Vector3(0, 0.25, -0.35), Vector3(1.5, 1.9, 1.0), Color("3a2d54"))
-	k.windows(Vector3(0, 0.3, -0.35), Vector3(1.5, 1.8, 1.0), 4, 5, Color("9b4dff"))
-	k.box(Vector3(0, 0.5, 0.17), Vector3(1.0, 0.7, 0.08), Color("ff5470"))
-	k.dome(Vector3(0, 2.15, -0.35), 0.55, RED, 0.7, false, 10)
-	k.dome(Vector3(0, 2.2, 0.22), 0.24, Color("2a2140"), 0.9, true, 8)
-	for s in [-1.0, 1.0]:
-		k.dome(Vector3(s * 0.1, 2.42, 0.42), 0.06, WHITE, 1.0, true, 6)
-		for j in 3:
-			k.box(Vector3(s * 0.68, 2.15, -0.7 + j * 0.35), Vector3(0.35, 0.07, 0.07), Color("2a2140"))
-	for s in [-1.0, 1.0]:
-		k.cone(Vector3(s * 1.05, 0.25, 0.6), 0.2, 0.55, Color("ff9a2e"), 6)
+static func _masuk_penjara(k: MeshKit) -> void:
+	# Pos polisi dengan lampu sirene dan palang jalan.
+	k.box(Vector3.ZERO, Vector3(2.8, 0.15, 2.2), STONE)
+	k.box(Vector3(-0.45, 0.15, -0.4), Vector3(1.5, 1.15, 1.0), WHITE)
+	k.windows(Vector3(-0.45, 0.35, -0.4), Vector3(1.5, 0.8, 1.0), 3, 1, GLASS)
+	k.box(Vector3(-0.45, 0.2, -0.4), Vector3(1.53, 0.2, 1.03), Color("2a6f97"))
+	k.box(Vector3(-0.45, 1.3, -0.4), Vector3(1.75, 0.16, 1.25), Color("2a6f97"))
+	for d: Array in [[-0.7, RED], [-0.2, Color("3f8fd2")]]:
+		k.cyl(Vector3(d[0], 1.46, -0.4), 0.22, 0.08, DARK, 12)
+		k.cyl(Vector3(d[0], 1.54, -0.4), 0.18, 0.2, d[1], 12)
+		k.dome(Vector3(d[0], 1.74, -0.4), 0.18, d[1], 0.9, false, 12)
+	k.box(Vector3(1.0, 0.15, 0.7), Vector3(0.26, 0.6, 0.26), DARK)
+	for j in 6:
+		k.box(Vector3(0.75 - j * 0.32, 0.55, 0.7), Vector3(0.32, 0.12, 0.1), WHITE if j % 2 else RED)
+	k.person(Vector3(0.75, 0.15, -0.1), Color("2a6f97"), 1.3)
+	for x in [-0.95, -0.35]:
+		k.cone(Vector3(x, 0.15, 0.92), 0.13, 0.34, Color("e8803a"), 8)
 
 
 static func _surabaya(k: MeshKit) -> void:
@@ -404,24 +409,28 @@ static func _balikpapan(k: MeshKit) -> void:
 		k.box(Vector3(0.3, y, -0.4), Vector3(0.75, 0.06, 0.06), RED)
 
 
-static func _menara(k: MeshKit) -> void:
-	k.box(Vector3.ZERO, Vector3(1.0, 0.12, 1.0), STONE)
-	for j in 7:
-		var w := 0.6 - j * 0.07
-		var col := RED if j % 2 == 0 else WHITE
-		for x in [-1.0, 1.0]:
-			for z in [-1.0, 1.0]:
-				k.box(Vector3(x * w / 2, 0.12 + j * 0.34, z * w / 2), Vector3(0.07, 0.35, 0.07), col)
-		for z in [-1.0, 1.0]:
-			k.box(Vector3(0, 0.42 + j * 0.34, z * w / 2), Vector3(w, 0.05, 0.05), col)
-			k.box(Vector3(z * w / 2, 0.42 + j * 0.34, 0), Vector3(0.05, 0.05, w), col)
-	k.cyl(Vector3(0, 2.45, 0), 0.03, 0.5, DARK, 5)
-	k.dome(Vector3(0, 2.92, 0), 0.07, RED, 1.0, true, 6)
-	for a in 3:
-		k.at(Vector3(0, 1.95, 0), a * TAU / 3)
-		k.box(Vector3(0, 0, 0.3), Vector3(0.18, 0.42, 0.07), WHITE)
+static func _stasiun(k: MeshKit) -> void:
+	# Peron beratap dan kereta di atas rel.
+	k.box(Vector3(0, 0, -0.45), Vector3(1.8, 0.16, 0.7), STONE)
+	k.box(Vector3(0, 0.16, -0.55), Vector3(1.3, 0.55, 0.42), Color("f2d9a2"))
+	k.windows(Vector3(0, 0.16, -0.55), Vector3(1.3, 0.55, 0.42), 5, 1, WOOD)
+	k.gable(Vector3(0, 0.71, -0.5), Vector3(1.75, 0.38, 0.8), BRICK, WHITE)
+	k.box(Vector3(0, 0.71, -0.5), Vector3(0.36, 0.75, 0.36), WHITE)
+	k.hip(Vector3(0, 1.46, -0.5), Vector3(0.52, 0.3, 0.52), BRICK)
+	k.at(Vector3(0, 1.22, -0.31))
+	k.xf.basis = Basis(Vector3.RIGHT, PI / 2)
+	k.cyl(Vector3.ZERO, 0.13, 0.03, DARK, 12)
+	k.cyl(Vector3(0, 0.02, 0), 0.1, 0.03, WHITE, 12)
 	k.home()
-	k.box(Vector3(0.65, 0, 0.35), Vector3(0.45, 0.45, 0.45), Color("5b7fb8"))
+	for j in 8:
+		k.box(Vector3(-0.84 + j * 0.24, 0, 0.35), Vector3(0.1, 0.04, 0.55), WOOD)
+	for z in [0.2, 0.5]:
+		k.box(Vector3(0, 0.04, z), Vector3(1.9, 0.04, 0.05), DARK)
+	for d: Array in [[-0.52, 0.78], [0.38, 0.92]]:
+		k.box(Vector3(d[0], 0.12, 0.35), Vector3(d[1], 0.5, 0.42), Color("e8803a"))
+		k.box(Vector3(d[0], 0.36, 0.35), Vector3(d[1] - 0.1, 0.16, 0.44), Color("d8f0f0"))
+		k.box(Vector3(d[0], 0.62, 0.35), Vector3(d[1] - 0.08, 0.07, 0.36), WHITE)
+	k.box(Vector3(0.85, 0.34, 0.35), Vector3(0.03, 0.18, 0.32), DARK)
 
 
 static func _bandung(k: MeshKit) -> void:
@@ -591,19 +600,26 @@ static func _balai(k: MeshKit) -> void:
 	k.person(Vector3(0.32, 0.16, 0.05), Color("3f8fd2"))
 
 
-static func _lab(k: MeshKit) -> void:
-	# Laboratorium dengan bohlam raksasa.
-	k.box(Vector3(0, 0, -0.1), Vector3(1.5, 0.55, 1.0), Color("4fb3e8"))
-	k.windows(Vector3(0, 0, -0.1), Vector3(1.5, 0.55, 1.0), 4, 1, WHITE)
-	k.box(Vector3(0, 0.55, -0.1), Vector3(1.6, 0.09, 1.1), WHITE)
-	k.cyl(Vector3(0, 0.64, -0.1), 0.2, 0.28, Color("8896a8"), 9)
-	k.cyl(Vector3(0, 0.72, -0.1), 0.22, 0.06, DARK, 9)
-	k.lathe(Vector3(0, 0.9, -0.1), [Vector2(0.18, 0), Vector2(0.42, 0.42), Vector2(0.4, 0.68), Vector2(0.24, 0.88), Vector2(0, 0.96)], 10, Color("ffdf5e"))
+static func _kejutan(k: MeshKit) -> void:
+	# Kotak kado besar berpita.
+	k.cyl(Vector3.ZERO, 0.85, 0.1, STONE, 14)
+	k.box(Vector3(0, 0.1, 0), Vector3(1.05, 0.75, 1.05), Color("4fb3e8"))
+	k.box(Vector3(0, 0.85, 0), Vector3(1.2, 0.24, 1.2), Color("2f86ad"))
+	for s: Vector3 in [Vector3(0.24, 0.76, 1.09), Vector3(1.09, 0.76, 0.24)]:
+		k.box(Vector3(0, 0.1, 0), s, GOLD)
+	for s: Vector3 in [Vector3(0.24, 0.26, 1.24), Vector3(1.24, 0.26, 0.24)]:
+		k.box(Vector3(0, 0.85, 0), s, GOLD)
+	for s in [-1.0, 1.0]:
+		k.at(Vector3(0, 1.1, 0))
+		k.xf.basis = Basis(Vector3.BACK, -s * 0.95)
+		k.dome(Vector3(0, 0.02, 0), 0.24, RED, 1.5, true, 10)
+	k.home()
+	k.dome(Vector3(0, 1.08, 0), 0.14, Color("b8442f"), 1.0, true, 10)
 
 
 # --- Bangunan --------------------------------------------------------------
 
-## Tingkat 0 (lahan), 1 (warung), 2 (ruko), 3 (startup); warna mengikuti kluster.
+## Tingkat 0 (lahan), 1 (warung), 2 (ruko), 3 (gedung); warna mengikuti kluster.
 ## Tingkat 4 adalah landmark kotanya sendiri, lihat World.
 static func building(level: int, accent: Color) -> ArrayMesh:
 	var k := MeshKit.new()
@@ -652,7 +668,7 @@ static func building(level: int, accent: Color) -> ArrayMesh:
 			k.box(Vector3(-0.4, 1.83, -0.2), Vector3(0.36, 0.2, 0.3), Color("b9c2c4"))
 			k.windows(Vector3(0, 0.75, -0.1), Vector3(1.55, 0.8, 0.95), 0, 1, GLASS, 2)
 		_:
-			# Kantor startup: menara kaca, kebun atap, dan roket kecil.
+			# Gedung kantor: menara kaca, kebun atap, dan roket kecil.
 			k.box(Vector3.ZERO, Vector3(1.75, 0.06, 1.35), Color("d9c9a3"))
 			k.box(Vector3(-0.32, 0.06, -0.1), Vector3(0.95, 2.35, 0.95), soft)
 			k.windows(Vector3(-0.32, 0.16, -0.1), Vector3(0.95, 2.2, 0.95), 3, 6, Color("e8f2ee"), 3)
@@ -753,18 +769,21 @@ static func token(id: int, color: Color) -> ArrayMesh:
 			for j in 10:
 				k.at(Vector3(0, 0.4, 0), TAU * j / 10)
 				k.box(Vector3(0, -0.03, 0.3), Vector3(0.2, 0.13, 0.13), WHITE if j % 2 else RED)
-		"Teknisi":
-			k.box(Vector3(0, 1.1, -0.04), Vector3(0.7, 0.06, 0.12), DARK)
+		"Pengacara":
 			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.345, 0.74, -0.04), Vector3(0.05, 0.38, 0.1), DARK)
-				k.box(Vector3(s * 0.37, 0.66, 0), Vector3(0.12, 0.22, 0.22), RED)
-				k.box(Vector3(s * 0.12, 0.71, 0.33), Vector3(0.18, 0.15, 0.02), DARK)
-				k.box(Vector3(s * 0.12, 0.73, 0.34), Vector3(0.13, 0.11, 0.02), Color("bfe3e6"))
-			k.box(Vector3(0, 0.77, 0.33), Vector3(0.42, 0.03, 0.03), DARK)
+				k.box(Vector3(s * 0.12, 0.72, 0.33), Vector3(0.17, 0.13, 0.02), DARK)
+				k.box(Vector3(s * 0.12, 0.735, 0.34), Vector3(0.12, 0.09, 0.02), Color("bfe3e6"))
+			k.box(Vector3(0, 0.78, 0.33), Vector3(0.4, 0.03, 0.03), DARK)
 			k.xf = body
-			k.box(Vector3(0, 0.26, 0.34), Vector3(0.46, 0.035, 0.28), DARK)
-			k.box(Vector3(0, 0.29, 0.33), Vector3(0.4, 0.02, 0.2), Color("cfd8da"))
-			k.box(Vector3(0, 0.27, 0.48), Vector3(0.46, 0.12, 0.03), DARK)
+			# Jubah hitam, dasi putih, dan timbangan.
+			k.cyl(Vector3(0, 0.05, 0), 0.31, 0.5, DARK, 12, 0.19)
+			for s in [-1.0, 1.0]:
+				k.box(Vector3(s * 0.045, 0.26, 0.24), Vector3(0.07, 0.24, 0.04), WHITE)
+			k.cyl(Vector3(0.42, 0.1, 0.16), 0.025, 0.62, GOLD, 6)
+			k.box(Vector3(0.42, 0.68, 0.16), Vector3(0.4, 0.04, 0.04), GOLD)
+			for s in [-1.0, 1.0]:
+				k.box(Vector3(0.42 + s * 0.18, 0.5, 0.16), Vector3(0.015, 0.19, 0.015), GOLD)
+				k.cyl(Vector3(0.42 + s * 0.18, 0.47, 0.16), 0.07, 0.04, GOLD, 10, 0.1)
 		"Makelar":
 			k.cyl(Vector3(0, 0.96, -0.04), 0.31, 0.2, Color("2b2a33"), 12, 0.29)
 			k.box(Vector3(0, 0.635, 0.32), Vector3(0.2, 0.035, 0.03), HAIR)
