@@ -28,7 +28,10 @@ const GROUND := Color("a7bd78")
 const PRICE := Color("b4541f")
 const PLATE := Color("f3e6cc")
 
+## Untuk suara. Berupa sinyal supaya putus sendiri saat layar permainan ditutup.
 signal knocked
+signal stepped
+signal thrown(power: float)
 
 var game: RintisGame
 var map: Board
@@ -928,19 +931,13 @@ func _chase(from: Vector3, at: Vector3) -> Vector3:
 	return from + turn * (d - keep)
 
 
-## Layar bisa sudah ditutup saat gerakan di papan belum selesai.
-static func _tell(done: Callable) -> void:
-	if is_instance_valid(done.get_object()):
-		done.call()
-
-
-func walk(p: int, from: int, steps: int, step_time: float, on_step: Callable) -> void:
+func walk(p: int, from: int, steps: int, step_time: float) -> void:
 	await follow(p)
 	for k in absi(steps):
 		var i := posmod(from + (k + 1) * signi(steps), Board.SIZE)
 		token_tile[p] = i
 		await _hop(p, _slot(p, i), step_time, 0.5)
-		_tell(on_step)
+		stepped.emit()
 	settle(0.2)
 
 
@@ -981,9 +978,9 @@ func _hop(p: int, to: Vector3, time: float, height: float) -> void:
 
 ## Dadu dilempar ke sisi dalam papan dekat bidak dan berhenti di angka dari mesin aturan.
 ## power 0 menggulirkannya pelan dari dekat, 1 melemparnya tinggi dengan banyak pantulan.
-func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5, on_throw := Callable()) -> void:
+func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 	await follow(p)
-	_tell(on_throw)
+	thrown.emit(power)
 	time *= lerpf(0.75, 1.45, power)
 	var land := lerpf(0.6, 0.4, power)
 	var bounces := roundi(lerpf(1.0, 4.0, power))

@@ -112,6 +112,8 @@ func _ready() -> void:
 	_fit()
 	resized.connect(_fit)
 	board.knocked.connect(_on_knock)
+	board.stepped.connect(_on_knock)
+	board.thrown.connect(_on_throw)
 	board.setup(game)
 	# Permainan yang dilanjutkan atau disambung lagi sudah pernah dibuka.
 	if game.rolls.is_empty():
@@ -448,12 +450,12 @@ func _play_events() -> void:
 				var own: bool = e.p == online.me if online else not game.players[e.p].bot
 				var power := _power if own else randf_range(0.15, 0.85) if game.players[e.p].bot else 0.5
 				_power = 0.5
-				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed(), power, func() -> void: main.sfx("dice", lerpf(-7.0, 4.0, power)))
+				await board.roll_dice(e.p, e.d1, e.d2, 1.0 * _speed(), power)
 				_fx.stamp(str(e.d1 + e.d2) + (" kembar" if e.d1 == e.d2 else ""), board.dice_screen(), Ui.CORAL, 0.75 * _speed())
 				_say("%s dapat %d" % [game.players[e.p].name, e.d1 + e.d2] + (", kembar!" if e.d1 == e.d2 else ""))
 				await _wait(0.35)
 			"move":
-				await board.walk(e.p, e.from, e.steps, 0.27 * _speed(), func() -> void: main.sfx("step"))
+				await board.walk(e.p, e.from, e.steps, 0.27 * _speed())
 				board.highlight = board.token_tile[e.p]
 			"server":
 				main.sfx("bad")
@@ -542,6 +544,10 @@ func _turn_text(p: int) -> String:
 
 func _on_knock() -> void:
 	main.sfx("step")
+
+
+func _on_throw(power: float) -> void:
+	main.sfx("dice", lerpf(-7.0, 4.0, power))
 
 
 func _say(text: String) -> void:
