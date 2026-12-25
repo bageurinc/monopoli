@@ -4,7 +4,7 @@ extends Control
 const SETTINGS_PATH := "user://settings.json"
 const VOLUME := -8.0  ## desibel
 const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "turn", "dice"]
-## Suara pembuka permainan: "Dadu adil untuk semua, kemenangan tidak bisa dibeli."
+## Suara pembuka permainan: "Kemenangan tidak bisa dibeli. Ayo main!"
 const OPENING := "res://assets/vo/mulai.mp3"
 
 var settings := {"sound": true, "pace": "santai", "still": false}
