@@ -38,6 +38,7 @@ jobs:
         run: |
           godot --headless --path . --import
           godot --headless --path . -s tests/run_tests.gd
+          godot --headless --path . -s tests/opening.gd
           godot --headless --path . -s tests/export_board.gd
           git diff --exit-code cloudflare/board.json
           godot --headless --path . -s tests/parity.gd

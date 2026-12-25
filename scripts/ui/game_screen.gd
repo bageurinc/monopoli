@@ -113,6 +113,9 @@ func _ready() -> void:
 	resized.connect(_fit)
 	board.knocked.connect(_on_knock)
 	board.setup(game)
+	# Permainan yang dilanjutkan atau disambung lagi sudah pernah dibuka.
+	if game.rolls.is_empty():
+		main.say_opening()
 	if online:
 		_run_online()
 	else:

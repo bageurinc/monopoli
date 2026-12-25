@@ -60,6 +60,7 @@ Butuh [Godot 4.8](https://godotengine.org/download). Buka folder ini di Godot la
 ```sh
 godot --headless --path . --import                                 # sekali setelah clone
 godot --headless --path . -s tests/run_tests.gd                    # uji aturan
+godot --headless --path . -s tests/opening.gd                      # uji suara pembuka
 godot --headless --path . -s tests/simulate.gd -- 1500 4 20 "" cepat   # simulasi keadilan; pilihan lain ada di berkasnya
 godot --headless --path . --export-debug Android build/petak-rintis.apk
 ```
@@ -131,5 +132,6 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 
 - Huruf Fredoka, lisensi OFL (`assets/fonts/OFL-Fredoka.txt`).
 - Ikon Lucide, lisensi ISC (`assets/icons/LICENSE-lucide.txt`).
+- Suara pembuka permainan (`assets/vo/mulai.mp3`) dibuat dengan ElevenLabs, model `eleven_v4`, suara Elara (`v0BDBRzkDfMWBTyRzQZr`).
 
 Semua model 3D disusun dari kode (`scripts/world/models.gd`). Tekstur kertas dan motif batik kawung (`assets/paper/`), ikon aplikasi, dan suara juga dibuat khusus untuk game ini.

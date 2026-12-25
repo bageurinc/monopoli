@@ -4,6 +4,8 @@ extends Control
 const SETTINGS_PATH := "user://settings.json"
 const VOLUME := -8.0  ## desibel
 const SOUNDS: Array[String] = ["step", "cash", "build", "card", "bad", "win", "turn", "dice"]
+## Suara pembuka permainan: "Dadu adil untuk semua, kemenangan tidak bisa dibeli."
+const OPENING := "res://assets/vo/mulai.mp3"
 
 var settings := {"sound": true, "pace": "santai", "still": false}
 var screen: Control
@@ -11,6 +13,7 @@ var world: World
 var account: Account
 var room: OnlineRoom
 var _players := {}
+var _opening: AudioStreamPlayer
 var _last_setup: Array = []
 var _last_limit := 0
 var _last_mode := Board.QUICK
@@ -41,6 +44,9 @@ func _ready() -> void:
 		a.volume_db = VOLUME
 		add_child(a)
 		_players[s] = a
+	_opening = AudioStreamPlayer.new()
+	_opening.stream = load(OPENING)
+	add_child(_opening)
 	var invited := OnlineRoom.invited_code()
 	if invited == "":
 		show_menu()
@@ -66,13 +72,22 @@ func sfx(sound: String, louder := 0.0) -> void:
 		_players[sound].play()
 
 
+## Diputar GameScreen sekali di awal permainan baru.
+func say_opening() -> void:
+	if settings.sound:
+		_opening.play()
+
+
 func save_settings() -> void:
+	if not settings.sound:
+		_opening.stop()
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(settings))
 
 
 func _switch(s: Control) -> void:
+	_opening.stop()
 	if screen:
 		screen.queue_free()
 	screen = s
