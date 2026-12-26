@@ -24,14 +24,39 @@ func _run() -> void:
 						errors += 1
 			var game := RintisGame.new()
 			game.start([{"name": "A", "bot": false}, {"name": "B", "bot": false}], 0, "peta", mode, id)
-			game.players[0].pos = 31
-			world.setup(game)
-			await world.walk(0, 31, 1, 0.1)
-			if world.token_tile[0] != 0 or world.previewing:
-				errors += 1
-			await world.jump(0, Board.SERVER_POS, 0.1)
-			if world.token_tile[0] != Board.SERVER_POS:
-				errors += 1
+			for job in Characters.LIST.size():
+				game.players[0].pos = 31
+				game.players[0].char = job
+				var token := (job + 1) % Ui.PLAYER_COLORS.size()
+				game.players[0].token = token
+				game.players[1].token = (token + 1) % Ui.PLAYER_COLORS.size()
+				world.setup(game)
+				var avatar := world._tokens[0]
+				if avatar.cloth != Ui.PLAYER_COLORS[token]:
+					errors += 1
+				if avatar.role != Characters.appearance(job, id == Board.KINGDOM).name:
+					errors += 1
+				var initial := avatar.head.rotation
+				var base := avatar.position
+				for tick in 12:
+					await process_frame
+				if avatar.head.rotation == initial or avatar.moving or avatar.position != base:
+					errors += 1
+				world.set_process(false)
+				var frozen := avatar.head.rotation
+				for tick in 5:
+					await process_frame
+				world.set_process(true)
+				if avatar.head.rotation != frozen:
+					errors += 1
+				var poses := []
+				world.stepped.connect(func(): poses.append(avatar.moving), CONNECT_ONE_SHOT)
+				await world.walk(0, 31, 2, 0.1)
+				if poses != [true] or avatar.moving or world.token_tile[0] != 1 or world.previewing:
+					errors += 1
+				await world.jump(0, Board.SERVER_POS, 0.1)
+				if avatar.moving or avatar.legs[0].rotation.x != 0.0 or world.token_tile[0] != Board.SERVER_POS:
+					errors += 1
 			world.show_menu()
 	print("Uji petak dan perpindahan pion selesai, %d gagal" % errors)
 	quit(1 if errors else 0)

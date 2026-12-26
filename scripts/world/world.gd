@@ -4,6 +4,7 @@ extends Node3D
 ## Tidak memuat aturan; hanya menampilkan RintisGame.
 
 const Royal := preload("res://scripts/world/royal.gd")
+const Avatar := preload("res://scripts/world/avatar.gd")
 const RADIUS := 11.5
 const SHORE := RADIUS + 5.2
 const T := 2.2
@@ -29,7 +30,7 @@ const OVERVIEW_SIZE := 56.0
 const PUFFS := 16
 const GROUND := Color("97603c")
 const PRICE := Color("b4541f")
-const PLATE := Color("f3e6cc")
+const PLATE := Color("f4e5c8")
 
 ## Untuk suara. Berupa sinyal supaya putus sendiri saat layar permainan ditutup.
 signal knocked
@@ -39,6 +40,7 @@ signal thrown(power: float)
 var game: RintisGame
 var map: Board
 var _scenery: Node3D
+var _crowd: Crowd
 const PREVIEW_SPLIT := 2100.0
 var previewing := false
 var preview_yaw := CAM_YAW
@@ -66,7 +68,7 @@ var zoom := 1.0
 ## Perbesaran saat seluruh papan terlihat. 1 berarti papan penuh.
 var map_zoom := 1.0
 
-var _tokens: Array[MeshInstance3D] = []
+var _tokens: Array[Avatar] = []
 var _plates: Array[MeshInstance3D] = []
 var _signs: Array[Label3D] = []
 var _names: Array[Label3D] = []
@@ -108,6 +110,7 @@ var _menu_spin := true
 var _building_cache := {}
 var _flag_cache := {}
 var _time := 0.0
+var _sun := DirectionalLight3D.new()
 var _quality := 1.0
 var _frames := 0
 var _frame_time := -3.0
@@ -187,22 +190,20 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = GROUND
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("e1e7fc")
-	env.ambient_light_energy = 0.44
+	env.ambient_light_color = Color("bfd2f5")
+	env.ambient_light_energy = 0.40
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, 122, 0)
-	sun.light_color = Color("ffe1ae")
-	sun.light_energy = 0.56
-	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.86
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 130
-	sun.shadow_bias = 0.05
-	add_child(sun)
+	_sun.light_energy = 0.70
+	_sun.shadow_enabled = true
+	_sun.shadow_opacity = 0.74
+	_sun.shadow_blur = 1.4
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 130
+	_sun.shadow_bias = 0.05
+	add_child(_sun)
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.near = 1.0
@@ -216,7 +217,7 @@ func _grove(k: MeshKit, p: Vector3, rng: RandomNumberGenerator, j: int) -> void:
 	match j % 5:
 		0: k.palm(p, size * 1.34)
 		1: k.pine(p, size, Color("327342"))
-		_: k.tree(p, size, [Color("417f33"), Color("639c31"), Color("97bb37")][j % 3])
+		_: k.tree(p, size, [Color("39734c"), Color("598e48"), Color("8dad51")][j % 3])
 
 
 func _build_scenery() -> void:
@@ -245,7 +246,7 @@ func _build_scenery() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
 	# Pulau: badan tebal, trotoar, lalu pita batik di tepinya.
-	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("84b04b"))
+	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("78a05b"))
 	for side in [-1.0, 1.0]:
 		_batik(Vector3(0, -0.05, side * (ISLAND.y - 0.3)), Vector2(ISLAND.x * 2, 0.6))
 		_batik(Vector3(side * (ISLAND.x - 0.3), -0.05, 0), Vector2(0.6, ISLAND.y * 2 - 1.2))
@@ -300,8 +301,11 @@ func use_board(board: Board) -> void:
 	var change_theme := map == null or map.map_id != board.map_id
 	map = board
 	if change_theme:
+		_sun.rotation_degrees = Vector3(-27 if map.royal else -33, 122, 0)
+		_sun.light_color = Color("ffbf82") if map.royal else Color("ffdaaa")
 		if _scenery:
 			_scenery.free()
+			_crowd = null
 		_scenery = Node3D.new()
 		add_child(_scenery)
 		_fountains.clear()
@@ -442,10 +446,10 @@ func _build_center() -> void:
 	var k := MeshKit.new()
 	var w := 5 * T
 	var d := 9 * T
-	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("b8cf61"))
+	k.box(Vector3(0, -0.08, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color("96b266"))
 	for s in [-1.0, 1.0]:
 		for t in [-1.0, 1.0]:
-			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("8ebc41"))
+			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(3.9, 0.12, 6.6), Color("91ab57"))
 			k.box(Vector3(s * 2.95, 0.0, t * 5.9), Vector3(4.1, 0.07, 6.8), Color("f8efdc"))
 	# Ubin melingkar mengelilingi roket.
 	k.cyl(Vector3(0, 0.0, 0), 3.9, 0.07, Color("f8efdc"), 24)
@@ -529,7 +533,8 @@ func _build_center() -> void:
 			_grove(k, p, rng, j)
 			_grove(k, Vector3(-p.x, p.y, p.z), rng, j)
 	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
-	_scenery.add_child(Crowd.new(shirts))
+	_crowd = Crowd.new(shirts)
+	_scenery.add_child(_crowd)
 	# Semak bunga rendah di tepi taman, tidak menghalangi dadu.
 	for j in 40:
 		var s := -1.0 if j % 2 else 1.0
@@ -681,14 +686,15 @@ func setup(g: RintisGame) -> void:
 	for p in g.players:
 		token_tile.append(p.pos)
 	for p in g.players.size():
-		var m := MeshInstance3D.new()
-		m.mesh = Models.token(g.players[p].char, Ui.PLAYER_COLORS[g.players[p].token], map.royal)
+		var player: Dictionary = g.players[p]
+		var m := Avatar.new(player.char, Ui.PLAYER_COLORS[player.token], map.royal)
+		m.idle(_time, p)
 		m.scale = Vector3.ONE * _piece()
 		add_child(m)
 		_tokens.append(m)
 	for p in _tokens.size():
 		_tokens[p].position = _slot(p, token_tile[p])
-		_tokens[p].rotation.y = _heading(token_tile[p])
+		_tokens[p].rotation.y = _heading(p)
 		_tokens[p].visible = not g.players[p].out
 	_focus = Vector3.INF
 	for i in Board.SIZE:
@@ -896,9 +902,9 @@ func _set_highlight(i: int) -> void:
 		_ring.rotation.y = side_yaw(i)
 
 
-func _heading(i: int) -> float:
+func _heading(p: int) -> float:
 	# Bidak menghadap kamera, sedikit menoleh ke arah jalan.
-	return lerp_angle(CAM_YAW, side_yaw(i) + PI / 2, 0.4)
+	return lerp_angle(CAM_YAW, side_yaw(token_tile[p]) + PI / 2, 0.18)
 
 
 func _slot(p: int, i: int) -> Vector3:
@@ -1025,10 +1031,12 @@ func _ground(p: int) -> Vector3:
 
 func walk(p: int, from: int, steps: int, step_time: float) -> void:
 	await follow(p)
-	for k in absi(steps):
+	var count := absi(steps)
+	for k in count:
 		var i := posmod(from + (k + 1) * signi(steps), Board.SIZE)
 		token_tile[p] = i
-		await _hop(p, _slot(p, i), step_time, 0.5)
+		await _hop(p, _slot(p, i), step_time, 0.5, k < count - 1)
+		_pulse_tile(i, k == count - 1, step_time)
 		stepped.emit()
 	settle(0.2)
 
@@ -1037,7 +1045,30 @@ func jump(p: int, i: int, time: float) -> void:
 	await follow(p)
 	token_tile[p] = i
 	await _hop(p, _slot(p, i), time, 3.0)
+	_pulse_tile(i, true, time * 0.3)
 	settle(0.2)
+
+
+func _pulse_tile(i: int, destination: bool, step_time: float) -> void:
+	var plate := _plates[i]
+	var pulse := MeshInstance3D.new()
+	pulse.mesh = plate.mesh
+	pulse.position.y = 0.008
+	pulse.scale = Vector3(0.995, 1.0, 0.995)
+	pulse.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	light.render_priority = -1
+	light.albedo_color = Color(1.0, 0.83, 0.37, 0.7) if destination else Color(1.0, 0.97, 0.84, 0.6)
+	pulse.material_override = light
+	plate.add_child(pulse)
+
+	var fade := pulse.create_tween()
+	var duration := maxf(0.22, step_time * 2.0) if destination else maxf(0.12, step_time)
+	fade.tween_property(light, "albedo_color:a", 0.0, duration).set_trans(Tween.TRANS_SINE)
+	fade.tween_callback(pulse.queue_free)
 
 
 func settle(time: float) -> void:
@@ -1048,18 +1079,22 @@ func settle(time: float) -> void:
 		tw.tween_property(_tokens[q], "position", _slot(q, token_tile[q]), time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
-func _hop(p: int, to: Vector3, time: float, height: float) -> void:
+func _hop(p: int, to: Vector3, time: float, height: float, continuing := false) -> void:
 	var node := _tokens[p]
 	var from := node.position
+	node.hop(height > 1.0)
 	var yaw0 := node.rotation.y
-	var yaw1 := _heading(token_tile[p])
+	var yaw1 := _heading(p)
 	var tw := node.create_tween()
 	tw.tween_method(func(t: float) -> void:
+		node.step(t)
 		node.position = from.lerp(to, t) + Vector3(0, sin(t * PI) * height, 0)
 		node.rotation.y = lerp_angle(yaw0, yaw1, t)
 		var sq := 1.0 + 0.08 * sin(t * PI)
 		node.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq)) * _piece(), 0.0, 1.0, time)
 	await tw.finished
+	if not continuing:
+		node.land()
 	node.scale = Vector3.ONE * _piece()
 
 
@@ -1288,6 +1323,11 @@ func _process(dt: float) -> void:
 	_watch_speed(dt)
 	dt = minf(dt, 0.05)
 	_time += dt
+	if _crowd:
+		_crowd.advance(dt, _time)
+	for p in _tokens.size():
+		if _tokens[p].visible:
+			_tokens[p].idle(_time, p)
 	if previewing:
 		var screen := get_viewport().get_visible_rect().size
 		var span := 42.0 if map.royal else 43.0
@@ -1335,7 +1375,8 @@ func _process(dt: float) -> void:
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()
 	if _pointer.visible:
 		var a := game.current
-		_pointer.position = _tokens[a].position + Vector3(0, 1.6 * _piece() + 0.15 * sin(_time * 4), 0)
+		var clearance := 1.85 + 0.95 * maxf(_pitch - FOLLOW_PITCH, 0.0)
+		_pointer.position = _tokens[a].position + Vector3(0, clearance * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
 	if not map.royal:
 		_animate_center()

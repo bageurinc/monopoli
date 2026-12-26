@@ -714,106 +714,12 @@ static func flag(color: Color) -> ArrayMesh:
 const SKIN := Color("d9a074")
 const HAIR := Color("33261f")
 
-## Karakter kertas berkepala besar; baju dan alasnya memakai warna pemain.
-static func token(id: int, color: Color, royal := false) -> ArrayMesh:
+## Alas bersama untuk semua profesi, sesuai warna pemain.
+static func token_base(color: Color) -> ArrayMesh:
 	var k := MeshKit.new()
 	k.lathe(Vector3.ZERO, [Vector2(0.46, 0), Vector2(0.52, 0.045), Vector2(0.52, 0.1), Vector2(0.48, 0.14), Vector2(0, 0.14)], 24, color.darkened(0.32))
 	k.cyl(Vector3(0, 0.10, 0), 0.5, 0.05, WHITE, 24)
 	k.cyl(Vector3(0, 0.15, 0), 0.44, 0.02, color, 24)
-	k.at(Vector3(0, 0.17, 0))
-	var role: String = Characters.LIST[id].name
-	var cloth := color.darkened(0.08)
-	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * 0.1, 0, 0), Vector3(0.14, 0.2, 0.18), DARK)
-	k.cyl(Vector3(0, 0.17, 0), 0.25, 0.4, cloth, 9, 0.17)
-	for s in [-1.0, 1.0]:
-		k.cyl(Vector3(s * 0.25, 0.24, 0.04), 0.065, 0.26, cloth.darkened(0.12), 6)
-		k.dome(Vector3(s * 0.25, 0.18, 0.05), 0.065, SKIN, 1.0, true, 6)
-	# Kepala besar sedikit menengadah, supaya wajah terlihat dari kamera atas.
-	var body := k.xf
-	k.xf = body * Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, 0.55, 0)) * Transform3D(Basis(), Vector3(0, -0.55, 0))
-	k.dome(Vector3(0, 0.52, 0), 0.33, SKIN, 0.92, true, 12)
-	for s in [-1.0, 1.0]:
-		k.dome(Vector3(s * 0.12, 0.76, 0.285), 0.045, HAIR, 1.3, true, 6)
-		k.dome(Vector3(s * 0.2, 0.68, 0.235), 0.05, Color("e08a72"), 0.7, true, 6)
-		k.dome(Vector3(s * 0.32, 0.76, 0), 0.06, SKIN, 1.0, true, 6)
-	k.box(Vector3(0, 0.665, 0.305), Vector3(0.1, 0.025, 0.03), Color("9a4a3a"))
-	k.dome(Vector3(0, 0.84, -0.03), 0.335, HAIR, 0.88, false, 12)
-	if royal:
-		var cloth_color: Color = [BRICK, PURPLE, LEAF, DARK, WHITE, RED][id]
-		k.cyl(Vector3(0, 0.92, -0.04), 0.35, 0.14, cloth_color, 14, 0.32)
-		k.cyl(Vector3(0, 0.92, -0.04), 0.36, 0.045, GOLD, 14)
-		k.dome(Vector3(0, 1.04, -0.04), 0.32, cloth_color, 0.48, false, 12)
-		for j in 3 + id % 3:
-			var x := (j - (2 + id % 3) * 0.5) * 0.095
-			k.cone(Vector3(x, 0.96, 0.255), 0.065, 0.23 - absf(x) * 0.55, GOLD, 6)
-		k.dome(Vector3(0, 1, 0.32), 0.06, color, 1.0, true, 8)
-		k.xf = body
-		k.cyl(Vector3(0, 0.08, 0), 0.28, 0.22, cloth_color, 12, 0.22)
-		k.cyl(Vector3(0, 0.29, 0), 0.25, 0.055, GOLD, 12)
-		k.cyl(Vector3(0.36, 0.02, 0.15), 0.032, 0.71, WOOD, 6)
-		k.dome(Vector3(0.36, 0.72, 0.15), 0.074, GOLD, 1.4, true, 8)
-		return k.mesh()
-	match role:
-		"Mandor":
-			k.dome(Vector3(0, 0.9, -0.04), 0.35, Color("f7eedd"), 0.85, false, 12)
-			k.cyl(Vector3(0, 0.89, 0.0), 0.385, 0.045, Color("f7eedd"), 12)
-			k.box(Vector3(0, 0.93, -0.04), Vector3(0.1, 0.29, 0.56), Color("e8803a"))
-			k.xf = body
-			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.09, 0.2, 0.17), Vector3(0.06, 0.34, 0.08), Color("e8803a"))
-			k.cyl(Vector3(0.36, 0.1, 0.2), 0.03, 0.5, WOOD, 5)
-			k.box(Vector3(0.36, 0.56, 0.2), Vector3(0.12, 0.13, 0.28), Color("7d8790"))
-		"Juragan":
-			k.dome(Vector3(0, 1.06, -0.12), 0.15, HAIR, 1.0, true, 8)
-			k.dome(Vector3(0.2, 1.0, 0.14), 0.08, RED, 0.8, true, 6)
-			k.xf = body
-			k.box(Vector3(0, 0.17, 0.19), Vector3(0.26, 0.32, 0.06), WHITE)
-			k.box(Vector3(0, 0.3, 0.24), Vector3(0.12, 0.09, 0.02), GOLD)
-			k.lathe(Vector3(0.36, 0.12, 0.22), [Vector2(0.11, 0), Vector2(0.2, 0.16), Vector2(0, 0.16)], 9, Color("b98a4a"))
-			for j in 3:
-				k.dome(Vector3(0.28 + 0.08 * j, 0.26, 0.18 + 0.07 * (j % 2)), 0.075, [RED, GOLD, LEAF][j], 1.0, true, 6)
-		"Kurir":
-			k.dome(Vector3(0, 0.88, -0.03), 0.365, color.darkened(0.12), 0.9, false, 12)
-			k.box(Vector3(0, 0.93, 0.27), Vector3(0.4, 0.08, 0.16), DARK)
-			k.box(Vector3(0, 0.94, -0.03), Vector3(0.1, 0.27, 0.6), WHITE)
-			k.xf = body
-			k.box(Vector3(0, 0.16, -0.32), Vector3(0.52, 0.52, 0.34), Color("c08a55"))
-			k.box(Vector3(0, 0.16, -0.32), Vector3(0.1, 0.53, 0.35), WHITE)
-		"Pelaut":
-			k.cyl(Vector3(0, 1.0, -0.04), 0.29, 0.08, Color("2a6f97"), 12)
-			k.cyl(Vector3(0, 1.08, -0.04), 0.32, 0.1, WHITE, 12, 0.37)
-			k.box(Vector3(0, 1.0, 0.24), Vector3(0.1, 0.1, 0.05), GOLD)
-			k.xf = body
-			k.box(Vector3(0, 0.44, 0.13), Vector3(0.26, 0.08, 0.1), WHITE)
-			for j in 10:
-				k.at(Vector3(0, 0.4, 0), TAU * j / 10)
-				k.box(Vector3(0, -0.03, 0.3), Vector3(0.2, 0.13, 0.13), WHITE if j % 2 else RED)
-		"Pengacara":
-			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.12, 0.72, 0.33), Vector3(0.17, 0.13, 0.02), DARK)
-				k.box(Vector3(s * 0.12, 0.735, 0.34), Vector3(0.12, 0.09, 0.02), Color("bfe3e6"))
-			k.box(Vector3(0, 0.78, 0.33), Vector3(0.4, 0.03, 0.03), DARK)
-			k.xf = body
-			# Jubah hitam, dasi putih, dan timbangan.
-			k.cyl(Vector3(0, 0.05, 0), 0.31, 0.5, DARK, 12, 0.19)
-			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.045, 0.26, 0.24), Vector3(0.07, 0.24, 0.04), WHITE)
-			k.cyl(Vector3(0.42, 0.1, 0.16), 0.025, 0.62, GOLD, 6)
-			k.box(Vector3(0.42, 0.68, 0.16), Vector3(0.4, 0.04, 0.04), GOLD)
-			for s in [-1.0, 1.0]:
-				k.box(Vector3(0.42 + s * 0.18, 0.5, 0.16), Vector3(0.015, 0.19, 0.015), GOLD)
-				k.cyl(Vector3(0.42 + s * 0.18, 0.47, 0.16), 0.07, 0.04, GOLD, 10, 0.1)
-		"Makelar":
-			k.cyl(Vector3(0, 0.96, -0.04), 0.31, 0.2, Color("2b2a33"), 12, 0.29)
-			k.box(Vector3(0, 0.635, 0.32), Vector3(0.2, 0.035, 0.03), HAIR)
-			k.xf = body
-			for s in [-1.0, 1.0]:
-				k.box(Vector3(s * 0.1, 0.19, 0.16), Vector3(0.12, 0.36, 0.09), DARK)
-			k.box(Vector3(0, 0.24, 0.2), Vector3(0.06, 0.26, 0.04), RED)
-			k.box(Vector3(0.38, 0.0, 0.1), Vector3(0.15, 0.28, 0.42), Color("8a5a34"))
-			k.box(Vector3(0.38, 0.28, 0.1), Vector3(0.05, 0.05, 0.16), GOLD)
-	k.home()
 	return k.mesh()
 
 

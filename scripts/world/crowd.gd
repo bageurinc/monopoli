@@ -55,7 +55,7 @@ func _init(shirts: Array[Color]) -> void:
 				_leave(w)
 				w.pos = way * _rng.randf_range(4.0, 5.0 if absf(way.x) > 0.5 else 8.0) + way.orthogonal() * w.side
 	for j in 60:
-		_process(0.05)
+		advance(0.05, 0.0)
 
 
 ## Mengitari roket sampai mulut salah satu dari empat jalan setapak.
@@ -79,8 +79,11 @@ func _pause(w: Dictionary, face: float) -> void:
 	w.wave = w.wait if _rng.randf() < 0.3 else 0.0
 
 
-func _process(dt: float) -> void:
-	dt = minf(dt, 0.05)
+static func breathing(world_time: float, phase: float) -> float:
+	return sin(world_time * 2.0 + phase)
+
+
+func advance(dt: float, world_time: float) -> void:
 	for w: Dictionary in _people:
 		var pos: Vector2 = w.pos
 		var aim := pos
@@ -132,7 +135,7 @@ func _process(dt: float) -> void:
 		w.phase += w.speed * dt * STRIDE
 		w.pos = pos + Vector2.from_angle(w.yaw) * w.speed * dt + push * dt * 1.2
 		var go := clampf(w.speed / 0.45, 0.0, 1.0)
-		var breath := sin(w.phase * 0.1 + Time.get_ticks_msec() * 0.002 + w.side * 20.0) * (1.0 - go)
+		var breath := breathing(world_time, w.phase * 0.1 + w.side * 20.0) * (1.0 - go)
 		var bob := 0.022 * go * (1.0 - cos(w.phase * 2.0)) + 0.006 * breath
 		var lean := Basis(Vector3.UP, PI / 2 - w.yaw) * Basis.from_euler(Vector3(0.10 * go, 0.05 * breath, 0.05 * go * sin(w.phase)))
 		var mm := _meshes[w.mm]

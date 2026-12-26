@@ -81,8 +81,17 @@ void fragment() {
 	float light = dot(c, vec3(0.3, 0.6, 0.1));
 	c = mix(c, vec3(0.92, 0.81, 0.63) * mix(0.72, 1.05, light), blank * 0.55) * tint.rgb;
 	vec2 p = face.y > 0.6 ? at.xz : (face.x > face.z ? at.zy : at.xy);
-	c *= mix(0.89, 1.10, texture(paper, p * 0.23).r);
+	float grain = texture(paper, p * 0.23).r;
+	c *= mix(0.86, 1.13, grain);
+	// Relief serat dari gradien layar, tanpa tekstur normal tambahan.
+	vec2 slope = clamp(vec2(dFdx(grain), dFdy(grain)), vec2(-0.2), vec2(0.2));
+	NORMAL = normalize(NORMAL - vec3(slope, 0.0) * 0.28);
 	float kind = COLOR.a;
+	if (!walker && kind > 0.965 && kind < 0.99) {
+		// Sorot hangat pada tepi daun yang membelakangi matahari.
+		float rim = 1.0 - abs(dot(NORMAL, VIEW));
+		EMISSION = c * vec3(0.38, 0.29, 0.08) * rim * rim * (1.0 - blank);
+	}
 	if (kind < 0.9 && face.y > 0.6 && blank < 0.5) {
 		vec2 q = at.xz;
 		float t = TIME;
@@ -104,7 +113,7 @@ void fragment() {
 		}
 		// Kilau kecil yang berkedip.
 		float g = sin(q.x * 19.0 + t * 2.0) * sin(q.y * 17.0 - t * 1.6);
-		c += smoothstep(0.88, 1.0, g) * 0.10;
+		c += smoothstep(0.82, 1.0, g) * vec3(0.35, 0.26, 0.14);
 	}
 	if (UV2.x > 0.0) {
 		vec2 d = min(UV, 1.0 - UV) * UV2;

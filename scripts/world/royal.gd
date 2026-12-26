@@ -190,13 +190,13 @@ static func island(radius: float) -> MeshInstance3D:
 	rng.seed = 410
 	k.cyl(Vector3.DOWN * 1.4, radius, 1.13, Color("aa7144"), 96, radius - 0.17)
 	k.cyl(Vector3.DOWN * 0.27, radius - 0.17, 0.08, GOLD, 96)
-	k.cyl(Vector3.DOWN * 0.19, radius - 0.2, 0.11, Color("80ae47"), 96)
+	k.cyl(Vector3.DOWN * 0.19, radius - 0.2, 0.11, Color("638f50"), 96)
 	k.cyl(Vector3.DOWN * 0.08, 12.74, 0.04, TEAK, 96)
-	k.cyl(Vector3.DOWN * 0.04, 10.4, 0.045, Color("b3c862"), 96)
+	k.cyl(Vector3.DOWN * 0.04, 10.4, 0.045, Color("99ae65"), 96)
 	# Jalur dadu pada radius 8,6 dibiarkan kosong.
 	k.cyl(Vector3.ZERO, 7.55, 0.05, Color("e0c885"), 96)
 	k.cyl(Vector3.UP * 0.05, 7.36, 0.04, MeshKit.POND, 96)
-	k.cyl(Vector3.UP * 0.04, 6.08, 0.18, Color("679338"), 64)
+	k.cyl(Vector3.UP * 0.04, 6.08, 0.18, Color("527f46"), 64)
 	for j in 4:
 		var yaw: float = -GATES_INDEX[j] * TAU / Board.SIZE
 		k.at(Vector3.ZERO, yaw)

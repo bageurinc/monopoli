@@ -7,9 +7,9 @@ extends RefCounted
 static var _materials := {}
 
 ## Air bergerak. Warnanya sama, alpha memberi tahu paper.gdshader jenis gerakannya.
-const RIVER := Color("5fb0bd", 0.25) # arus searah sumbu x lokal
-const SEA := Color("5fb0bd", 0.5) # ombak kecil yang bergeser pelan
-const POND := Color("5fb0bd", 0.75) # riak diam di tempat
+const RIVER := Color("4ca5ab", 0.25) # arus searah sumbu x lokal
+const SEA := Color("4ca5ab", 0.5) # ombak kecil yang bergeser pelan
+const POND := Color("4ca5ab", 0.75) # riak diam di tempat
 
 ## Penanda gerakan lewat alpha: perahu tertambat yang terayun, dan daun tertiup
 ## angin. Pada orang (walker di paper.gdshader) keduanya berarti kaki dan tangan.
@@ -442,7 +442,7 @@ func palm(pos: Vector3, s := 1.0) -> MeshKit:
 		var m := top + d * 0.32 * s + Vector3(0, 0.1 * s, 0)
 		var e := top + d * 0.62 * s - Vector3(0, 0.14 * s, 0)
 		for up in [-1.0, 1.0]:
-			poly([top, m + side, e, m - side], Color("3fae52") if k % 2 else Color("57c262"), m - Vector3(0, up, 0))
+			poly([top, m + side, e, m - side], Color("347b52") if k % 2 else Color("69aa56"), m - Vector3(0, up, 0))
 	tag = 0.0
 	return dome(top - Vector3(0, 0.14 * s, 0), 0.08 * s, Color("7a4a25"), 1.0, true, 5)
 
