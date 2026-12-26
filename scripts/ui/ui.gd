@@ -110,15 +110,7 @@ static func button(text: String, action: Callable, kind := "primary", icon_name 
 
 static func icon_rect(name: String, size: float, color := Color.WHITE) -> TextureRect:
 	var t := TextureRect.new()
-	if name == "hard-hat":
-		var portrait := AtlasTexture.new()
-		portrait.atlas = preload("res://assets/art/mandor.png")
-		var side := portrait.atlas.get_width() * 0.43
-		portrait.region = Rect2(side * 0.48, 0, side, side)
-		t.texture = portrait
-		color = Color.WHITE
-	else:
-		t.texture = icon(name)
+	t.texture = icon(name)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.custom_minimum_size = Vector2(size, size)
