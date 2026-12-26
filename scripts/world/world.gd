@@ -85,6 +85,10 @@ var _dice: Array[MeshInstance3D] = []
 var _cup: MeshInstance3D
 var _ring: MeshInstance3D
 var _pointer: Node3D
+## Petak tujuan bidak yang sedang bergerak, -1 bila tidak ada.
+var _dest := -1
+var _pin: MeshInstance3D
+var _spot: MeshInstance3D
 var _fountains: Array[MeshInstance3D] = []
 var _puffs: MultiMesh
 var _rocket: Node3D
@@ -439,6 +443,12 @@ func _build_markers() -> void:
 	_pointer.add_child(pk.node())
 	_pointer.visible = false
 	add_child(_pointer)
+	_spot = MeshInstance3D.new()
+	_spot.visible = false
+	add_child(_spot)
+	_pin = MeshInstance3D.new()
+	_pin.visible = false
+	add_child(_pin)
 
 
 ## Alun-alun: taman, air mancur, pohon beringin, gerobak, dan roket "Rintis".
@@ -676,6 +686,7 @@ func _plate_color(i: int) -> Color:
 
 func setup(g: RintisGame) -> void:
 	previewing = false
+	_unmark()
 	highlight = -1
 	game = g
 	use_board(g.board)
@@ -718,6 +729,7 @@ func show_menu(board := Board.of(Board.QUICK)) -> void:
 	previewing = false
 	use_board(board)
 	_menu_spin = true
+	_unmark()
 	highlight = -1
 	_pointer.visible = false
 	for t in _tokens:
@@ -902,6 +914,36 @@ func _set_highlight(i: int) -> void:
 		_ring.rotation.y = side_yaw(i)
 
 
+## Menandai petak tempat bidak p akan berhenti: bingkai dan panah berwarna
+## pemainnya, dibuat lebih pekat supaya menonjol di atas petak.
+func _mark_dest(p: int, i: int) -> void:
+	var c: Color = Ui.PLAYER_COLORS[game.players[p].token]
+	c = Color.from_hsv(c.h, minf(c.s * 1.5 + 0.1, 1.0), c.v * 0.88)
+	var k := MeshKit.new()
+	for s in [-1.0, 1.0]:
+		k.box(Vector3(s * (T / 2 - 0.02), 0, 0), Vector3(0.14, 0.24, T + 0.1), Color.WHITE)
+		k.box(Vector3(0, 0, s * (T / 2 - 0.02)), Vector3(T + 0.1, 0.24, 0.14), Color.WHITE)
+		k.box(Vector3(s * (T / 2 - 0.17), 0, 0), Vector3(0.17, 0.2, T - 0.16), c)
+		k.box(Vector3(0, 0, s * (T / 2 - 0.17)), Vector3(T - 0.16, 0.2, 0.17), c)
+	_spot.mesh = k.mesh()
+	var a := MeshKit.new()
+	a.lathe(Vector3.ZERO, [Vector2(0, 0), Vector2(0.62, 0.72), Vector2(0.62, 0.84), Vector2(0.27, 0.84), Vector2(0.27, 1.3), Vector2(0, 1.3)], 12, c)
+	a.cyl(Vector3(0, 1.3, 0), 0.31, 0.16, Color.WHITE, 12)
+	_pin.mesh = a.mesh()
+	_dest = i
+	highlight = -1
+	_spot.position = tile_pos(i)
+	_spot.rotation.y = side_yaw(i)
+	_spot.visible = true
+	_pin.visible = true
+
+
+func _unmark() -> void:
+	_dest = -1
+	_spot.visible = false
+	_pin.visible = false
+
+
 func _heading(p: int) -> float:
 	# Bidak menghadap kamera, sedikit menoleh ke arah jalan.
 	return lerp_angle(CAM_YAW, side_yaw(token_tile[p]) + PI / 2, 0.18)
@@ -949,7 +991,10 @@ func visit(site: Vector3, close: bool) -> void:
 func _follow_target() -> Vector3:
 	if _focus.is_finite():
 		return _focus
-	var pull := _ground(_follow) * (0.78 if _wide() else 0.84)
+	var at := _ground(_follow)
+	if _dest >= 0:
+		at = (at + tile_pos(_dest)) / 2
+	var pull := at * (0.78 if _wide() else 0.84)
 	# Geser sedikit ke bawah layar supaya bidak tidak tertutup tombol aksi.
 	return pull + Basis(Vector3.UP, _iso_yaw()) * Vector3(0, 0, 1.4)
 
@@ -1031,21 +1076,28 @@ func _ground(p: int) -> Vector3:
 
 func walk(p: int, from: int, steps: int, step_time: float) -> void:
 	await follow(p)
+	_mark_dest(p, posmod(from + steps, Board.SIZE))
 	var count := absi(steps)
 	for k in count:
 		var i := posmod(from + (k + 1) * signi(steps), Board.SIZE)
 		token_tile[p] = i
-		await _hop(p, _slot(p, i), step_time, 0.5, k < count - 1)
-		_pulse_tile(i, k == count - 1, step_time)
+		var last := k == count - 1
+		if last:
+			_pin.visible = false
+		await _hop(p, _slot(p, i), step_time, 0.5, not last)
+		_pulse_tile(i, last, step_time)
 		stepped.emit()
+	_unmark()
 	settle(0.2)
 
 
 func jump(p: int, i: int, time: float) -> void:
 	await follow(p)
+	_mark_dest(p, i)
 	token_tile[p] = i
 	await _hop(p, _slot(p, i), time, 3.0)
 	_pulse_tile(i, true, time * 0.3)
+	_unmark()
 	settle(0.2)
 
 
@@ -1265,7 +1317,16 @@ func _camera_goal() -> Dictionary:
 
 
 func _follow_size() -> float:
-	return FOLLOW_SIZE * (0.68 if _focus.is_finite() else zoom * (0.95 if _wide() else 1.0))
+	var size := FOLLOW_SIZE * (0.68 if _focus.is_finite() else zoom * (0.95 if _wide() else 1.0))
+	if _dest < 0 or _focus.is_finite():
+		return size
+	# Selama bidak berjalan, bidak dan petak tujuannya sama-sama terlihat.
+	var vp := get_viewport().get_visible_rect().size
+	var need := size
+	for at: Vector3 in [_ground(_follow), tile_pos(_dest)]:
+		var off := Basis(Vector3.UP, -_iso_yaw()) * (at - _follow_target())
+		need = maxf(need, 2 * maxf((absf(off.x) + 2.6) * vp.y / vp.x, absf(off.z) * sin(_pitch) + 6.0))
+	return maxf(size, minf(need, _fit_size()))
 
 
 ## Ukuran bidang pandang supaya seluruh pulau muat selebar layar.
@@ -1378,6 +1439,12 @@ func _process(dt: float) -> void:
 		var clearance := 1.85 + 0.95 * maxf(_pitch - FOLLOW_PITCH, 0.0)
 		_pointer.position = _tokens[a].position + Vector3(0, clearance * _piece() + 0.15 * sin(_time * 4), 0)
 		_pointer.rotation.y = _time * 1.6
+	if _spot.visible:
+		_spot.scale = Vector3.ONE * (1.0 + 0.03 * sin(_time * 5))
+	if _pin.visible:
+		# Ikut membesar saat kamera menjauh supaya tetap mudah dilihat.
+		_pin.scale = Vector3.ONE * clampf(_cam_size / FOLLOW_SIZE, 1.0, 2.0)
+		_pin.position = tile_pos(_dest) + Vector3(0, 0.75 + 0.35 * absf(sin(_time * 5)), 0)
 	if not map.royal:
 		_animate_center()
 
