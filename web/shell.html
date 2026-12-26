@@ -10,12 +10,33 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2fb5e8; touch-action: none; font-family: system-ui, sans-serif; }
 canvas { display: block; }
 canvas:focus { outline: none; }
-#status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #2fb5e8; color: #fff; text-align: center; padding: 24px; }
-#status img { width: 132px; border-radius: 30px; }
-#status h1 { margin: 0; font-size: 40px; }
-#bar { width: min(320px, 70vw); height: 16px; border-radius: 8px; background: rgba(255,255,255,.35); overflow: hidden; }
-#bar div { width: 0; height: 100%; border-radius: 8px; background: #ffbf3f; }
-#notice { margin: 0; max-width: 40ch; line-height: 1.5; }
+@font-face { font-family: Fredoka; src: url(Fredoka.ttf); font-weight: 300 700; }
+#status { position: fixed; inset: 0; overflow: auto; display: flex; background: #2fb5e8; color: #4a2f1c; font-family: Fredoka, system-ui, sans-serif; padding: 24px; box-sizing: border-box; }
+#card { margin: auto; width: min(400px, 100%); box-sizing: border-box; padding: 32px; border-radius: 28px; background: #fffaf0; border-bottom: 8px solid #e6d6bb; text-align: center; }
+#mini { display: block; width: min(220px, 60%, 30vh); margin: 0 auto; overflow: visible; }
+/* Petak yang belum siap tampak kosong, lalu terpasang satu per satu. */
+#mini rect { fill: #eadfc8; }
+#mini rect.on { fill: var(--c); transform-box: fill-box; transform-origin: center; animation: pasang .35s ease-out; }
+@keyframes pasang { from { transform: scale(.5); } 60% { transform: scale(1.12); } }
+/* Hanya transform dan opacity, supaya tetap bergerak selagi game membeku menata papan. */
+#rocket { animation: melayang 1.6s ease-in-out infinite alternate; will-change: transform; }
+@keyframes melayang { from { transform: translateY(6px); } to { transform: translateY(-8px); } }
+#status h1 { margin: 20px 0 4px; font-size: 34px; font-weight: 700; line-height: 1.1; }
+#notice { margin: 0; line-height: 1.5; color: #6b5139; }
+#steps { list-style: none; margin: 24px 0 0; padding: 0; text-align: left; font-size: 18px; font-weight: 500; }
+#steps li { display: flex; align-items: center; gap: 12px; padding: 8px 0; color: #80654c; }
+#steps li::before { content: ''; flex: none; box-sizing: border-box; width: 24px; height: 24px; border-radius: 8px; border: 3px solid #d9c7a5; }
+#steps li.now { color: #4a2f1c; font-weight: 700; }
+#steps li.now::before { border-color: #e8762f; background: #f0b040; animation: denyut .7s ease-in-out infinite alternate; will-change: transform; }
+@keyframes denyut { from { transform: scale(.7); } to { transform: scale(1); } }
+#steps li.ok { color: #4a2f1c; }
+#steps li.ok::before { border: 0; background: #4d8a3f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 100%; }
+#percent { margin-left: auto; font-variant-numeric: tabular-nums; }
+#status.bad #steps, #status.bad #mini { display: none; }
+#retry { display: none; }
+#status.bad #retry, #status.slow #retry { display: inline-block; margin-top: 20px; border: 0; border-radius: 22px; padding: 12px 28px; font: 600 18px Fredoka, system-ui, sans-serif; background: #4d8a3f; color: #fff; cursor: pointer; }
+@media (max-height: 520px) { #mini { display: none; } }
+@media (prefers-reduced-motion: reduce) { #status * , #status *::before { animation: none !important; } }
 dialog { border: 0; border-radius: 28px; padding: 32px; width: min(400px, 86vw); box-sizing: border-box; color: #5a3a22; text-align: center; box-shadow: 0 12px 40px rgba(60,35,10,.35); }
 dialog::backdrop { background: rgba(20,52,76,.55); }
 dialog h2 { margin: 0 0 8px; font-size: 26px; }
@@ -32,10 +53,32 @@ $GODOT_HEAD_INCLUDE
 <body>
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="status">
-	<img src="index.icon.png" alt="">
-	<h1>$GODOT_PROJECT_NAME</h1>
-	<div id="bar"><div></div></div>
-	<p id="notice">Menyiapkan papan</p>
+	<div id="card">
+		<svg id="mini" viewBox="58 58 316 316" aria-hidden="true">
+			<rect x="66" y="66" width="69" height="69" rx="14" style="--c:#ffb627"/>
+			<rect x="143" y="66" width="69" height="69" rx="14" style="--c:#7b4b94"/>
+			<rect x="220" y="66" width="69" height="69" rx="14" style="--c:#35a7a0"/>
+			<rect x="297" y="66" width="69" height="69" rx="14" style="--c:#e4572e"/>
+			<rect x="297" y="143" width="69" height="69" rx="14" style="--c:#ffb627"/>
+			<rect x="297" y="220" width="69" height="69" rx="14" style="--c:#7b4b94"/>
+			<rect x="297" y="297" width="69" height="69" rx="14" style="--c:#35a7a0"/>
+			<rect x="220" y="297" width="69" height="69" rx="14" style="--c:#e4572e"/>
+			<rect x="143" y="297" width="69" height="69" rx="14" style="--c:#ffb627"/>
+			<rect x="66" y="297" width="69" height="69" rx="14" style="--c:#7b4b94"/>
+			<rect x="66" y="220" width="69" height="69" rx="14" style="--c:#35a7a0"/>
+			<rect x="66" y="143" width="69" height="69" rx="14" style="--c:#e4572e"/>
+			<g id="rocket"><path d="M216 146 C250 172 258 214 246 256 H186 C174 214 182 172 216 146Z" fill="#fff" stroke="#4a2f1c" stroke-width="5"/><circle cx="216" cy="204" r="16" fill="#2fb5e8"/><path d="M182 222 L156 262 L188 256Z M250 222 L276 262 L244 256Z" fill="#e4572e"/><path d="M200 262 H232 L216 296Z" fill="#ffb627"/></g>
+		</svg>
+		<h1>$GODOT_PROJECT_NAME</h1>
+		<p id="notice" role="status">Game sedang disiapkan</p>
+		<ol id="steps">
+			<li>Mengunduh game<span id="percent"></span></li>
+			<li>Menyalakan mesin 3D</li>
+			<li>Menata papan dan kota</li>
+			<li>Membuka menu</li>
+		</ol>
+		<button type="button" id="retry">Muat ulang</button>
+	</div>
 </div>
 <dialog id="login">
 	<h2>Masuk dengan Google</h2>
@@ -173,26 +216,86 @@ window.petakShare = {
 	},
 };
 </script>
+<script>
+// Layar pemuatan. Langkah 0 dan 1 dijalankan di sini, langkah 2 dan 3 dan
+// penutupnya dilaporkan game dari scripts/ui/main.gd.
+window.petakLoading = (function () {
+	const status = document.getElementById('status');
+	const steps = document.querySelectorAll('#steps li');
+	const tiles = document.querySelectorAll('#mini rect');
+	const percent = document.getElementById('percent');
+	const retry = document.getElementById('retry');
+	// Banyaknya petak yang sudah terpasang saat tiap langkah dimulai.
+	const START = [0, 8, 9, 11];
+	const SLOW = 'Lebih lama dari biasanya. Tunggu sebentar lagi, atau muat ulang.';
+	const notice = document.getElementById('notice');
+	let slow = 0;
+	const fill = (n) => tiles.forEach((t, i) => t.classList.toggle('on', i < n));
+	retry.addEventListener('click', () => location.reload());
+	return {
+		step(now) {
+			steps.forEach((li, i) => { li.className = i < now ? 'ok' : i === now ? 'now' : ''; });
+			if (now > 0) percent.textContent = '';
+			fill(START[now]);
+		},
+		download(part) {
+			percent.textContent = Math.floor(100 * part) + '%';
+			fill(Math.floor(START[1] * part));
+		},
+		// Bila game tidak pernah melapor selesai, pemain diberi jalan keluar.
+		watch() {
+			slow = setTimeout(() => { notice.textContent = SLOW; status.classList.add('slow'); }, 20000);
+		},
+		done() {
+			clearTimeout(slow);
+			status.remove();
+		},
+		fail(msg, again) {
+			clearTimeout(slow);
+			status.classList.add('bad');
+			notice.textContent = msg;
+			if (!again) retry.remove();
+		},
+	};
+})();
+petakLoading.step(0);
+</script>
 <script src="$GODOT_URL"></script>
 <script>
 (function () {
-	const status = document.getElementById('status');
-	const notice = document.getElementById('notice');
-	const fill = document.querySelector('#bar div');
-	const engine = new Engine($GODOT_CONFIG);
+	const loading = window.petakLoading;
+	const config = $GODOT_CONFIG;
+	const pack = config.executable + '.pck';
 	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
-	const fail = (msg) => { fill.parentNode.remove(); notice.textContent = msg; };
 	if (missing.length) {
-		fail('Browser ini belum mendukung game 3D. Coba Chrome versi terbaru.');
+		loading.fail('Browser ini belum mendukung game 3D. Coba Chrome versi terbaru.', false);
 		return;
 	}
-	engine.startGame({
-		onProgress(now, total) {
-			if (total > 0) fill.style.width = Math.min(100, 100 * now / total) + '%';
-		},
-	}).then(() => status.remove(), (err) => {
+	let downloaded = false;
+	config.onProgress = (now, total) => {
+		if (downloaded || total <= 0) return;
+		loading.download(Math.min(1, now / total));
+		if (now >= total) {
+			downloaded = true;
+			loading.step(1);
+		}
+	};
+	// Menyalakan game membekukan halaman, jadi langkahnya harus tergambar dulu.
+	const painted = () => new Promise((resolve) => {
+		requestAnimationFrame(() => requestAnimationFrame(resolve));
+		setTimeout(resolve, 200); // tab di latar belakang tidak digambar
+	});
+	const engine = new Engine(config);
+	const ready = engine.init(config.executable);
+	// init tidak pernah selesai bila unduhan mesinnya gagal, jadi unduhannya ikut ditunggu.
+	const wasm = Engine.load(config.executable, config.fileSizes[config.executable + '.wasm']);
+	Promise.all([wasm, ready, engine.preloadFile(pack, pack)]).then(() => {
+		downloaded = true;
+		loading.step(1);
+		return painted();
+	}).then(() => engine.start({ args: ['--main-pack', pack].concat(config.args) })).then(() => loading.watch(), (err) => {
 		console.error(err);
-		fail('Game gagal dimuat. Muat ulang halaman ini.');
+		loading.fail('Game gagal dimuat. Periksa internet, lalu muat ulang.', true);
 	});
 })();
 </script>

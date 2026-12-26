@@ -29,6 +29,7 @@ func _ready() -> void:
 			settings.pace = "santai"
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
+	await _boot_step(2)
 	account = Account.new()
 	account.changed.connect(show_menu)
 	add_child(account)
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_opening = AudioStreamPlayer.new()
 	_opening.stream = load(OPENING)
 	add_child(_opening)
+	await _boot_step(3)
 	var invited := OnlineRoom.invited_code()
 	if invited == "":
 		show_menu()
@@ -52,6 +54,19 @@ func _ready() -> void:
 		rejoin()
 	else:
 		show_online(invited)
+	if OS.has_feature("web"):
+		# Gambar pertama paling lama, jadi layar pemuatan ditutup setelahnya.
+		await RenderingServer.frame_post_draw
+		JavaScriptBridge.eval("petakLoading.done()", true)
+
+
+## Melaporkan langkah ke layar pemuatan di web/shell.html, lalu memberi browser
+## waktu menggambarnya sebelum pekerjaan berat berikutnya.
+func _boot_step(step: int) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("petakLoading.step(%d)" % step, true)
+		for i in 2:
+			await get_tree().process_frame
 
 
 ## Layar lebar memakai kanvas lebih pendek supaya tulisan tetap besar.
