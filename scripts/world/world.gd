@@ -12,7 +12,8 @@ const DEPTH := 3.5
 const HX := 7 * T / 2
 const HZ := 11 * T / 2
 const ISLAND := Vector2(HX + DEPTH + 0.7, HZ + DEPTH + 0.7)
-const LAND := ISLAND + Vector2(4.2, 4.2)
+## Lebar air di sekeliling pulau, juga lebar sungai yang menyusurinya.
+const WATER := 3.2
 
 const FOLLOW_SIZE := 21.0
 const FOLLOW_PITCH := 0.68
@@ -233,7 +234,7 @@ func _build_scenery() -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://scripts/world/water.gdshader")
 	sm.set_shader_parameter("island", ISLAND)
-	sm.set_shader_parameter("land", LAND)
+	sm.set_shader_parameter("width", WATER)
 	sm.set_shader_parameter("paper", preload("res://assets/paper/paper.png"))
 	sea.material_override = sm
 	_scenery.add_child(sea)
@@ -241,7 +242,7 @@ func _build_scenery() -> void:
 	if map.royal:
 		sm.set_shader_parameter("radius", SHORE)
 		_scenery.add_child(Royal.island(SHORE))
-		var ships := Fleet.new(Vector2.ONE * (SHORE + 2.1))
+		var ships := Fleet.new(Vector2.ONE * (SHORE + WATER / 2))
 		ships.position.y = -1.1
 		_scenery.add_child(ships)
 		return
@@ -267,16 +268,16 @@ func _build_scenery() -> void:
 				var p := tip + Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(1.05, 1.62)
 				p.y = 0.24
 				_grove(k, p, rng, j)
-	# Kartu di meja, di luar jalur kapal.
+	# Kartu di meja, di luar jalur sungai.
 	for side in [-1, 1]:
 		for j in 3:
-			k.at(Vector3(side * (4 + j * 2.5), -1.1 + j * 0.08, side * (LAND.y + 5 - j * 0.4)), side * (0.5 - j * 0.25))
+			k.at(Vector3(side * (4 + j * 2.5), -1.1 + j * 0.08, side * (ISLAND.y + 9.2 - j * 0.4)), side * (0.5 - j * 0.25))
 			k.box(Vector3.ZERO, Vector3(3.4, 0.08, 4.8), Ui.CREAM)
 			k.box(Vector3.UP * 0.08, Vector3(3.05, 0.02, 4.45), [Ui.BLUE, Ui.CORAL, Ui.GREEN][j])
 			k.cyl(Vector3.UP * 0.1, 0.91, 0.03, Ui.SAND, 18)
 			k.palm(Vector3.UP * 0.13, 0.8)
 	_scenery.add_child(k.node())
-	var fleet := Fleet.new(ISLAND + Vector2(2.1, 2.1))
+	var fleet := Fleet.new(ISLAND + Vector2.ONE * WATER / 2)
 	fleet.position.y = -1.1
 	_scenery.add_child(fleet)
 

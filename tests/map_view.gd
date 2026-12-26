@@ -64,6 +64,8 @@ func _run() -> void:
 				errors += 1
 			errors += await _check_dest(world, game)
 			world.show_menu()
+	errors += _check_fleet(World.ISLAND + Vector2.ONE * World.WATER / 2)
+	errors += _check_fleet(Vector2.ONE * (World.SHORE + World.WATER / 2))
 	print("Uji petak dan perpindahan pion selesai, %d gagal" % errors)
 	quit(1 if errors else 0)
 
@@ -91,4 +93,31 @@ func _check_dest(world: World, game: RintisGame) -> int:
 				await process_frame
 			if world.token_tile[0] != dest:
 				errors += 1
+	return errors
+
+
+## Perahu datang dari luar layar dan pergi lagi, tanpa saling bertabrakan.
+func _check_fleet(corner: Vector2) -> int:
+	var fleet := Fleet.new(corner)
+	root.add_child(fleet)
+	fleet.set_process(false)
+	var errors := 0
+	var nearest := INF
+	for tick in 400:
+		for i in fleet._ships.size():
+			var at := fleet._ships[i].position
+			if absf(at.x) < corner.x - 0.5 and absf(at.z) < corner.y - 0.5:
+				errors += 1
+			for j in i:
+				nearest = minf(nearest, at.distance_to(fleet._ships[j].position))
+		fleet._process(0.05)
+	for river in 4:
+		for s: float in [-Fleet.REACH, Fleet.REACH]:
+			if fleet.track(river, s).origin.length() < Fleet.REACH:
+				errors += 1
+	if nearest < 4.0:
+		errors += 1
+	if errors:
+		printerr("Perahu: %d gagal, jarak terdekat %.1f" % [errors, nearest])
+	fleet.free()
 	return errors
