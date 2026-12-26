@@ -32,6 +32,33 @@ func _run() -> void:
 			await world.jump(0, Board.SERVER_POS, 0.1)
 			if world.token_tile[0] != Board.SERVER_POS:
 				errors += 1
+			errors += await _check_dest(world, game)
 			world.show_menu()
 	print("Uji petak dan perpindahan pion selesai, %d gagal" % errors)
 	quit(1 if errors else 0)
+
+
+## Petak tujuan ditandai sejak langkah pertama, terlihat di layar bersama
+## bidaknya, dan tandanya hilang setelah bidak sampai.
+func _check_dest(world: World, game: RintisGame) -> int:
+	var errors := 0
+	var screen := root.get_visible_rect()
+	for from in Board.SIZE:
+		for steps: int in [12, -3]:
+			game.players[0].pos = from
+			world.setup(game)
+			var dest := posmod(from + steps, Board.SIZE)
+			world.walk(0, from, steps, 0.27)
+			for f in (60 if steps > 0 else 30):
+				await process_frame
+			if not world._pin.visible or not world._spot.visible or world._dest != dest:
+				printerr("Tujuan %d dari %d tidak ditandai" % [dest, from])
+				errors += 1
+			if not screen.has_point(world.tile_screen(dest)) or not screen.has_point(world.token_screen(0)):
+				printerr("Tujuan %d atau bidak dari %d di luar layar" % [dest, from])
+				errors += 1
+			while world._dest >= 0:
+				await process_frame
+			if world.token_tile[0] != dest:
+				errors += 1
+	return errors
