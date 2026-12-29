@@ -115,6 +115,7 @@ var _menu_spin := true
 var _building_cache := {}
 var _flag_cache := {}
 var _time := 0.0
+var _shake := 0.0
 var _sun := DirectionalLight3D.new()
 var _quality := 1.0
 var _frames := 0
@@ -787,10 +788,35 @@ func _assemble(node: MeshInstance3D, blank: bool, from: float, to: float, time: 
 	await tw.finished
 
 
+func quake() -> void:
+	if not still:
+		_shake = 1.45
+
+
+func flood() -> void:
+	var water := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * SHORE * 2 if map.royal else ISLAND * 2
+	water.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.08, 0.58, 0.78, 0.54)
+	mat.roughness = 0.12
+	water.material_override = mat
+	water.position.y = -1.1
+	_scenery.add_child(water)
+	var tw := water.create_tween().set_trans(Tween.TRANS_SINE)
+	tw.tween_property(water, "position:y", 0.34, 1.0)
+	tw.tween_property(water, "position:y", 0.24, 0.5)
+	tw.tween_property(water, "position:y", 0.38, 0.45)
+	tw.tween_property(water, "position:y", -1.1, 0.9)
+	tw.tween_callback(water.queue_free)
+
+
 ## Kota naik dari tingkat old ke tingkatnya sekarang: perancah berdiri, bangunan
 ## lama dibongkar, bangunan baru dirakit dari bawah, lalu perancah diturunkan.
 ## close mendekatkan kamera; sinyal knocked dikirim tiap palu berbunyi.
-func build_up(i: int, old: int, pace: float, close: bool) -> void:
+func build_up(i: int, old: int, pace: float, close: bool, ruined := false) -> void:
 	var g := game
 	var level: int = g.tiles[i].level
 	var landmark := level == Board.MAX_LEVEL
@@ -803,6 +829,18 @@ func build_up(i: int, old: int, pace: float, close: bool) -> void:
 		return
 	highlight = i
 	if level < old:
+		if ruined:
+			_scraps(node.global_position + Vector3.UP * 0.5, map.tile_color(i))
+			var tw := node.create_tween()
+			tw.tween_property(node, "rotation:z", 0.14, 0.12 * pace)
+			tw.tween_property(node, "scale:y", 0.04, 0.36 * pace).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			await tw.finished
+			if is_instance_valid(node):
+				node.scale.y = 1.0
+				node.rotation.z = 0.0
+			if game == g:
+				sync_tile(i)
+			return
 		# Dijual: bagiannya dilepas satu per satu.
 		if old == Board.MAX_LEVEL:
 			node = _landmarks[i]
@@ -1432,6 +1470,10 @@ func _process(dt: float) -> void:
 			_cam.h_offset = -_cam_size * 540 / vp.y
 		else:
 			_cam.v_offset = -_cam_size * 95 / vp.y
+	if _shake > 0.0:
+		_shake = maxf(0.0, _shake - dt) if game != null and not still else 0.0
+		_cam.h_offset += 0.18 * _shake * sin(_time * 47.0)
+		_cam.v_offset += 0.09 * _shake * sin(_time * 59.0)
 	if _ring.visible:
 		_ring.scale = Vector3.ONE * (1.0 + 0.03 * sin(_time * 5))
 	_pointer.visible = game != null and game.phase != RintisGame.Phase.OVER and not _tokens.is_empty()

@@ -265,6 +265,16 @@ func _lobby() -> void:
 		_list.add_child(SetupScreen.mode_row(mode, func(x: String) -> void: room.send({"t": "mode", "mode": x})))
 	_list.add_child(Ui.label(("" if host else "Mode %s. " % SetupScreen.MODE_TEXT[mode][0]) + SetupScreen.description(mode, map_id), 31, Ui.INK_SOFT, 500, true))
 	_list.add_child(_limit_row(host))
+	var frequency: int = room.room.get("frequency", 2)
+	if host:
+		_list.add_child(SetupScreen.frequency_row(frequency, func(x: int) -> void: room.send({"t": "frequency", "frequency": x})))
+	else:
+		_list.add_child(Ui.label("Frekuensi bencana dan peristiwa: " + Board.FREQUENCIES[frequency], 34, Ui.INK, 700, true))
+	var missions: bool = room.room.get("missions", true)
+	if host:
+		_list.add_child(SetupScreen.mission_toggle(missions, func() -> void: room.send({"t": "missions", "missions": not missions})))
+	else:
+		_list.add_child(Ui.label("Misi rahasia • " + ("Aktif" if missions else "Mati"), 34, Ui.INK, 700))
 	if Account.available() and not room.my_seat().get("member", false):
 		_list.add_child(Ui.label("Kamu main sebagai tamu. Masuk dengan Google di menu utama supaya hasilmu masuk riwayat dan peringkat.", 31, Ui.INK_SOFT, 500, true))
 	_footer.add_child(_back("Keluar", _cancel))

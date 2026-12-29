@@ -32,8 +32,17 @@ function beforeRoll(g, p) {
 	if (pl.server >= 0) {
 		const free = g.tiles.filter((t, i) => 'price' in g.defs[i] && t.owner < 0).length;
 		if (free >= 6) {
-			if (pl.passes > 0) return { do: 'use_pass' };
+			if (pl.hand.includes('pass')) return { do: 'use_pass' };
 			if (pl.cash >= 250) return { do: 'pay_server' };
+		}
+	} else {
+		for (const card of ['free', 'half', 'travel']) {
+			if (!pl.hand.includes(card)) continue;
+			for (let i = SIZE - 1; i > 0; i--) {
+				if (!g.canUseCard(card, i)) continue;
+				if (card === 'travel' && (g.tiles[i].owner >= 0 || g.defs[i].price > pl.cash)) continue;
+				return { do: 'use_card', card, tile: i };
+			}
 		}
 	}
 	return invest(g, p) ?? { do: 'roll' };
@@ -119,6 +128,14 @@ function auction(g, p) {
 
 function debt(g, p) {
 	if (g.players[p].cash >= g.payments[0].amount) return { do: 'settle' };
+	const pl = g.players[p];
+	if (!pl.aid) return { do: 'aid' };
+	if (g.raisable(p) < g.payments[0].amount) {
+		if (!pl.borrowed) return { do: 'borrow' };
+		for (let i = 0; i < SIZE; i++) {
+			if (g.canAuction(p, i)) return { do: 'auction', tile: i };
+		}
+	}
 	for (const onlyLoose of [true, false]) {
 		for (let i = 0; i < SIZE; i++) {
 			const t = g.tiles[i];

@@ -16,6 +16,10 @@ func _init() -> void:
 		"takeover_factor": RintisGame.TAKEOVER_FACTOR, "win_clusters": RintisGame.WIN_CLUSTERS,
 		"characters": Characters.LIST.map(func(c: Dictionary) -> Dictionary: return {"perk": c.perk, "value": c.value}),
 		"royal": {"names": Board.ROYAL_TILES, "levels": Board.ROYAL_LEVELS, "cards": Board.ROYAL_CARDS, "challenges": Board.ROYAL_CHALLENGES},
+		"missions": RintisGame.MISSIONS, "finances": RintisGame.FINANCES,
+		"loan": RintisGame.LOAN, "loan_due": RintisGame.LOAN_DUE, "installment": RintisGame.INSTALLMENT,
+		"aid": RintisGame.AID, "reward": RintisGame.REWARD,
+		"hand_names": Board.HAND_NAMES, "hand_limit": Board.HAND_LIMIT, "frequencies": Board.FREQUENCIES,
 		"boards": boards, "decks": Board.DECKS, "challenges": Board.CHALLENGES,
 		"challenge_from": RintisGame.CHALLENGE_FROM, "challenge_gap": RintisGame.CHALLENGE_GAP,
 	}

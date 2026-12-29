@@ -151,6 +151,8 @@ func test_debt_and_bankruptcy() -> void:
 func test_last_player_wins() -> void:
 	var g := new_game(2)
 	g.players[0].cash = 5
+	g.players[0].aid = true
+	g.players[0].borrowed = true
 	land_on(g, 11)
 	eq(g.phase, RintisGame.Phase.OVER, "selesai")
 	eq(g.winner, 1, "pemenang")
@@ -320,8 +322,29 @@ func test_challenge_levy_is_proportional() -> void:
 	eq(g.players.map(func(p: Dictionary) -> int: return p.cash), [900, 90, 0], "10% uang tunai")
 
 
+func test_disaster_cards() -> void:
+	for mode in Board.MODES:
+		for deck: String in Board.DECKS:
+			var g := new_game(2, 0, "aman", mode)
+			var index: int = Board.DECKS[deck].find_custom(func(c: Dictionary) -> bool: return c.get("keep") == "shield")
+			check(index >= 0, "ada Kartu Bebas Bencana di " + deck)
+			g.decks[deck].order[0] = index
+			g._draw_card(deck)
+			g = RintisGame.from_dict(g.to_dict())
+			g.tiles[1].owner = 0
+			g.tiles[1].level = Board.MAX_LEVEL
+			strike(g, "Banjir")
+			eq(g.players[0].hand.count("shield"), 1, "kartu tersimpan saat aman")
+			g.tiles[1].level = 2
+			var cash: int = g.players[0].cash
+			strike(g, "Gempa Bumi")
+			eq([g.tiles[1].level, g.players[0].cash], [2, cash], "terlindungi tanpa bantuan tunai")
+			strike(g, "Banjir")
+			eq(g.tiles[1].level, 1, "perlindungan sekali pakai")
+
+
 func test_challenge_schedule() -> void:
-	var seen := {}
+	var seen := {Board.CLASSIC: {}, Board.QUICK: {}}
 	for s in 60:
 		var mode: String = Board.MODES[s % 2]
 		var g := new_game(3, 20, "tantangan%d" % s, mode)
@@ -332,11 +355,11 @@ func test_challenge_schedule() -> void:
 			for e in g.take_events():
 				if e.t != "challenge":
 					continue
-				seen[e.id] = true
-				check(mode == Board.QUICK, "Klasik tanpa tantangan")
+				seen[mode][e.id] = true
 				check(g.round_no == before + 1 and g.round_no >= 3 and g.round_no < 20 and g.round_no - last >= 2, "jadwal")
 				last = g.round_no
-	eq(seen.size(), Board.CHALLENGES.size(), "semua tantangan muncul")
+	for mode in Board.MODES:
+		eq(seen[mode].size(), Board.CHALLENGES.size(), "semua tantangan muncul di " + mode)
 
 
 func test_save_without_challenges() -> void:
@@ -401,13 +424,284 @@ func test_server_room() -> void:
 	check(not g.apply({"do": "use_pass"}), "tidak punya Kartu Bebas Penjara")
 
 
+func test_mission_deal_and_progress() -> void:
+	for mode in Board.MODES:
+		for map_id: String in Board.MAP_NAMES:
+			var g := new_game(4, 20, "misi", mode, map_id)
+			var loaded := RintisGame.from_dict(g.to_dict())
+			var ids := {}
+			for p in g.alive():
+				var id: String = g.players[p].quest.id
+				ids[id] = true
+				check(not g.quick() or id != "transport", "transportasi hanya Klasik")
+				eq(loaded.players[p].quest, g.players[p].quest, "misi tersimpan")
+			eq(ids.size(), 4, "setiap pemain dapat misi berbeda")
+	for id: String in ["cities", "buildings", "transport", "cash"]:
+		var g := new_game(2)
+		var pl := g.players[0]
+		pl.quest = {"id": id, "done": false}
+		match id:
+			"cash": pl.cash = 2000
+			"cities":
+				for i in [1, 3, 4, 7, 8]:
+					g.tiles[i].owner = 0
+				g.tiles[8].pawned = true
+				eq(g.mission_progress(0), 4, "gadai tidak dihitung")
+				g.tiles[8].pawned = false
+			"buildings":
+				for i in [1, 3, 4]:
+					g.tiles[i].owner = 0
+					g.tiles[i].level = 3
+			"transport":
+				for i in [5, 19, 27]:
+					g.tiles[i].owner = 0
+		var before: int = pl.cash
+		g._check_missions()
+		g._check_missions()
+		eq([pl.quest.done, pl.cash], [true, before + RintisGame.REWARD], "satu hadiah " + id)
+	var off := RintisGame.new()
+	off.start([{"name": "A", "bot": false}, {"name": "B", "bot": false}], 0, "opsi", Board.QUICK, Board.MODERN, 2, false)
+	check(not off.players[0].has("quest"), "opsi misi mati")
+	var old := off.to_dict()
+	old.erase("missions")
+	for key: String in RintisGame.FINANCES:
+		old.players[0].erase(key)
+	var loaded := RintisGame.from_dict(old)
+	check(not loaded.missions and loaded.players[0].loan == 0, "simpanan sebelum ada misi dan bank")
+
+
+func test_no_rent_mission() -> void:
+	var g := new_game(2, 3)
+	g.frequency = 0
+	g.players[0].quest = {"id": "safe", "done": false, "streak": 2}
+	g.tiles[1].owner = 1
+	land_on(g, 1)
+	g.apply({"do": "end_turn"})
+	eq(g.mission_progress(0), 0, "membayar sewa memutus rentetan")
+	g.players[1].quest = {"id": "safe", "done": false}
+	g.players[1].hand = ["rent"]
+	g.tiles[3].owner = 0
+	land_on(g, 3)
+	g.apply({"do": "end_turn"})
+	eq(g.mission_progress(1), 1, "bebas sewa tidak memutus rentetan")
+	g.players[1].cash = 900
+	g.players[0].cash = 1000
+	for k in 4:
+		g.phase = RintisGame.Phase.MANAGE
+		check(g.apply({"do": "end_turn"}), "akhir giliran")
+	eq([g.players[1].quest.done, g.players[1].cash, g.winner], [true, 1050, 1], "hadiah putaran terakhir dihitung sebelum peringkat")
+
+
+func test_bank_and_aid() -> void:
+	var g := new_game(2)
+	var pl := g.players[0]
+	pl.quest = {"id": "cash", "done": false}
+	pl.cash = 1900
+	check(not g.apply({"do": "aid"}), "bantuan hanya saat kurang bayar")
+	check(g.apply({"do": "borrow"}), "pinjam dari bank")
+	check(not g.apply({"do": "borrow"}), "tidak boleh pinjam dua kali")
+	eq([pl.cash, pl.loan, g.net_worth(0), pl.quest.done], [2100, 220, 1880, false], "utang dan bunga dikurangi")
+	g = RintisGame.from_dict(g.to_dict())
+	pl = g.players[0]
+	g._move_by(0, Board.SIZE)
+	eq([pl.cash, pl.loan], [2190, 110], "angsuran pertama")
+	g._move_by(0, Board.SIZE)
+	eq([pl.cash, pl.loan], [2280, 0], "angsuran terakhir")
+	check(not g.apply({"do": "borrow"}) and not g.apply({"do": "repay"}), "limit tetap setelah lunas")
+	g = new_game(2)
+	g.players[0].cash = 0
+	land_on(g, 11)
+	eq(g.phase, RintisGame.Phase.DEBT, "kesempatan sebelum bangkrut")
+	check(g.apply({"do": "aid"}) and g.apply({"do": "settle"}), "bantuan menutup pajak")
+	land_on(g, 11)
+	check(not g.apply({"do": "aid"}), "bantuan sekali")
+	check(g.apply({"do": "borrow"}) and g.apply({"do": "settle"}), "pinjaman menyelamatkan")
+	g.players[0].cash = 220
+	check(g.apply({"do": "repay"}), "lunasi lebih awal")
+	eq([g.players[0].cash, g.players[0].loan], [0, 0], "pelunasan termasuk bunga")
+	g.players[0].loan = 220
+	g.players[1].out = true
+	eq(g.ranking()[0], 0, "pemain aktif tetap di atas pemain bangkrut")
+
+
+func test_owner_auction() -> void:
+	for mode in Board.MODES:
+		var g := new_game(3, 20, "jual", mode)
+		var sale := {"do": "auction", "tile": 1}
+		check(not g.apply(sale), "bukan milik sendiri")
+		g.tiles[1].owner = 0
+		g.tiles[1].pawned = true
+		check(not g.apply(sale), "tidak boleh lelang gadai")
+		g.tiles[1].pawned = false
+		g.tiles[1].level = 1
+		check(not g.apply(sale), "jual bangunan dulu")
+		g.tiles[1].level = 0
+		var before: int = g.players[0].cash
+		var buyer: int = g.players[1].cash
+		check(g.apply(sale), "lelang sendiri")
+		check(0 not in g.auction.active and g.min_bid() == g.board.pawn_value(1) + 10, "batas lelang")
+		check(not g.apply({"do": "borrow"}), "dilarang pinjam saat menawar")
+		g = RintisGame.from_dict(g.to_dict())
+		check(g.apply({"do": "bid", "amount": 90}) and g.apply({"do": "pass_bid"}), "tutup lelang")
+		eq([g.players[0].cash, g.players[1].cash, g.tiles[1].owner, g.phase], [before + 90, buyer - 90, 1, RintisGame.Phase.ROLL], "hasil dan giliran lelang")
+		g.tiles[3].owner = 0
+		check(not g.apply({"do": "auction", "tile": 3}), "maksimal sekali per putaran")
+	for sold in [true, false]:
+		var g := new_game(2)
+		g.players[1].cash = 0
+		g.players[1].aid = true
+		g.players[1].borrowed = true
+		g.tiles[1].owner = 1
+		g._owe(1, -1, 100, "Uji")
+		g._process_payments()
+		check(g.apply({"do": "auction", "tile": 1}), "lelang untuk melunasi tagihan pemain lain")
+		if sold:
+			check(g.apply({"do": "bid", "amount": 110}), "jual ke lawan")
+			eq([g.phase, g.actor()], [RintisGame.Phase.DEBT, 1], "kembali ke penanggung utang")
+			check(g.apply({"do": "settle"}), "bayar setelah lelang")
+			eq(g.players[1].cash, 10, "sisa setelah bayar")
+		else:
+			g.apply({"do": "pass_bid"})
+			eq(g.phase, RintisGame.Phase.OVER, "gagal lelang tanpa jalan keluar tidak macet")
+
+
+func test_recovery_card() -> void:
+	var g := new_game(3)
+	g.players[0].cash = 50
+	g.round_no = 2
+	g._rescue_card(0)
+	check(not g.players[0].rescue, "belum putaran tiga")
+	g.round_no = 3
+	for n in 50:
+		g._rescue_card(1)
+		g._rescue_card(0)
+	check(not g.players[1].rescue, "hanya pemain terbawah")
+	eq([g.players[0].rescue, g.players[0].cash], [true, 200], "kartu pemulihan hanya sekali")
+
+
+func test_inventory_rules() -> void:
+	var g := new_game()
+	var pl := g.players[0]
+	pl.hand = ["half", "free", "travel"]
+	var cash: int = pl.cash
+	var first: int = Board.DECKS.inovasi.find_custom(func(c: Dictionary) -> bool: return c.has("keep"))
+	g.decks.inovasi.order[0] = first
+	g._draw_card("inovasi")
+	eq([pl.hand.size(), pl.cash], [3, cash + 50], "inventori penuh")
+	g.tiles[1].owner = 0
+	g.tiles[3].owner = 0
+	var cost := Board.percent(g.build_cost(0, 1), 50)
+	for invalid in [{"card": "travel", "tile": 2}, {"card": "travel", "tile": 99}, {"card": "free", "tile": 7}, {"card": "rent", "tile": 1}, {"card": "travel"}]:
+		invalid["do"] = "use_card"
+		check(not g.apply(invalid), "tolak target yang tidak sah")
+	eq(pl.hand, ["half", "free", "travel"], "aksi ditolak tidak membuang kartu")
+	pl.cash = cost
+	check(g.apply({"do": "use_card", "card": "half", "tile": 1}), "pakai subsidi")
+	eq([g.tiles[1].level, pl.cash], [1, 0], "biaya subsidi")
+	check(g.apply({"do": "use_card", "card": "free", "tile": 3}), "renovasi tanpa uang")
+	eq([g.tiles[3].level, pl.cash], [1, 0], "renovasi gratis")
+	pl.pos = 31
+	check(g.apply({"do": "use_card", "card": "travel", "tile": 7}), "pilih tujuan")
+	eq([pl.pos, pl.cash, pl.hand, g.phase], [7, g.start_bonus(), [], RintisGame.Phase.BUY], "tiket melewati Mulai")
+	pl.hand = ["travel"]
+	check(not g.apply({"do": "use_card", "card": "travel", "tile": 8}), "hanya sebelum dadu")
+
+
+func test_auto_cards() -> void:
+	var g := new_game()
+	var pl := g.players[0]
+	var cash: int = pl.cash
+	pl.hand = ["tax", "rent", "insurance"]
+	g.tiles[1].owner = 1
+	g.tiles[1].pawned = true
+	land_on(g, 1)
+	eq(pl.hand.size(), 3, "sewa nol tidak menghabiskan kartu")
+	g.tiles[1].pawned = false
+	land_on(g, 1)
+	land_on(g, 11)
+	eq([pl.hand, pl.cash], [["insurance"], cash], "bebas sewa dan pajak")
+	g.tiles[3].owner = 0
+	g.tiles[3].level = 3
+	strike(g, "Kebakaran")
+	eq([pl.hand, g.tiles[3].level], [["shield"], 3], "asuransi melindungi satu kejadian penuh")
+	strike(g, "Angin Puting Beliung")
+	eq([pl.hand, g.tiles[3].level], [[], 3], "perlindungan kedua")
+	strike(g, "Kebakaran")
+	eq([g.tiles[3].level, pl.cash], [1, cash + g.board.build_cost(3)], "bantuan dua tingkat")
+	strike(g, "Kebakaran")
+	eq(g.tiles[3].level, 0, "kerusakan tidak di bawah nol")
+	var old := g.to_dict()
+	old.players[0].erase("hand")
+	old.players[0].passes = 2
+	old.players[0].shields = 2
+	old.erase("frequency")
+	g = RintisGame.from_dict(old)
+	eq([g.frequency, g.players[0].hand, g.players[0].cash], [2, ["pass", "pass", "shield"], pl.cash + 50], "migrasi kartu lama")
+
+
+func test_frequency_and_new_events() -> void:
+	var counts := []
+	for f in Board.FREQUENCIES.size():
+		var g := new_game(3, 400)
+		g.frequency = f
+		var count := 0
+		for n in range(1, 401):
+			g.round_no = n
+			g._new_round()
+			if g.last_challenge == n:
+				count += 1
+				check(n >= 3 and n < 400, "batas putaran peristiwa")
+		counts.append(count)
+	eq(counts[0], 0, "mati")
+	check(counts[1] > 0 and counts[1] < counts[2] and counts[2] < counts[3], "urutan frekuensi")
+	var g := new_game(2)
+	g.frequency = 0
+	g.decks.gotong.order[0] = Board.DECKS.gotong.find_custom(func(c: Dictionary) -> bool: return c.get("keep") == "shield")
+	g._draw_card("gotong")
+	eq([g.players[0].hand, g.players[0].cash], [[], RintisGame.START_CASH + 50], "tanpa kartu bencana saat mati")
+	g.frequency = 3
+	strike(g, "Gunung Meletus")
+	var i := g.board.cluster_tiles(g.closed_cluster)[0]
+	g.tiles[i].owner = 0
+	eq(g.rent(i), 0, "wilayah terdampak")
+	g = RintisGame.from_dict(g.to_dict())
+	eq([g.frequency, g.rent(i)], [3, 0], "status wilayah dan frekuensi tersimpan")
+	strike(g, "Ledakan Ekonomi")
+	eq(g.rent(i), g.board.city_rent(i, 0) * 2, "sewa pulih dan berlipat")
+	strike(g, "Krisis Ekonomi")
+	eq(g.rent(i), Board.percent(g.board.city_rent(i, 0), 50), "sewa krisis")
+	strike(g, "Program Pembangunan")
+	eq(g.build_cost(0, i), Board.percent(g.board.build_cost(i), 50), "pembangunan murah")
+	var cash: int = g.players[1].cash
+	strike(g, "Festival Nasional")
+	eq(g.players[1].cash, cash + 100, "bonus festival")
+	strike(g, "Pandemi")
+	g.round_no += 1
+	g._new_round()
+	eq(g.challenge_percent("rent"), 75, "pandemi putaran kedua")
+	g.round_no += 1
+	g.round_limit = g.round_no
+	g._new_round()
+	eq(g.challenge, -1, "pandemi selesai")
+
+
 func test_cards_all_resolve() -> void:
 	for deck: String in Board.DECKS:
-		for k: int in Board.DECKS[deck].size():
-			var g := new_game()
-			g.decks[deck].order[0] = k
-			land_on(g, 2 if deck == "gotong" else 9)
-			check(g.phase != RintisGame.Phase.OVER and g.payments.is_empty(), "kartu %s %d selesai" % [deck, k])
+		eq(Board.DECKS[deck].size(), 30, "jumlah kartu " + deck)
+		eq(Board.ROYAL_CARDS[deck].size(), 30, "jumlah kartu kerajaan " + deck)
+		for mode in Board.MODES:
+			for map_id: String in Board.MAP_NAMES:
+				for k: int in Board.DECKS[deck].size():
+					var g := new_game(3, 0, "uji", mode, map_id)
+					g.decks[deck].order[0] = k
+					var tile := g.board.tiles.find_custom(func(t: Dictionary) -> bool: return t.get("deck") == deck)
+					land_on(g, tile)
+					check(g.phase != RintisGame.Phase.OVER and g.payments.is_empty(), "kartu %s %d selesai" % [deck, k])
+					var card: Dictionary = Board.DECKS[deck][k]
+					if card.has("keep"):
+						eq(g.players[0].hand, [card.keep], "kartu masuk inventori")
+					if card.has("reroll"):
+						eq(g.phase, RintisGame.Phase.ROLL, "lemparan tambahan")
 
 
 func test_bots_finish_and_save_roundtrip() -> void:

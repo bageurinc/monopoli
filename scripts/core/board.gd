@@ -106,8 +106,16 @@ const QUICK_TILES: Array[Dictionary] = [
 	{"kind": Kind.CITY, "name": "Nusantara", "cluster": 5, "price": 350},
 ]
 
+const FREQUENCIES := ["Mati", "Rendah", "Normal", "Tinggi"]
+const HAND_LIMIT := 3
+const HAND_NAMES := {
+	"pass": "Bebas Penjara", "shield": "Bebas Bencana", "insurance": "Asuransi Properti",
+	"rent": "Bebas Sewa", "tax": "Bebas Pajak", "free": "Renovasi Gratis",
+	"half": "Subsidi 50%", "travel": "Tiket Perjalanan",
+}
+
 ## Efek kartu: cash, each (+ terima dari / - bayar ke tiap pemain), goto, move,
-## server (ke Penjara), pass (Kartu Bebas Penjara), per_level (biaya per tingkat bangunan).
+## server (ke Penjara), keep (simpan di inventori), per_level (biaya per tingkat bangunan).
 const DECKS := {
 	"inovasi": [
 		{"text": "Jualanmu viral semalam. Terima 150 jt.", "cash": 150},
@@ -118,10 +126,28 @@ const DECKS := {
 		{"text": "Salah jalan. Mundur 3 petak.", "move": -3},
 		{"text": "Jalanan lancar. Maju 2 petak.", "move": 2},
 		{"text": "Melanggar aturan. Langsung ke Penjara.", "server": true},
-		{"text": "Kamu terbukti jujur. Simpan 1 Kartu Bebas Penjara.", "pass": 1},
+		{"text": "Kamu terbukti jujur. Simpan 1 Kartu Bebas Penjara.", "keep": "pass"},
 		{"text": "Tagihan listrik membengkak. Bayar 80 jt.", "cash": -80},
 		{"text": "Perbaikan bangunan. Bayar 25 jt per tingkat bangunan.", "per_level": 25},
 		{"text": "Tabungan berbunga. Terima 80 jt.", "cash": 80},
+		{"text": "Asuransi aktif! Simpan 1 Kartu Bebas Bencana untuk mencegah kerusakan berikutnya.", "keep": "shield"},
+		{"text": "Tiket pesawat gratis. Maju ke Nusantara.", "goto": 31},
+		{"text": "Konser dadakan! Terima 15 jt dari tiap pemain.", "each": 15},
+		{"text": "Naik kereta ekspres. Maju 5 petak.", "move": 5},
+		{"text": "Menang undian indekos. Bebas satu kali sewa.", "keep": "rent"},
+		{"text": "Asuransi Properti melindungi dari dua bencana.", "keep": "insurance"},
+		{"text": "Simpan Renovasi Gratis untuk naik satu tingkat.", "keep": "free"},
+		{"text": "Simpan tiket. Pilih kota tujuan sebagai pengganti lemparan.", "keep": "travel"},
+		{"text": "Simpan surat pembebasan pajak untuk satu kali.", "keep": "tax"},
+		{"text": "Simpan subsidi untuk membangun dengan separuh biaya.", "keep": "half"},
+		{"text": "Salah transfer. Kehilangan 10% uang tunai.", "loss": 10},
+		{"text": "Investor asing datang. Terima 200 jt.", "cash": 200},
+		{"text": "Keberuntungan ganda! Lempar dadu lagi.", "reroll": true},
+		{"text": "Jembatan ditutup. Mundur 4 petak.", "move": -4},
+		{"text": "Pesan tiket pulang. Maju ke Merauke.", "goto": 3},
+		{"text": "Koper hilang di bandara. Bayar 100 jt.", "cash": -100},
+		{"text": "Sponsor turnamen. Bayar 25 jt ke tiap pemain.", "each": -25},
+		{"text": "Iklan di gedungmu laku. Terima 20 jt per tingkat bangunan.", "income": 20},
 	],
 	"gotong": [
 		{"text": "Warga patungan untukmu. Terima 25 jt dari tiap pemain.", "each": 25},
@@ -131,27 +157,53 @@ const DECKS := {
 		{"text": "Sumbangan untuk sekolah. Bayar 50 jt.", "cash": -50},
 		{"text": "Iuran kerja bakti. Bayar 40 jt.", "cash": -40},
 		{"text": "Diajak teman ngopi. Maju ke Warung Kopi.", "goto": 16},
-		{"text": "Warga membelamu. Simpan 1 Kartu Bebas Penjara.", "pass": 1},
+		{"text": "Warga membelamu. Simpan 1 Kartu Bebas Penjara.", "keep": "pass"},
 		{"text": "Daganganmu laris. Terima 120 jt.", "cash": 120},
 		{"text": "Pulang kampung. Maju ke Mulai.", "goto": 0},
 		{"text": "Dapat hadiah undian. Terima 50 jt.", "cash": 50},
 		{"text": "Memperbaiki bangunan bersama. Bayar 15 jt per tingkat bangunan.", "per_level": 15},
+		{"text": "Warga memperkuat bangunanmu. Simpan 1 Kartu Bebas Bencana untuk mencegah kerusakan berikutnya.", "keep": "shield"},
+		{"text": "Ikut bazar warga. Maju ke Malang.", "goto": 1},
+		{"text": "Bantu modal usaha tetangga. Bayar 15 jt ke tiap pemain.", "each": -15},
+		{"text": "Kembali menjemput teman. Mundur 2 petak.", "move": -2},
+		{"text": "Hari ulang tahun! Terima 50 jt dari tiap pemain.", "each": 50},
+		{"text": "Tetangga menanggung satu kali sewa.", "keep": "rent"},
+		{"text": "Warga mengurus surat bebas pajak sekali pakai.", "keep": "tax"},
+		{"text": "Relawan siap membantu. Simpan satu renovasi gratis.", "keep": "free"},
+		{"text": "Koperasi menanggung separuh biaya satu pembangunan.", "keep": "half"},
+		{"text": "Simpan tiket rombongan. Pilih kota sebagai pengganti lemparan.", "keep": "travel"},
+		{"text": "Tim siaga warga melindungi dari dua bencana.", "keep": "insurance"},
+		{"text": "Warga menyewa ruang. Terima 10 jt per tingkat bangunan.", "income": 10},
+		{"text": "Ikut pawai kampung. Maju 3 petak.", "move": 3},
+		{"text": "Undangan reuni. Maju ke Yogyakarta.", "goto": 7},
+		{"text": "Urun dana klinik desa. Sumbang 5% uang tunai.", "loss": 5},
+		{"text": "Bagi paket sembako. Berikan 30 jt ke tiap pemain.", "each": -30},
+		{"text": "Menang lomba antarwarga. Lempar dadu lagi.", "reroll": true},
+		{"text": "Perbaiki saluran air kampung. Bayar 75 jt.", "cash": -75},
 	],
 }
 
-## Tantangan Mode Cepat: menimpa semua pemain sekaligus di awal putaran. Yang
-## mengubah harga berlaku satu putaran, jadi setiap pemain kena tepat satu giliran.
+## Tantangan kedua mode: menimpa semua pemain sekaligus di awal putaran. Yang
+## mengubah harga berlaku satu putaran kecuali jika duration ditentukan.
 ## Efek: no_build (tidak bisa membangun), build dan rent (persen biaya bangun dan
 ## sewa), levy (iuran, persen uang tunai), ruin (satu bangunan tiap pemain turun
-## satu tingkat; "tinggi" memilih yang tertinggi, "acak" memilih acak).
+## sesuai damage atau satu tingkat; "tinggi" memilih yang tertinggi, "acak" memilih acak).
 const CHALLENGES: Array[Dictionary] = [
 	{"name": "Izin Dipersulit", "icon": "file-lock", "no_build": true, "text": "Berkas izin menumpuk di meja petugas. Putaran ini tidak ada yang bisa membangun."},
 	{"name": "Banjir", "icon": "cloud-rain", "ruin": "acak", "text": "Air naik semalaman. Satu bangunan acak milik tiap pemain turun satu tingkat."},
 	{"name": "Gempa Bumi", "icon": "activity", "ruin": "tinggi", "text": "Tanah berguncang. Bangunan tertinggi milik tiap pemain turun satu tingkat."},
 	{"name": "Mati Lampu", "icon": "zap-off", "rent": 50, "text": "Listrik padam, toko sepi. Putaran ini semua sewa tinggal separuh."},
 	{"name": "Harga Semen Naik", "icon": "trending-up", "build": 150, "text": "Bahan bangunan langka. Putaran ini biaya bangun naik 50%."},
-	{"name": "Musim Mudik", "icon": "luggage", "rent": 150, "text": "Semua kota penuh pemudik. Putaran ini semua sewa naik 50%."},
+	{"name": "Musim Mudik", "good": true, "icon": "luggage", "rent": 150, "text": "Semua kota penuh pemudik. Putaran ini semua sewa naik 50%."},
 	{"name": "Iuran Dadakan", "icon": "hand-coins", "levy": 10, "text": "Ada iuran mendadak. Tiap pemain membayar 10% dari uang tunainya."},
+	{"name": "Gunung Meletus", "icon": "siren", "region": true, "text": "Satu kelompok warna tidak menghasilkan sewa putaran ini."},
+	{"name": "Angin Puting Beliung", "icon": "rotate-cw", "ruin": "acak", "text": "Angin merusak satu bangunan acak tiap pemain. Turun satu tingkat."},
+	{"name": "Krisis Ekonomi", "icon": "banknote", "rent": 50, "text": "Daya beli merosot. Semua sewa turun 50% putaran ini."},
+	{"name": "Ledakan Ekonomi", "icon": "trending-up", "rent": 200, "good": true, "text": "Permintaan melonjak. Semua sewa menjadi dua kali lipat putaran ini."},
+	{"name": "Program Pembangunan", "icon": "hard-hat", "build": 50, "good": true, "text": "Biaya pembangunan turun 50% putaran ini."},
+	{"name": "Festival Nasional", "icon": "gift", "bonus": 100, "good": true, "text": "Pesta rakyat dimulai! Setiap pemain menerima 100 jt."},
+	{"name": "Pandemi", "icon": "heart-pulse", "rent": 75, "duration": 2, "text": "Semua sewa turun 25% selama dua putaran."},
+	{"name": "Kebakaran", "icon": "siren", "ruin": "acak", "damage": 2, "text": "Satu bangunan acak tiap pemain turun hingga dua tingkat."},
 ]
 
 
@@ -184,6 +236,23 @@ const ROYAL_CARDS := {
 		"Angin buritan mendorong kapalmu. Maju 2 petak.", "Melanggar titah raja. Masuk Kurungan.",
 		"Terima surat pengampunan. Simpan 1 Kartu Bebas Kurungan.", "Perbaiki layar kapal. Bayar 80 emas.",
 		"Rawat atap bangunan. Bayar 25 emas per tingkat.", "Kapal dagang kembali. Terima 80 emas.",
+		"Patih mengirim penjaga. Simpan 1 Kartu Bebas Bencana untuk mencegah kerusakan berikutnya.",
+		"Berlayar mencari rempah. Maju ke Bacan.",
+		"Gelar pentas wayang. Terima 15 emas dari tiap pemain.", "Naik kuda utusan. Maju 5 petak.",
+		"Tamu kehormatan raja. Bebas satu kali sewa.",
+		"Pasukan penjaga melindungi dari dua bencana.",
+		"Simpan bantuan tukang istana untuk naik satu tingkat gratis.",
+		"Simpan surat jalan. Pilih kerajaan tujuan sebagai pengganti lemparan.",
+		"Simpan titah bebas pajak untuk satu kali.",
+		"Simpan bantuan kayu untuk membangun dengan separuh biaya.",
+		"Pundi bocor. Kehilangan 10% emas tunai.",
+		"Saudagar asing membeli rempah. Terima 200 emas.",
+		"Bintang keberuntungan muncul. Lempar dadu lagi.",
+		"Jembatan gantung putus. Mundur 4 petak.",
+		"Hadiri perundingan. Maju ke Siak.",
+		"Muatan jatuh ke laut. Bayar 100 emas.",
+		"Danai sayembara. Bayar 25 emas ke tiap pemain.",
+		"Sewa kios laris. Terima 20 emas per tingkat bangunan.",
 	],
 	"gotong": [
 		"Upeti untuk pesta panen. Terima 25 emas dari tiap pemain.", "Adakan jamuan. Bayar 20 emas ke tiap pemain.",
@@ -192,10 +261,28 @@ const ROYAL_CARDS := {
 		"Singgah bersama para utusan. Maju ke Balai Istirahat.", "Rakyat membelamu. Simpan 1 Kartu Bebas Kurungan.",
 		"Kain tenunmu laris. Terima 120 emas.", "Kembali dari pelayaran. Maju ke Mulai.",
 		"Terima hadiah dari istana sebesar 50 emas.", "Perbaiki jalan bersama. Bayar 15 emas per tingkat bangunan.",
+		"Rakyat memperkuat bangunanmu. Simpan 1 Kartu Bebas Bencana untuk mencegah kerusakan berikutnya.",
+		"Ikut rombongan saudagar. Maju ke Aceh.",
+		"Bagikan bekal pelayaran. Bayar 15 emas ke tiap pemain.", "Jemput rombongan yang tertinggal. Mundur 2 petak.",
+		"Jamuan hari lahir! Terima 50 emas dari tiap pemain.",
+		"Serikat pedagang menanggung satu kali sewa.",
+		"Dewan desa memberimu satu kali bebas pajak.",
+		"Tukang desa siap membantu. Simpan satu renovasi gratis.",
+		"Paguyuban menanggung separuh biaya satu pembangunan.",
+		"Simpan tiket kapal. Pilih kerajaan sebagai pengganti lemparan.",
+		"Laskar desa melindungi dari dua bencana.",
+		"Pengrajin menyewa ruang. Terima 10 emas per tingkat bangunan.",
+		"Ikut arak-arakan. Maju 3 petak.",
+		"Hadiri pesta rakyat. Maju ke Sunda.",
+		"Urun dana balai pengobatan. Sumbang 5% emas tunai.",
+		"Bagi persediaan beras. Berikan 30 emas ke tiap pemain.",
+		"Menang lomba perahu. Lempar dadu lagi.",
+		"Bantu menggali sumur desa. Bayar 75 emas.",
 	],
 }
 
 const ROYAL_CHALLENGES := {
+	12: ["Festival Kerajaan", "Pesta rakyat dimulai! Setiap pemain menerima 100 emas."],
 	0: ["Titah Raja", "Raja menunda pembangunan. Putaran ini tidak ada yang bisa membangun."],
 	3: ["Kabut Tebal", "Jalur niaga tertutup kabut. Putaran ini semua sewa tinggal separuh."],
 	4: ["Kayu Langka", "Pasokan kayu menipis. Putaran ini biaya bangun naik 50%."],

@@ -150,6 +150,8 @@ func show_setup(previous: RintisGame = null) -> void:
 		s.game_mode = previous.mode
 		s.map_id = previous.map_id
 		s.limit = previous.round_limit
+		s.frequency = previous.frequency
+		s.missions = previous.missions
 		s.mode.fill("off")
 		for player in previous.players:
 			var slot: int = player.token
@@ -231,9 +233,9 @@ func _play_online() -> void:
 	_switch(s)
 
 
-func start_new(setup: Array, limit: int, mode: String, map_id := Board.MODERN) -> void:
+func start_new(setup: Array, limit: int, mode: String, map_id := Board.MODERN, frequency := 2, missions := true) -> void:
 	var g := RintisGame.new()
-	g.start(setup, limit, "", mode, map_id)
+	g.start(setup, limit, "", mode, map_id, frequency, missions)
 	play(g)
 
 

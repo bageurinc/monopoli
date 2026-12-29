@@ -145,7 +145,74 @@ func _tint(color: Color, time: float) -> void:
 	tw.tween_callback(c.queue_free)
 
 
-func confetti() -> void:
+func reveal(panel: Control) -> void:
+	panel.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(panel):
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.05, 0.88)
+	panel.rotation = -0.045
+	var tw := panel.create_tween().set_parallel()
+	tw.tween_property(panel, "modulate:a", 1.0, 0.10)
+	tw.tween_property(panel, "rotation", 0.0, 0.24)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func card_badge(protection: bool) -> void:
+	var badge := Ui.badge("shield-check" if protection else "gift", 164, Ui.GREEN if protection else Ui.BLUE, Color.WHITE)
+	add_child(badge)
+	badge.reset_size()
+	badge.pivot_offset = badge.size / 2
+	badge.position = size * Vector2(0.5, 0.38) - badge.pivot_offset
+	badge.scale = Vector2.ONE * 0.3
+	var tw := badge.create_tween()
+	tw.tween_property(badge, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.38)
+	tw.tween_property(badge, "modulate:a", 0.0, 0.24)
+	tw.parallel().tween_property(badge, "position:y", badge.position.y - 65, 0.24)
+	tw.tween_callback(badge.queue_free)
+
+
+func gust() -> void:
+	for i in 24:
+		var leaf := ColorRect.new()
+		leaf.color = COLORS[i % COLORS.size()]
+		leaf.size = Vector2(25, 12)
+		leaf.mouse_filter = MOUSE_FILTER_IGNORE
+		leaf.position = Vector2(-50, randf_range(size.y * 0.2, size.y * 0.8))
+		_behind(leaf)
+		var tw := leaf.create_tween()
+		tw.tween_interval(i * 0.065)
+		tw.tween_property(leaf, "position", leaf.position + Vector2(size.x + 120, -240), 0.85)
+		tw.parallel().tween_property(leaf, "rotation", TAU * 2, 0.85)
+		tw.tween_callback(leaf.queue_free)
+
+
+func embers() -> void:
+	_tint(Color(0.85, 0.21, 0.06, 0.23), 2.1)
+	var p := CPUParticles2D.new()
+	p.amount = 90
+	p.color = Ui.ORANGE
+	p.scale_amount_min = 5
+	p.scale_amount_max = 14
+	p.lifetime = 1.6
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(size.x / 2, 20)
+	p.position = Vector2(size.x / 2, size.y)
+	p.direction = Vector2.UP
+	p.gravity = Vector2(0, -180)
+	p.initial_velocity_min = size.y * 0.3
+	p.initial_velocity_max = size.y * 0.6
+	_behind(p)
+	var tw := p.create_tween()
+	tw.tween_interval(1.3)
+	tw.tween_callback(p.set_emitting.bind(false))
+	tw.tween_interval(p.lifetime)
+	tw.tween_callback(p.queue_free)
+
+
+func confetti(duration := 6.0) -> void:
 	for color in COLORS:
 		var p := CPUParticles2D.new()
 		p.amount = 22
@@ -167,5 +234,7 @@ func confetti() -> void:
 		p.color = color
 		add_child(p)
 		var tw := p.create_tween()
-		tw.tween_interval(6.0)
+		tw.tween_interval(duration)
 		tw.tween_callback(p.set_emitting.bind(false))
+		tw.tween_property(p, "modulate:a", 0.0, 0.7)
+		tw.tween_callback(p.queue_free)

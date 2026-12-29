@@ -2,12 +2,12 @@
 // hanya mengirim pilihan. Keadaan disimpan tiap langkah karena objek ini
 // dikeluarkan dari memori saat tidak ada pesan.
 import { DurableObject } from 'cloudflare:workers';
-import { CHARACTERS, Game, MAPS, MODES, Phase } from './rules.js';
+import { BOARD, CHARACTERS, Game, MAPS, MODES, Phase } from './rules.js';
 import { choose } from './bot.js';
 import { cleanName, recordGame, verify } from './accounts.js';
 
 const SEATS = 4;
-const PROTOCOL = 3; // dinaikkan bila aplikasi lama tidak bisa ikut lagi
+const PROTOCOL = 5; // dinaikkan bila aplikasi lama tidak bisa ikut lagi
 const LIMITS = { cepat: [12, 20, 0], klasik: [15, 25, 0] };
 const BOT_NAMES = ['Bot Sari', 'Bot Bima', 'Bot Laras', 'Bot Raka'];
 const THINK = 60_000; // waktu untuk satu keputusan
@@ -32,7 +32,7 @@ const ERRORS = {
 
 /** Perkiraan lama animasi di layar pemain, supaya bot tidak mendahului. */
 function playTime(events) {
-	const seconds = { turn: 1.4, roll: 2.2, server: 1.8, cash: 0.6, takeover: 1.9, card: 2.8, challenge: 3.4, build: 3.6, auction: 0.7, bid: 0.5, offer: 0.9, bankrupt: 1.2, log: 0.75 };
+	const seconds = { turn: 1.4, roll: 2.2, server: 1.8, cash: 0.6, takeover: 1.9, card: 2.8, used: 1.2, challenge: 3.4, build: 3.6, auction: 0.7, bid: 0.5, offer: 0.9, bankrupt: 1.2, log: 0.75 };
 	return 1000 * events.reduce((sum, e) => sum + (e.t === 'move' ? 0.3 + 0.41 * Math.abs(e.steps) : seconds[e.t] ?? 0), 0);
 }
 
@@ -113,6 +113,14 @@ export class Room extends DurableObject {
 		}
 		if (this.room.state !== 'lobby' || slot !== this.hostSlot()) return;
 		switch (m.t) {
+			case 'missions':
+				if (typeof m.missions !== 'boolean') return;
+				this.room.missions = m.missions;
+				break;
+			case 'frequency':
+				if (!Number.isInteger(m.frequency) || !BOARD.frequencies[m.frequency]) return;
+				this.room.frequency = m.frequency;
+				break;
 			case 'limit':
 				if (!LIMITS[this.room.mode].includes(m.limit)) return;
 				this.room.limit = m.limit;
@@ -299,7 +307,7 @@ export class Room extends DurableObject {
 		for (const s of room.seats) {
 			if (s && !s.bot) Object.assign(s, { miss: 0, away: !this.sockets(s.key).length });
 		}
-		this.game = Game.start(setup, room.limit, randomHex(16), room.mode, room.map_id);
+		this.game = Game.start(setup, room.limit, randomHex(16), room.mode, room.map_id, room.frequency, room.missions);
 		room.state = 'play';
 		room.n += 1;
 		await this.publish();
@@ -389,7 +397,7 @@ export class Room extends DurableObject {
 	/** Hasil permainan untuk riwayat. Pemain yang nilainya sama berbagi urutan. */
 	result() {
 		const { room, game } = this;
-		const worth = game.players.map((p, i) => (p.out ? -1 : game.netWorth(i)));
+		const worth = game.players.map((p, i) => (p.out ? -Infinity : game.netWorth(i)));
 		const beats = (a, b) => a !== b && b !== game.winner && (a === game.winner || worth[a] > worth[b]);
 		const order = [game.winner, ...game.ranking().filter((p) => p !== game.winner)];
 		return {
@@ -397,7 +405,7 @@ export class Room extends DurableObject {
 			players: order.map((i) => {
 				const { name, token, char, out } = game.players[i];
 				const { bot, uid, away } = room.seats[token];
-				return { name, bot, char, out, uid, away: !!away, place: 1 + order.filter((o) => beats(o, i)).length, worth: Math.max(0, worth[i]) };
+				return { name, bot, char, out, uid, away: !!away, place: 1 + order.filter((o) => beats(o, i)).length, worth: out ? 0 : worth[i] };
 			}),
 		};
 	}
@@ -468,7 +476,7 @@ export class Room extends DurableObject {
 		const seats = room.seats.map((s, i) => s && {
 			name: s.name, bot: s.bot, char: s.char, member: !!s.uid, host: i === host, away: !!s.away, online: s.bot || this.sockets(s.key, except).length > 0,
 		});
-		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, map_id: room.map_id, mode: room.mode, limit: room.limit, seats, you: slot }));
+		this.each(except, (slot) => ({ t: 'room', code: room.code, state: room.state, map_id: room.map_id, mode: room.mode, limit: room.limit, frequency: room.frequency ?? 2, missions: room.missions ?? true, seats, you: slot }));
 	}
 
 	each(except, make) {
@@ -484,8 +492,9 @@ export class Room extends DurableObject {
 		if (!key) return;
 		const { room, game } = this;
 		const slot = room.seats.findIndex((s) => s?.key === key);
+		const you = game.players.findIndex((p) => p.token === slot);
 		this.send(ws, {
-			t: 'game', n: room.n, you: game.players.findIndex((p) => p.token === slot), sync, events, state: game.view(),
+			t: 'game', n: room.n, you, sync, events, state: game.view(you),
 			left: room.state === 'play' && room.kind === 'think' ? Math.max(0, room.at - Date.now()) : -1,
 		});
 	}

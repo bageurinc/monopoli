@@ -11,7 +11,7 @@ Di **Main baru → Pilih peta**, pilih Nusantara Modern atau Kerajaan Nusantara.
 
 Kerajaan Nusantara memakai jalur melingkar dengan empat gerbang. Di mode Cepat, miliki semua kerajaan dalam satu wilayah tanpa menggadaikan satu pun (5, 7, 5 atau 7 kerajaan) untuk menang. Petak kartu dan pajak tidak diperlukan. Harga memakai emas dengan nilai transaksi yang sama seperti di peta modern. Miniatur terinspirasi oleh berbagai masa dan wilayah Nusantara.
 
-Untuk rilis kedua peta, terapkan migrasi D1 `0002_peta.sql` terlebih dahulu dan perbarui server serta klien bersama ke protokol 3.
+Untuk rilis kedua peta, terapkan migrasi D1 `0002_peta.sql` terlebih dahulu dan perbarui server serta klien bersama ke protokol 5 untuk misi pribadi, bank, dan lelang aset.
 
 ## Dua mode
 
@@ -20,16 +20,40 @@ Untuk rilis kedua peta, terapkan migrasi D1 `0002_peta.sql` terlebih dahulu dan 
 | Papan | 24 kota, 8 warna | 18 kota dan 3 transportasi |
 | Menang | Kuasai 3 warna atau semua kota di satu sisi papan, atau terkaya saat putaran habis | Pemain terakhir yang bertahan, atau terkaya saat putaran habis |
 | Rebut kota | Setelah membayar sewa, boleh diambil alih seharga 2x nilai kota, kecuali yang sudah punya Ikon Kota | Tidak ada |
-| Lelang dan tawar-menawar | Tidak ada | Ada |
+| Lelang dan tawar-menawar | Hanya lelang aset milik sendiri | Lelang aset sendiri, lelang petak kosong, dan tawar-menawar |
 | Kemampuan karakter | Berlaku | Tidak berlaku |
-| Tantangan | Ada | Tidak ada |
+| Tantangan | Ada | Ada |
 | Batas putaran | 12, 20, atau tanpa batas | 15, 25, atau tanpa batas |
 
 Kota tumbuh dari lahan ke warung, ruko, gedung, lalu Ikon Kota, bangunan khas kota itu.
 
+## Misi rahasia
+
+Misi aktif secara bawaan dan bisa dimatikan saat menyiapkan permainan. Di lobi online hanya pemilik ruangan yang memilih. Simpanan lama tetap dilanjutkan tanpa misi.
+
+Ketuk **Misi** untuk melihat progres. Saat berbagi perangkat, serahkan perangkat kepada pemain yang namanya tampil sebelum membuka misi. Di ruang online, server hanya mengirim misi milik pemain tersebut. Setelah permainan selesai, semua misi tampil di hasil akhir.
+
+Setiap pemain mendapat satu target acak yang berbeda. Hadiah 150 jt atau 150 emas langsung dibayarkan satu kali ketika target tercapai.
+
+- Miliki lima kota atau kerajaan tanpa gadai.
+- Miliki tiga bangunan tingkat tiga atau lebih tinggi.
+- Kumpulkan 2.000 jt atau 2.000 emas tunai setelah dikurangi sisa pinjaman.
+- Lewati tiga putaran berturut-turut tanpa membayar sewa. Kartu Bebas Sewa menjaga rentetan ini.
+- Kuasai ketiga petak transportasi tanpa gadai. Target ini hanya tersedia di mode Klasik.
+
+## Bank dan pemulihan
+
+Nilai berikut memakai juta rupiah di peta Modern dan emas di peta Kerajaan.
+
+- **Bank** memberi satu pinjaman 200 per pemain per permainan. Bunga tetap 10% membuat total pembayaran 220. Setiap melewati Mulai, bank memotong 110 dari bonus sampai lunas. Pemain bisa melunasi lebih awal di Bank. Sisa pinjaman mengurangi kekayaan bersih.
+- **Bantuan darurat** memberikan 100 sekali saat uang tunai tidak cukup untuk tagihan wajib. Ketuk bantuan lalu pilih Bayar jika dana sudah cukup.
+- **Lelang aset** tersedia di kedua mode melalui Bank → Kelola dan lelang aset → pilih aset. Setiap pemain bisa mengadakan satu lelang per putaran untuk petak tanpa bangunan yang tidak digadai. Tawaran pertama minimal 10 di atas nilai gadai. Penjual tidak ikut menawar. Jika semua mundur, aset tetap menjadi milik penjual. Tagihan yang tertunda dilanjutkan setelah lelang.
+- **Kartu Pemulihan** memberi 150 secara langsung, maksimal sekali per pemain. Mulai putaran ke-3, pemain di peringkat terbawah yang tertinggal setidaknya 200 dari pemimpin punya peluang 25% pada awal gilirannya.
+- Jika jumlah maksimal dari dana, penjualan, gadai, bantuan, dan pinjaman masih tidak cukup, pemain bangkrut.
+
 ## Karakter
 
-Semua karakter gratis dan terbuka sejak awal. Kemampuannya kecil dan hanya berlaku di mode Cepat.
+Semua karakter gratis dan terbuka sejak awal. Kemampuannya kecil dan hanya berlaku di mode Cepat. Angka simulasi dalam dokumen ini berasal dari versi sebelum penambahan misi dan pinjaman.
 
 | Karakter | Kemampuan | Menang, 2 pemain | 3 pemain | 4 pemain |
 |---|---|---|---|---|
@@ -46,7 +70,14 @@ Dalam simulasi yang sama, 1% sampai 7% permainan 20 putaran berakhir lewat menan
 
 ## Tantangan
 
-Mulai putaran 3, Mode Cepat bisa kedatangan tantangan mendadak, rata-rata 5 sampai 6 kali dalam 20 putaran.
+Di kedua mode dan peta, pilih frekuensi sebelum bermain. Di ruang online, pemilik ruangan yang mengaturnya. Peristiwa global dapat dimulai sejak putaran ke-3, kecuali pada putaran terakhir.
+
+| Frekuensi | Peluang per putaran yang memenuhi syarat |
+|---|---|
+| Mati | Tidak ada peristiwa global |
+| Rendah | 25%, dengan satu putaran jeda |
+| Normal (bawaan) | 50%, dengan satu putaran jeda |
+| Tinggi | 100%, tanpa jeda selama tidak ada peristiwa yang masih berlangsung |
 
 | Tantangan | Akibat untuk semua pemain |
 |---|---|
@@ -57,9 +88,22 @@ Mulai putaran 3, Mode Cepat bisa kedatangan tantangan mendadak, rata-rata 5 samp
 | Harga Semen Naik | Biaya bangun naik 50% selama satu putaran |
 | Musim Mudik | Sewa naik 50% selama satu putaran |
 | Iuran Dadakan | Tiap pemain membayar 10% uang tunainya |
+| Gunung Meletus | Satu kelompok warna acak bebas sewa selama satu putaran |
+| Angin Puting Beliung | Satu bangunan acak per pemain turun satu tingkat |
+| Krisis Ekonomi | Sewa turun 50% selama satu putaran |
+| Ledakan Ekonomi | Sewa menjadi dua kali lipat selama satu putaran |
+| Program Pembangunan | Biaya bangun turun 50% selama satu putaran |
+| Festival Nasional atau Festival Kerajaan | Tiap pemain menerima 100 jt atau 100 emas |
+| Pandemi | Sewa turun 25% selama dua putaran, termasuk putaran terakhir bila sudah berlangsung |
+| Kebakaran | Satu bangunan acak per pemain turun hingga dua tingkat |
 
-- Tantangan datang di awal putaran, jadi tiap pemain kena tepat satu giliran. Jaraknya minimal 2 putaran, dan tidak pernah di putaran terakhir.
-- Saat bencana, bantuan darurat mengganti separuh biaya bangun. Ikon Kota tahan bencana.
+## Kartu dan inventori
+
+- Kejutan dan Gotong Royong masing-masing berisi 30 kartu. Ketuk **Kartu** untuk melihat hingga tiga kartu simpanan. Saat penuh, kartu simpanan baru ditukar dengan 50 jt atau 50 emas. Nilai yang sama berlaku untuk kartu perlindungan bencana saat peristiwa dimatikan dan kelebihan kartu dari simpanan lama.
+- Sebelum lemparan, gunakan Renovasi Gratis atau Subsidi 50% pada lokasi yang boleh dibangun. Tiket Perjalanan menggantikan satu lemparan dan memindahkan pemain maju ke kota atau kerajaan lain pilihannya. Bonus melewati Mulai dan aturan petak tujuan tetap berlaku.
+- Bebas Penjara atau Bebas Kurungan bisa dipakai saat ditahan. Bebas Sewa dan Bebas Pajak otomatis terpakai saat ada tagihan yang sesuai.
+- Bebas Bencana melindungi dari satu kejadian yang akan merusak bangunan. Asuransi Properti melindungi dari dua kejadian. Setelah perlindungan pertama, kartu berubah menjadi Bebas Bencana.
+- Saat bencana, ganti rugi otomatis menutup separuh biaya bangun per tingkat yang hilang. Ini terpisah dari bantuan saat kekurangan uang. Ikon Kota tahan bencana.
 - Daftarnya di `Board.CHALLENGES` (`scripts/core/board.gd`), jadwalnya di `RintisGame._new_round`.
 
 ## Kenapa adil
@@ -87,6 +131,7 @@ Butuh [Godot 4.8](https://godotengine.org/download). Buka folder ini di Godot la
 ```sh
 godot --headless --path . --import                                 # sekali setelah clone
 godot --headless --path . -s tests/run_tests.gd                    # uji aturan
+godot --headless --fixed-fps 60 -s tests/card_view.gd             # uji misi, bank, lelang, inventori dan animasi
 godot --headless --path . -s tests/opening.gd                      # uji suara pembuka
 godot --headless --path . -s tests/simulate.gd -- 1500 4 20 "" cepat   # simulasi keadilan; pilihan lain ada di berkasnya
 godot --headless --path . --export-debug Android build/petak-rintis.apk

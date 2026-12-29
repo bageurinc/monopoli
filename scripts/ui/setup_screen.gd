@@ -1,7 +1,7 @@
 class_name SetupScreen
 extends Control
 
-signal start_pressed(setup: Array, round_limit: int, game_mode: String, map_id: String)
+signal start_pressed(setup: Array, round_limit: int, game_mode: String, map_id: String, frequency: int, missions: bool)
 signal back_pressed
 signal preview_requested(mode_id: String, map_id: String, pick: Callable)
 
@@ -22,6 +22,8 @@ var names: Array[String] = ["Pemain 1", "Pemain 2", "Pemain 3", "Pemain 4"]
 var chars: Array[int] = [0, 1, 2, 3]
 var game_mode := Board.QUICK
 var limit := 20
+var frequency := 2
+var missions := true
 var _list: VBoxContainer
 var _footer := Ui.row(18)
 var _m: MarginContainer
@@ -91,6 +93,12 @@ func _rebuild() -> void:
 		b.size_flags_stretch_ratio = 1.0 if l else 1.25
 		h.add_child(b)
 	_list.add_child(h)
+	_list.add_child(frequency_row(frequency, func(x: int) -> void:
+		frequency = x
+		_rebuild()))
+	_list.add_child(mission_toggle(missions, func() -> void:
+		missions = not missions
+		_rebuild()))
 	var ready_count := mode.filter(func(x: String) -> bool: return x != "off").size()
 	var back := Ui.button("Kembali", func() -> void: back_pressed.emit(), "plain")
 	back.size_flags_stretch_ratio = 0.5
@@ -98,6 +106,21 @@ func _rebuild() -> void:
 	var go := Ui.button("Mulai main" if ready_count > 1 else "Minimal 2 pemain", _start, "primary", "play", 44)
 	go.disabled = ready_count < 2
 	_footer.add_child(go)
+
+
+static func mission_toggle(enabled: bool, toggle: Callable) -> Button:
+	return Ui.button("Misi rahasia • " + ("Aktif" if enabled else "Mati"), toggle, "dark" if enabled else "plain", "scroll-text", 34)
+
+
+static func frequency_row(now: int, pick: Callable) -> Control:
+	var v := Ui.col(12)
+	v.add_child(Ui.label("Frekuensi bencana dan peristiwa", 38, Ui.INK, 700))
+	var h := Ui.row(12)
+	for i in Board.FREQUENCIES.size():
+		h.add_child(Ui.button(Board.FREQUENCIES[i], pick.bind(i), "dark" if now == i else "plain", "", 32))
+	v.add_child(h)
+	v.add_child(Ui.label(["Semua peristiwa global dimatikan.", "Peluang 25% dengan jeda satu putaran.", "Peluang 50% dengan jeda satu putaran.", "Setiap putaran mulai putaran ke-3, kecuali putaran terakhir."][now], 30, Ui.INK_SOFT, 500, true))
+	return v
 
 
 static func mode_row(now: String, pick: Callable) -> Control:
@@ -189,4 +212,4 @@ func _start() -> void:
 		if mode[i] != "off":
 			var n := BOT_NAMES[i] if mode[i] == "bot" else names[i].strip_edges()
 			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i, "char": chars[i]})
-	start_pressed.emit(setup, limit, game_mode, map_id)
+	start_pressed.emit(setup, limit, game_mode, map_id, frequency, missions)

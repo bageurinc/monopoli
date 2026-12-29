@@ -69,6 +69,9 @@ func _ready() -> void:
 	left.size_flags_vertical = SIZE_SHRINK_BEGIN
 	left.add_child(menu_btn)
 	left.add_child(_pace_btn)
+	_hand_btn = Ui.button("", _open_hand, "dark", "", 27)
+	_hand_btn.custom_minimum_size = Vector2(124, 92)
+	left.add_child(_hand_btn)
 	second.add_child(left)
 	second.add_child(Ui.spacer())
 	var pill := Ui.card(34, 14)
@@ -80,6 +83,15 @@ func _ready() -> void:
 	var middle := Ui.col(12)
 	middle.size_flags_vertical = SIZE_SHRINK_BEGIN
 	middle.add_child(pill)
+	var tools := Ui.row(12)
+	tools.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_mission_btn = Ui.button("Misi", _open_mission, "dark", "scroll-text", 30)
+	_mission_btn.custom_minimum_size = Vector2(194, 82)
+	tools.add_child(_mission_btn)
+	var bank := Ui.button("Bank", _open_bank, "plain", "banknote", 30)
+	bank.custom_minimum_size = Vector2(194, 82)
+	tools.add_child(bank)
+	middle.add_child(tools)
 	second.add_child(middle)
 	_challenge_btn = Ui.button("", func() -> void: _open_challenge(), "warm", "zap", 32)
 	_challenge_btn.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -146,6 +158,8 @@ func _ready() -> void:
 var _map_btn: Button
 var _rot_btn: Button
 var _pace_btn: Button
+var _hand_btn: Button
+var _mission_btn: Button
 ## Tantangan yang sedang berlaku; ketuk untuk membaca isinya.
 var _challenge_btn: Button
 var _zoom_in: Button
@@ -330,6 +344,10 @@ func _refresh_chips() -> void:
 			name_labels[p].text = "Kamu" if p == online.me else game.players[p].name
 			if online.seat_of(game.players[p].token).get("away", false) and not out:
 				name_labels[p].text += " (bot)"
+	_hand_btn.text = "Kartu\n%d/%d" % [game.players[_human_player()].hand.size(), Board.HAND_LIMIT]
+	_hand_btn.visible = game.phase != RintisGame.Phase.OVER
+	_mission_btn.visible = game.missions and _hand_btn.visible
+	_mission_btn.disabled = not online and game.players[game.actor()].bot
 	_challenge_btn.visible = game.challenge >= 0 and game.phase != RintisGame.Phase.OVER
 	if game.challenge >= 0:
 		var def := game.board.challenge_info(game.challenge)
@@ -551,6 +569,12 @@ func _play_events() -> void:
 				await _animate_cash(e)
 			"card":
 				await _show_card(e)
+			"used":
+				_say("%s memakai %s" % [game.players[e.p].name, game.card_name(e.card)])
+				main.sfx("card")
+				_fx.card_badge(e.card in ["shield", "tax", "rent"])
+				_refresh_chips()
+				await _wait(0.8)
 			"challenge":
 				await _show_challenge(game.board.challenge_info(e.id))
 			"own":
@@ -571,7 +595,7 @@ func _play_events() -> void:
 				var ruined: bool = game.challenge >= 0 and game.board.challenge_info(game.challenge).has("ruin") and list.any(func(x: Dictionary) -> bool: return x.t == "challenge")
 				if ruined:
 					main.sfx("bad")
-				await board.build_up(e.tile, _levels[e.tile], _speed() * (1.0 if mine else 0.7), mine)
+				await board.build_up(e.tile, _levels[e.tile], _speed() * (1.0 if mine else 0.7), mine, ruined)
 				if ruined:
 					_fx.stamp("RUSAK", board.tile_screen(e.tile), Ui.CORAL, 0.8 * _speed())
 				else:
@@ -687,47 +711,75 @@ func _chip_point(p: int) -> Vector2:
 
 
 func _show_card(e: Dictionary) -> void:
+	_say("")
 	main.sfx("card")
 	_clear_actions()
 	_use_card()
-	var inov: bool = e.deck == "inovasi"
-	action_box.add_child(_heading("gift" if inov else "handshake", "Kartu Kejutan" if inov else "Kartu Gotong Royong",
-		"Untuk %s" % game.players[e.p].name, Ui.MANGO if inov else Color("ff9d5c"), Ui.INK))
+	var style: Array = {
+		"inovasi": ["gift", "Kartu Kejutan", Ui.MANGO],
+		"gotong": ["handshake", "Kartu Gotong Royong", Color("ff9d5c")],
+		"rescue": ["heart-pulse", "Kartu Pemulihan", Ui.GREEN],
+	}[e.deck]
+	action_box.add_child(_heading(style[0], style[1], "Untuk %s" % game.players[e.p].name, style[2], Ui.INK))
 	action_box.add_child(Ui.label(e.text, 38, Ui.INK, 700, true))
 	action_box.add_child(Ui.centered(Ui.label("Ketuk untuk lanjut", 26, Ui.INK_SOFT, 600)))
+	_fx.reveal(action_box.get_parent())
 	# Kartu sudah cukup lama untuk dibaca, jadi tidak ikut melambat.
 	await _wait_skippable((2.0 if game.players[e.p].bot else 2.6) / maxf(_speed(), 1.0) * _speed())
 	_clear_actions()
 
 
+func _challenge_text(def: Dictionary) -> String:
+	if def.has("region"):
+		var names: PackedStringArray = []
+		for i in game.board.cluster_tiles(game.closed_cluster):
+			names.append(game.board.tiles[i].name)
+		return "Bebas sewa putaran ini di %s." % ", ".join(names)
+	if def.has("duration") and game.round_no > game.last_challenge:
+		return "Putaran terakhir pandemi. Sewa masih turun 25%."
+	return def.text
+
+
 func _show_challenge(def: Dictionary) -> void:
-	main.sfx("bad")
+	_say("")
+	var good: bool = def.get("good", false)
+	main.sfx("card" if good else "bad")
 	_clear_actions()
 	_use_card()
-	action_box.add_child(_heading(def.icon, def.name, "Tantangan untuk semua pemain", Ui.CORAL))
-	action_box.add_child(Ui.label(def.text, 38, Ui.INK, 700, true))
+	action_box.add_child(_heading(def.icon, def.name, "Peristiwa untuk semua pemain", Ui.GREEN if good else Ui.CORAL))
+	action_box.add_child(Ui.label(_challenge_text(def), 38, Ui.INK, 700, true))
 	if def.has("ruin"):
 		action_box.add_child(Ui.label(RUIN_NOTE, 30, Ui.INK_SOFT, 600, true))
 	action_box.add_child(Ui.centered(Ui.label("Ketuk untuk lanjut", 26, Ui.INK_SOFT, 600)))
 	_refresh_chips()
+	_fx.reveal(action_box.get_parent())
 	if def.name == "Banjir":
 		_fx.rain(3.0)
+		board.flood()
+	elif def.name in ["Gempa Bumi", "Gunung Meletus"]:
+		board.quake()
+	elif def.name == "Angin Puting Beliung":
+		_fx.gust()
+	elif def.name == "Kebakaran":
+		_fx.embers()
+	elif good:
+		_fx.confetti(1.5)
 	elif def.name in ["Mati Lampu", "Kabut Tebal"]:
 		_fx.blackout(3.0)
 	await _wait_skippable(3.2 / maxf(_speed(), 1.0) * _speed())
 	_clear_actions()
 
 
-const RUIN_NOTE := "Bantuan darurat mengganti separuh biaya bangunnya. Bangunan tingkat tertinggi tahan bencana, dan yang belum punya bangunan tidak kena."
+const RUIN_NOTE := "Kartu Bebas Bencana otomatis mencegah satu kerusakan. Bangunan tingkat maksimal aman. Jika rusak, bantuan mengganti separuh biaya bangun."
 
 
 func _open_challenge() -> void:
 	var def := game.board.challenge_info(game.challenge)
-	var s := Sheet.new(def.name, def.icon, Ui.CORAL, Color.WHITE)
-	s.body.add_child(Ui.label(def.text, 38, Ui.INK, 600, true))
+	var s := Sheet.new(def.name, def.icon, Ui.GREEN if def.get("good", false) else Ui.CORAL, Color.WHITE)
+	s.body.add_child(Ui.label(_challenge_text(def), 38, Ui.INK, 600, true))
 	if def.has("ruin"):
 		s.body.add_child(Ui.label(RUIN_NOTE, 34, Ui.INK_SOFT, 600, true))
-	s.body.add_child(Ui.label("Tantangan selalu menimpa semua pemain sekaligus dan diacak dengan kunci yang sama seperti dadu.", 32, Ui.INK_SOFT, 500, true))
+	s.body.add_child(Ui.label("Frekuensi %s. Peristiwa diacak dengan kunci yang sama seperti dadu." % Board.FREQUENCIES[game.frequency], 32, Ui.INK_SOFT, 500, true))
 	_open(s)
 
 
@@ -856,11 +908,13 @@ func _buildable(p: int) -> int:
 
 
 func _has_manage_action(p: int) -> bool:
-	if _buildable(p) > 0:
+	if _buildable(p) > 0 or game.players[p].loan > 0:
 		return true
 	var pl := game.players[p]
 	for i in Board.SIZE:
 		var t := game.tiles[i]
+		if game.can_auction(p, i):
+			return true
 		if t.owner == p and t.pawned and pl.cash >= game.board.redeem_cost(i):
 			return true
 		if not game.quick() and t.owner >= 0 and t.owner != p and game.can_offer(p, i):
@@ -969,12 +1023,12 @@ func _show_actions(p: int) -> void:
 			if pl.server >= 0:
 				action_box.add_child(_player_heading(p, pl.name, "Di %s, percobaan %d dari 3" % [game.board.tiles[Board.SERVER_POS].name, pl.server + 1]))
 				_buttons([_btn("Bayar " + game.currency(Board.SERVER_FEE), {"do": "pay_server"}, "dark", "", pl.cash >= Board.SERVER_FEE),
-					_btn("Kartu (%d)" % pl.passes, {"do": "use_pass"}, "dark", "", pl.passes > 0)])
+					_btn("Kartu (%d)" % pl.hand.count("pass"), {"do": "use_pass"}, "dark", "", "pass" in pl.hand)])
 				var b := Ui.button("Coba dadu kembar", func() -> void: pass, "primary", "dices", 36)
 				action_box.add_child(b)
 				_throwable(b)
 			else:
-				_dock(Ui.ORANGE, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.doubles > 0 else "Lempar dadu")
+				_dock(Ui.ORANGE, DiceIcon.new(), {"do": "roll"}, "Jalan lagi" if game.can_reroll else "Lempar dadu")
 		RintisGame.Phase.BUY:
 			var i: int = pl.pos
 			var price := game.board.price(i)
@@ -995,6 +1049,8 @@ func _show_actions(p: int) -> void:
 			action_box.add_child(_tile_heading(au.tile, lead, "Harga %s" % game.currency(game.board.price(au.tile))))
 			if game.board.tiles[au.tile].kind == Board.Kind.CITY:
 				action_box.add_child(_cluster_strip(au.tile))
+			if au.has("seller"):
+				action_box.add_child(Ui.label("Penjual • %s" % game.players[au.seller].name, 30, Ui.INK_SOFT, 600))
 			action_box.add_child(Ui.label("%s, berani tawar berapa?" % pl.name, 32, Ui.INK, 700))
 			var bids: Array = []
 			for add: int in [10, 50, 100]:
@@ -1005,6 +1061,13 @@ func _show_actions(p: int) -> void:
 			var due: int = game.payments[0].amount
 			action_box.add_child(_player_heading(p, "Harus bayar %s" % game.currency(due),
 				"%s, uangmu %s" % [pl.name, game.currency(pl.cash)]))
+			if pl.cash < due:
+				if not pl.aid:
+					action_box.add_child(_btn("Bantuan sekali pakai +%s" % game.currency(RintisGame.AID), {"do": "aid"}, "primary", "heart-pulse"))
+				if not pl.borrowed:
+					action_box.add_child(Ui.button("Pinjam dari bank", _open_bank, "dark", "banknote", 34))
+				if game.raisable(p) + (0 if pl.aid else RintisGame.AID) + (0 if pl.borrowed else RintisGame.LOAN) < due:
+					action_box.add_child(Ui.label("Perlu lelang agar bisa membayar. Pilih aset tanpa bangunan. Jika tak cukup, kamu bangkrut.", 30, Ui.CORAL, 600, true))
 			_buttons([Ui.button("Jual aset", open_assets, "plain", "building-2", 36),
 				_btn("Bayar", {"do": "settle"}, "primary", "", pl.cash >= due)])
 		RintisGame.Phase.MANAGE:
@@ -1160,6 +1223,10 @@ func open_tile(i: int) -> void:
 				s.body.add_child(Ui.button("Jual satu tingkat, dapat %s" % game.currency(game.board.build_cost(i) / 2), run.bind({"do": "sell_level", "tile": i}), "plain", "minus"))
 			else:
 				s.body.add_child(Ui.button("Gadaikan, dapat %s" % game.currency(game.board.pawn_value(i)), run.bind({"do": "pawn", "tile": i}), "plain", "banknote"))
+				if game.can_auction(p, i):
+					var minimum := game.board.pawn_value(i) + RintisGame.AUCTION_STEP
+					s.body.add_child(Ui.button("Lelang mulai %s" % game.currency(minimum), run.bind({"do": "auction", "tile": i}), "dark", "gavel"))
+					s.body.add_child(Ui.label("Sekali per putaran. Jika tidak ada penawar, aset tetap milikmu.", 30, Ui.INK_SOFT, 500, true))
 	elif p >= 0 and t.owner >= 0 and t.owner != p:
 		if game.can_offer(p, i):
 			_add_offer(s, i, p, run)
@@ -1202,11 +1269,133 @@ func _special_text(i: int) -> String:
 	return "Langsung pindah ke %s tanpa menerima uang dari Mulai." % game.board.tiles[Board.SERVER_POS].name
 
 
+func _mission_text(id: String) -> String:
+	match id:
+		"cities": return "Miliki 5 kerajaan tanpa gadai." if game.board.royal else "Miliki 5 kota tanpa gadai."
+		"buildings": return "Miliki 3 bangunan setingkat %s atau lebih tinggi." % game.board.levels[3]
+		"cash": return "Kumpulkan %s tunai setelah dikurangi sisa pinjaman." % game.currency(2000)
+		"safe": return "Lewati 3 putaran berturut-turut tanpa membayar sewa."
+		"transport": return "Kuasai ketiga petak transportasi tanpa gadai."
+	return ""
+
+
+func _open_mission(reveal := false) -> void:
+	var p: int = online.me if online else _human_actor()
+	if p < 0 or not game.players[p].has("quest"):
+		return
+	var pl := game.players[p]
+	var s := Sheet.new("Misi %s" % pl.name, "scroll-text")
+	if not online and not reveal and game.alive().filter(func(i: int) -> bool: return not game.players[i].bot).size() > 1:
+		s.body.add_child(Ui.label("Serahkan perangkat kepada %s. Tutup misi sebelum berganti pemain." % pl.name, 36, Ui.INK, 600, true))
+		s.body.add_child(Ui.button("Lihat misi saya", _open_mission.bind(true), "dark", "lock"))
+	else:
+		var q: Dictionary = pl.quest
+		var goal: int = RintisGame.MISSIONS[q.id]
+		var progress := game.mission_progress(p)
+		s.body.add_child(Ui.label(_mission_text(q.id), 42, Ui.INK, 700, true))
+		var bar := ProgressBar.new()
+		bar.max_value = goal
+		bar.value = progress
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 28
+		bar.add_theme_stylebox_override("background", Ui.box(Ui.SAND, 14, 0))
+		bar.add_theme_stylebox_override("fill", Ui.box(Ui.GREEN, 14, 0))
+		s.body.add_child(bar)
+		var status := "Tuntas" if q.done else "%d dari %d" % [progress, goal]
+		s.body.add_child(Ui.label(status + " • " + ("Sudah menerima " if q.done else "Hadiah ") + game.currency(RintisGame.REWARD), 34, Ui.INK, 600, true))
+		s.body.add_child(Ui.button("Tutup misi", s.close, "dark", "check"))
+	_open(s)
+
+
+func _open_bank() -> void:
+	var p := _human_player()
+	var pl := game.players[p]
+	var s := Sheet.new("Bank • %s" % pl.name, "banknote")
+	var allowed := _human_actor() == p and game.can_manage(p)
+	var run := func(action: String) -> void:
+		s.close()
+		if p == _human_actor() and game.can_manage(p):
+			act({"do": action})
+	s.body.add_child(Ui.label("Tunai %s • Sisa pinjaman %s" % [game.currency(pl.cash), game.currency(pl.loan)], 37, Ui.INK, 700, true))
+	s.body.add_child(Ui.label("Pinjaman sekali per permainan. Bunga tetap 10%%. Bayar %s setiap melewati Mulai hingga lunas. Sisa pinjaman mengurangi kekayaan." % game.currency(RintisGame.INSTALLMENT), 32, Ui.INK_SOFT, 500, true))
+	if not pl.borrowed:
+		var text := "Pinjam %s • Kembalikan %s" % [game.currency(RintisGame.LOAN), game.currency(RintisGame.LOAN_DUE)]
+		var b := Ui.button(text, run.bind("borrow"), "dark", "banknote", 34)
+		b.disabled = not allowed
+		s.body.add_child(b)
+	elif pl.loan > 0:
+		var b := Ui.button("Lunasi " + game.currency(pl.loan), run.bind("repay"), "dark", "check")
+		b.disabled = not allowed or game.phase == RintisGame.Phase.DEBT or pl.cash < pl.loan
+		s.body.add_child(b)
+	else:
+		s.body.add_child(Ui.label("Pinjaman sudah lunas.", 34, Ui.GREEN, 700))
+	var aid := "Bantuan darurat sudah dipakai." if pl.aid else "Saat tagihan melebihi uang tunai, kamu bisa meminta bantuan %s satu kali." % game.currency(RintisGame.AID)
+	s.body.add_child(Ui.label(aid, 32, Ui.INK_SOFT, 500, true))
+	s.body.add_child(Ui.button("Kelola dan lelang aset", open_assets, "plain", "gavel", 34))
+	_open(s)
+
+
+func _open_hand() -> void:
+	var p := _human_player()
+	var pl := game.players[p]
+	var s := Sheet.new("Kartu %s (%d/%d)" % [pl.name, pl.hand.size(), Board.HAND_LIMIT], "gift")
+	s.body.add_child(Ui.label("Kartu berasal dari Kejutan dan Gotong Royong. Saat penuh, kartu simpanan baru ditukar dengan %s." % game.currency(50), 32, Ui.INK_SOFT, 500, true))
+	if pl.hand.is_empty():
+		s.body.add_child(Ui.label("Belum ada kartu tersimpan.", 36, Ui.INK, 700))
+	for card: String in pl.hand:
+		var manual := card in ["free", "half", "travel", "pass"]
+		var can_play := _human_actor() == p and game.phase == RintisGame.Phase.ROLL
+		var detail := "Otomatis saat terkena biaya."
+		match card:
+			"shield": detail = "Otomatis mencegah kerusakan dari satu bencana."
+			"insurance": detail = "Otomatis mencegah kerusakan dari dua bencana."
+			"pass": detail = "Pakai saat ditahan, sebelum melempar dadu."
+			"travel": detail = "Pilih tujuan sebagai pengganti lemparan dadu."
+			"free", "half": detail = "Pilih lokasi yang boleh dibangun sebelum melempar dadu."
+		var b := Ui.button(game.card_name(card), _pick_card.bind(p, card), "dark" if manual else "plain", "arrow-right" if manual else "shield-check", 36)
+		b.disabled = not manual or not can_play or (pl.server >= 0) != (card == "pass")
+		s.body.add_child(b)
+		s.body.add_child(Ui.label(detail, 31, Ui.INK_SOFT, 500, true))
+	_open(s)
+
+
+func _pick_card(p: int, card: String) -> void:
+	if _human_actor() != p or game.phase != RintisGame.Phase.ROLL:
+		return
+	if card == "pass":
+		close_sheet()
+		act({"do": "use_pass"})
+		return
+	var s := Sheet.new(game.card_name(card), "map" if card == "travel" else "house")
+	var count := 0
+	for i in Board.SIZE:
+		if not game.can_use_card(card, i):
+			continue
+		var title: String = game.board.tiles[i].name
+		if card == "travel":
+			var owner: int = game.tiles[i].owner
+			if owner < 0:
+				title += " • Beli " + game.currency(game.board.price(i))
+			elif owner != p:
+				title += " • Sewa " + game.currency(game.toll(p, i))
+		else:
+			title += " • " + game.currency(game.build_cost(p, i, card))
+		s.body.add_child(Ui.button(title, func() -> void:
+			s.close()
+			if _human_actor() == p and game.can_use_card(card, i):
+				act({"do": "use_card", "card": card, "tile": i}), "dark", "", 34))
+		count += 1
+	if count == 0:
+		s.body.add_child(Ui.label("Belum ada lokasi yang bisa dibangun. Kartumu tetap tersimpan.", 34, Ui.INK, 600, true))
+	s.body.add_child(Ui.button("Kembali ke kartu", _open_hand, "plain"))
+	_open(s)
+
+
 func open_assets(target := -1) -> void:
 	var p := target if target >= 0 else _human_player()
 	var pl := game.players[p]
 	var s := Sheet.new("Aset %s" % pl.name, Ui.char_icon(pl.char, game.board.royal), Ui.PLAYER_COLORS[pl.token])
-	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Kartu Bebas %s: %d." % [game.currency(game.net_worth(p)), game.currency(pl.cash), game.board.tiles[Board.SERVER_POS].name, pl.passes], 34, Ui.INK_SOFT, 600, true))
+	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Sisa pinjaman %s. Kartu tersimpan: %d/%d." % [game.currency(game.net_worth(p)), game.currency(pl.cash), game.currency(pl.loan), pl.hand.size(), Board.HAND_LIMIT], 34, Ui.INK_SOFT, 600, true))
 	if game.quick():
 		s.body.add_child(Ui.character_row(pl.char, Ui.PLAYER_COLORS[pl.token], true, game.board.royal))
 	var any := false
@@ -1378,6 +1567,11 @@ func _show_results() -> void:
 		h.add_child(w)
 		row.add_child(h)
 		s.body.add_child(row)
+		if pl.has("quest"):
+			var result := "Tuntas" if pl.quest.done else "Belum tuntas"
+			s.body.add_child(Ui.label("%s • %s" % [result, _mission_text(pl.quest.id)], 30, Ui.INK_SOFT, 600, true))
+		if pl.loan > 0 and not pl.out:
+			s.body.add_child(Ui.label("Sisa pinjaman " + game.currency(pl.loan), 30, Ui.INK_SOFT, 600))
 	if online:
 		var gained := Ui.centered(Ui.label("", 36, Ui.INK, 700, true))
 		var show_points := func() -> void:

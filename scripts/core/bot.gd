@@ -37,10 +37,20 @@ static func _before_roll(g: RintisGame, p: int) -> Dictionary:
 				free += 1
 		# Di awal permainan lebih baik cepat keluar untuk membeli kota.
 		if free >= 6:
-			if pl.passes > 0:
+			if "pass" in pl.hand:
 				return {"do": "use_pass"}
 			if pl.cash >= 250:
 				return {"do": "pay_server"}
+	else:
+		for card in ["free", "half", "travel"]:
+			if card not in pl.hand:
+				continue
+			for i in range(Board.SIZE - 1, 0, -1):
+				if not g.can_use_card(card, i):
+					continue
+				if card == "travel" and (g.tiles[i].owner >= 0 or g.board.price(i) > pl.cash):
+					continue
+				return {"do": "use_card", "card": card, "tile": i}
 	var a := _invest(g, p)
 	return a if not a.is_empty() else {"do": "roll"}
 
@@ -149,6 +159,15 @@ static func _auction(g: RintisGame, p: int) -> Dictionary:
 static func _debt(g: RintisGame, p: int) -> Dictionary:
 	if g.players[p].cash >= g.payments[0].amount:
 		return {"do": "settle"}
+	var pl := g.players[p]
+	if not pl.aid:
+		return {"do": "aid"}
+	if g.raisable(p) < g.payments[0].amount:
+		if not pl.borrowed:
+			return {"do": "borrow"}
+		for i in Board.SIZE:
+			if g.can_auction(p, i):
+				return {"do": "auction", "tile": i}
 	# Gadai dulu kota yang bukan bagian mayoritas, lalu sisanya, terakhir jual bangunan.
 	for only_loose in [true, false]:
 		for i in Board.SIZE:
