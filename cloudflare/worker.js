@@ -16,7 +16,7 @@ async function room(request, env, url) {
 	const match = url.pathname.match(/^\/api\/rooms\/(new|\d{6})\/ws$/);
 	if (!match) return new Response('Tidak ditemukan', { status: 404 });
 	if (request.headers.get('upgrade') !== 'websocket') return new Response('Butuh WebSocket', { status: 426 });
-	const { success } = await env.LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' });
+	const { success } = await env.ROOM_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? '' });
 	if (!success) return new Response('Terlalu sering, coba lagi sebentar', { status: 429 });
 	if (match[1] !== 'new') return env.ROOMS.getByName(match[1]).fetch(request);
 	for (let i = 0; i < 5; i++) {

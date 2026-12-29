@@ -12,6 +12,11 @@
 	"d1_databases": [{ "binding": "DB", "database_name": "petak-rintis", "database_id": "92f86d60-fa12-4dd6-96c6-479c460fcbc9" }],
 	// Proyek Firebase yang login-nya diterima, sama dengan config/firebase di project.godot.
 	"vars": { "FIREBASE_PROJECT": "ginteck-12513" },
-	// Membatasi pembuatan ruangan, tebakan kode, dan permintaan data akun per alamat IP.
-	"ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 40, "period": 60 } }]
+	// Batas per alamat IP: LIMIT untuk data akun, ROOM_LIMIT untuk membuat dan masuk ruangan.
+	// ROOM_LIMIT longgar karena pemain di WiFi atau operator yang sama bisa berbagi IP,
+	// tetapi tetap perlu supaya kode ruangan tidak mudah ditebak.
+	"ratelimits": [
+		{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 40, "period": 60 } },
+		{ "name": "ROOM_LIMIT", "namespace_id": "7302", "simple": { "limit": 300, "period": 60 } }
+	]
 }
