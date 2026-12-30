@@ -192,17 +192,47 @@ static func is_corner(i: int) -> bool:
 # --- Pembangunan -----------------------------------------------------------
 
 func _build_environment() -> void:
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var sunset := ProceduralSkyMaterial.new()
+	sunset.sky_top_color = Color("39497c")
+	sunset.sky_horizon_color = Color("ffab78")
+	sunset.sky_curve = 0.23
+	sunset.ground_horizon_color = sunset.sky_horizon_color
+	sunset.ground_bottom_color = Color("493546")
+	sunset.sun_angle_max = 12.0
+	sunset.sun_curve = 0.12
+
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = GROUND
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("bfd2f5")
-	env.ambient_light_energy = 0.40
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = sunset
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color("ccdafa")
+	env.ambient_light_sky_contribution = 0.35
+	env.ambient_light_energy = 0.55 if forward else 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.88 if forward else 0.82
+	env.glow_enabled = true
+	env.glow_intensity = 0.45 if forward else 0.16
+	env.glow_hdr_threshold = 1.1
+	# Kamera ortografis berjarak 75 unit. Kabut tipis menjaga tulisan terbaca.
+	if forward:
+		env.ssao_enabled = true
+		env.ssao_radius = 0.52
+		env.ssao_intensity = 1.6
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_length = 125.0
+		env.volumetric_fog_density = 0.0012
+		env.volumetric_fog_albedo = Color("ffcfad")
+	else:
+		env.fog_enabled = true
+		env.fog_light_color = Color("ffcca8")
+		env.fog_density = 0.001
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	_sun.light_energy = 0.70
+	_sun.light_energy = 1.42 if forward else 0.65
+	_sun.light_angular_distance = 1.5 if forward else 0.0
 	_sun.shadow_enabled = true
 	_sun.shadow_opacity = 0.74
 	_sun.shadow_blur = 1.4
@@ -236,7 +266,7 @@ func _build_scenery() -> void:
 	sm.shader = preload("res://scripts/world/water.gdshader")
 	sm.set_shader_parameter("island", ISLAND)
 	sm.set_shader_parameter("width", WATER)
-	sm.set_shader_parameter("paper", preload("res://assets/paper/paper.png"))
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea.material_override = sm
 	_scenery.add_child(sea)
 

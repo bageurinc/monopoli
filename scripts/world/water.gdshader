@@ -1,11 +1,33 @@
 shader_type spatial;
-render_mode unshaded, shadows_disabled;
 
 uniform float radius = 0.0;
 uniform vec2 island;
 uniform float width; // lebar air di sekeliling pulau
-uniform sampler2D paper : repeat_enable, filter_linear_mipmap;
 varying vec2 pos;
+uniform vec3 dark_wood : source_color = vec3(0.32, 0.15, 0.08);
+uniform vec3 light_wood : source_color = vec3(0.78, 0.47, 0.25);
+uniform vec3 shallow_water : source_color = vec3(0.32, 0.8, 0.74);
+uniform vec3 deep_water : source_color = vec3(0.025, 0.34, 0.42);
+
+float hash21(vec2 p) {
+	vec3 h = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	h += dot(h, h.yzx + 33.33);
+	return fract((h.x + h.y) * h.z);
+}
+
+float noise2d(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0), f.x), f.y);
+}
+
+vec2 wave(vec2 p, vec2 k, float time, float strength) {
+	float phase = dot(p, k) - time;
+	float fade = 1.0 - smoothstep(1.0, 3.1, fwidth(phase));
+	return normalize(k) * cos(phase) * strength * fade;
+}
 
 float box(vec2 p, vec2 b) {
 	vec2 d = abs(p) - b;
@@ -45,31 +67,37 @@ void fragment() {
 	vec2 ew = river(pos, base + width * 0.5, 0.0);
 	vec2 ns = river(pos.yx, base.yx + width * 0.5, 3.4);
 	float edge = join(ring, join(ew.x, ns.x));
-	// Meja jati dengan alur mengikuti panjang papan kayu.
-	vec2 uv = pos * vec2(0.026, 0.28);
-	uv.y += 0.12 * sin(pos.x * 0.4 + sin(pos.y));
-	float grain = texture(paper, uv).r;
-	float plank = fract(pos.y / 6.0);
-	vec3 wood = mix(vec3(0.28, 0.13, 0.08), vec3(0.84, 0.54, 0.31), grain);
-	wood *= 0.96 + 0.05 * sin(floor(pos.y / 6.0) * 4.1);
-	wood *= mix(0.77, 1.0, smoothstep(0.0, 0.012, min(plank, 1.0 - plank)));
-	wood *= mix(0.56, 1.0, smoothstep(0.0, 1.0, edge));
-	wood *= 1.0 - 0.38 * smoothstep(3.0, 16.0, ring);
+	// Papan jati: serat melengkung, warna dan arah unik di setiap bilah.
+	float board = floor(pos.y / 6.0);
+	float offset = hash21(vec2(board, 5.7));
+	vec2 p = pos * vec2(0.18, 1.8) + offset * 24.0;
+	float grain = noise2d(p);
+	float phase = p.y * 7.0 + grain * 4.0 + noise2d(p * 0.32) * 9.0;
+	float rings = sin(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
+	float seam = abs(fract(pos.y / 6.0 + 0.5) - 0.5) * 6.0;
+	float bevel = smoothstep(0.0, 0.045 + fwidth(pos.y), seam);
+	vec3 wood = mix(dark_wood, light_wood, 0.15 + grain * 0.55 + offset * 0.2 + rings * 0.09);
+	wood *= (0.62 + 0.38 * bevel) * mix(0.55, 1.0, smoothstep(0.0, 0.85, edge));
 
+	// Kemiringan gelombang dalam koordinat dunia, agar pantulan langit
+	// dan kilau matahari mengikuti kamera saat pemain memutar papan.
+	float t = TIME * 0.85;
+	vec2 flow = mix(vec2(1.0, 0.0), vec2(0.0, 1.0), smoothstep(-1.2, 1.2, ew.x - ns.x));
+	vec2 q = pos - flow * t * 0.38;
+	vec2 slope = wave(q, vec2(2.7, 1.5), t, 0.08)
+		+ wave(q, vec2(-3.2, 5.7), t * 1.4, 0.06)
+		+ wave(q, vec2(9.3, 4.1), t * 2.2, 0.04)
+		+ wave(q, vec2(5.6, -14.2), t * 2.7, 0.025);
 	float shore = min(radius > 0.0 ? length(pos) - radius : box(pos, island), -edge);
-	// Riak memanjang yang hanyut searah arus: ke x+ dan ke z+.
-	float along = texture(paper, vec2(pos.x * 0.085 - TIME * 0.075, ew.y * 0.24)).r;
-	float down = texture(paper, vec2(pos.y * 0.085 - TIME * 0.075, ns.y * 0.24 + 0.5)).r;
-	float ripple = (mix(along, down, smoothstep(-1.2, 1.2, ew.x - ns.x)) - 0.5) * 1.6;
-	float depth = shore + ripple * 0.68;
-	vec3 sea = mix(vec3(0.38, 0.80, 0.73), vec3(0.09, 0.42, 0.47), smoothstep(0.1, 2.15, depth));
-	sea += ripple * 0.22;
-	// Pantulan mengikuti arah matahari 122 derajat di bidang XZ.
-	float sunward = smoothstep(0.55, 0.99, dot(pos, vec2(0.848, -0.53)) / max(length(pos), 0.1));
-	vec3 gold = radius > 0.0 ? vec3(1.0, 0.64, 0.28) : vec3(1.0, 0.81, 0.49);
-	sea += gold * sunward * (0.08 + 0.55 * smoothstep(0.28, 0.59, ripple));
-	sea += smoothstep(0.33, 0.55, ripple) * 0.18;
-	sea = mix(vec3(1.0, 0.96, 0.82), sea, smoothstep(0.06, 0.38, depth));
-	sea *= mix(0.67, 1.0, smoothstep(0.0, 0.62, shore));
-	ALBEDO = mix(sea, wood, smoothstep(-0.04, 0.04, edge));
+	float depth = shore + 0.24 * (noise2d(q * 3.0) - 0.5);
+	vec3 sea = mix(shallow_water, deep_water, smoothstep(0.0, 1.65, depth));
+	float foam = 1.0 - smoothstep(0.02, 0.17, depth);
+	sea = mix(sea, vec3(0.82, 0.88, 0.83), 0.7 * foam);
+
+	float land = smoothstep(-0.04, 0.04, edge);
+	vec2 tilt = mix(slope, vec2(0.0, rings * 0.018), land);
+	NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(-tilt.x, 1.0, -tilt.y));
+	ALBEDO = mix(sea, wood, land);
+	ROUGHNESS = mix(0.14 + foam * 0.32, 0.48 + 0.22 * grain, land);
+	SPECULAR = mix(0.32, 0.45, land);
 }

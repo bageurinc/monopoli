@@ -22,6 +22,10 @@ vec3 swing(vec3 p, float hip, float a) {
 }
 
 void vertex() {
+	// MeshKit menyimpan warna sRGB. Pertahankan alpha sebagai penanda animasi.
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThanEqual(COLOR.rgb, vec3(0.04045)));
+	}
 	if (grow < 1.0) {
 		float time = fract(CUSTOM0.w) / 0.99;
 		float t = clamp((grow - floor(CUSTOM0.w) / 255.0) / time, 0.0, 1.0);
@@ -76,7 +80,6 @@ void vertex() {
 }
 
 void fragment() {
-	// Perender Compatibility menghitung cahaya langsung di ruang sRGB.
 	vec3 c = COLOR.rgb;
 	float light = dot(c, vec3(0.3, 0.6, 0.1));
 	c = mix(c, vec3(0.92, 0.81, 0.63) * mix(0.72, 1.05, light), blank * 0.55) * tint.rgb;
