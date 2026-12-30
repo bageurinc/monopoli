@@ -222,7 +222,7 @@ func _build_environment() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.45 if forward else 0.16
 	env.glow_hdr_threshold = 1.1
-	# Kamera ortografis berjarak 75 unit. Kabut tipis menjaga tulisan terbaca.
+	# Kamera berjarak 75 unit, jadi kabut biasa di web memucatkan seluruh papan.
 	if forward:
 		env.ssao_enabled = true
 		env.ssao_radius = 0.52
@@ -231,10 +231,6 @@ func _build_environment() -> void:
 		env.volumetric_fog_length = 125.0
 		env.volumetric_fog_density = 0.0012
 		env.volumetric_fog_albedo = Color("ffcfad")
-	else:
-		env.fog_enabled = true
-		env.fog_light_color = Color("ffcca8")
-		env.fog_density = 0.001
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
