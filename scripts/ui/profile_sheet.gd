@@ -7,6 +7,7 @@ const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", 
 const PAGES := {
 	"profile": ["Profil dan statistik", "user"],
 	"talent": ["Talent", "zap"],
+	"skin": ["Skin dadu", "dices"],
 	"missions": ["Misi harian", "gift"],
 	"history": ["Riwayat", "history"],
 }
@@ -36,6 +37,7 @@ func _load() -> void:
 		"profile": _profile(d)
 		"history": _history(d)
 		"talent": _talents(d.get("talent", 0), d.get("progress", {}))
+		"skin": _skins(d.get("progress", {}).get("level", 1))
 		"missions":
 			if d.has("progress"):
 				_missions(d.progress)
@@ -48,7 +50,10 @@ func _guest() -> void:
 	if _page == "talent":
 		_talents(account.guest_talent, {})
 		return
+	if _page == "skin":
+		_skins(1)
 	var notes := {
+		"skin": "Masuk dengan Google untuk membuka skin lewat level.",
 		"profile": "Main sebagai tamu. Masuk dengan Google untuk menyimpan level, XP dan statistik permainan.",
 		"missions": "Selesaikan laga online berpoin untuk mendapatkan XP. Misi berganti setiap pukul 00.00 WIB.",
 		"history": "Masuk untuk melihat 20 pertandingan online terakhirmu.",
@@ -142,6 +147,32 @@ func _talents(talent: int, progress: Dictionary) -> void:
 		var badge := "Ahli" if n >= 20 else "Terampil" if n >= 5 else "Pemula"
 		var goal := "%d laga" % n if n >= 20 else "%d/%d laga" % [n, 20 if n >= 5 else 5]
 		body.add_child(Ui.label("%s · %s · %s · %d menang" % [RintisGame.TALENTS[i], badge, goal, progress.talentWins[i]], 32, Ui.INK, 600, true))
+
+
+func _skins(level: int) -> void:
+	body.add_child(Ui.label("Hanya mengubah tampilan, peluang angkanya tetap sama. Berlaku untuk lemparan pemain di perangkat ini saat main lokal. Main online masih memakai kayu klasik.", 31, Ui.INK_SOFT, 500, true))
+	for id: String in Models.SKINS:
+		var need: int = Models.SKINS[id][1]
+		var used := account.skin == id
+		var row := Ui.row(24)
+		row.add_child(Ui.skin_preview(id))
+		var info := Ui.col(12)
+		info.size_flags_horizontal = SIZE_EXPAND_FILL
+		info.size_flags_vertical = SIZE_SHRINK_CENTER
+		info.add_child(Ui.label(Models.SKINS[id][0], 40, Ui.INK, 700))
+		var pick := Ui.button("Dipakai" if used else "Pakai" if level >= need else "Level %d" % need, func() -> void:
+			account.set_skin(id)
+			clear()
+			_skins(level), "primary" if used else "white", "check" if used else "" if level >= need else "lock", 34)
+		pick.disabled = used or level < need
+		# Keadaan dipakai dan syarat level harus tetap terbaca.
+		for part in ["font_disabled_color", "icon_disabled_color"]:
+			pick.add_theme_color_override(part, Ui.INK)
+		info.add_child(pick)
+		row.add_child(info)
+		var panel := Ui.panel(Ui.SAND, 32, 18)
+		panel.add_child(row)
+		body.add_child(panel)
 
 
 func _save_talent(id: int) -> void:

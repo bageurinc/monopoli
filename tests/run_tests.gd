@@ -847,17 +847,32 @@ func test_talent_limits() -> void:
 
 
 ## Muka v harus benar-benar menghadap atas dan berlubang v titik.
-func test_die_model() -> void:
-	var die := Models.die()
-	for v in range(1, 7):
-		var up := Models.die_basis(v)
-		var pips := {}
-		for s in range(1, die.get_surface_count()):
-			var a := die.surface_get_arrays(s)
-			for p: Vector3 in a[Mesh.ARRAY_VERTEX]:
-				var q := up * p
-				# Hanya dasar lubang, karena titik muka 1 lebih lebar.
-				if q.y > 0.38 and q.y < 0.45 and maxf(absf(q.x), absf(q.z)) < 0.36:
-					pips[Vector2i(roundi(q.x / 0.22), roundi(q.z / 0.22))] = true
-		eq(pips.size(), v, "titik dadu %d" % v)
-	check(is_equal_approx(Models.dice_cup().get_aabb().end.y, 1.72), "tinggi mulut gelas")
+func test_die_models() -> void:
+	for skin: String in Models.SKINS:
+		var die := Models.die(skin)
+		for v in range(1, 7):
+			var up := Models.die_basis(v)
+			var pips := {}
+			for s in range(1, die.get_surface_count()):
+				var a := die.surface_get_arrays(s)
+				for p: Vector3 in a[Mesh.ARRAY_VERTEX]:
+					var q := up * p
+					# Hanya dasar lubang, karena titik muka 1 lebih lebar.
+					if q.y > 0.38 and q.y < 0.45 and maxf(absf(q.x), absf(q.z)) < 0.3:
+						pips[Vector2i(roundi(q.x / 0.22), roundi(q.z / 0.22))] = true
+			eq(pips.size(), v, "titik dadu %s %d" % [skin, v])
+		check(is_equal_approx(Models.dice_cup(skin).get_aabb().end.y, 1.72), "tinggi mulut gelas " + skin)
+
+
+func test_skin_saved() -> void:
+	var a := Account.new()
+	a.restore({"id": "x", "name": "Ani"})
+	eq(a.skin, "kayu", "simpanan lama tanpa skin")
+	a.skin = "batik"
+	var b := Account.new()
+	b.restore(JSON.parse_string(JSON.stringify(a.to_dict())))
+	eq([b.id, b.display_name, b.skin], ["x", "Ani", "batik"], "akun setelah muat")
+	b.restore({"id": "x", "skin": "hilang"})
+	eq(b.skin, "kayu", "skin tak dikenal")
+	a.free()
+	b.free()

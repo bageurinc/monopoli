@@ -1,0 +1,10 @@
+# Gelas bambu: dua ruas, ikatan rotan, dan sepasang daun. Mulut tetap di z=1.72.
+# sculta eval --profile visual --out cup_bambu.glb cup_bambu.sculta
+_inner = revolve([(0, 0.2), (0.5, 0.2), (0.55, 0.26), (0.62, 1.8), (0, 1.8)], segs=36) | mat("isi", color=(0.93, 0.85, 0.62))
+_rattan = union([torus(0.672, 0.036, segs=36, rings=6) | move(0, 0, z) for z in [1.36, 1.42, 1.48]]) | mat("rotan", color=(0.55, 0.31, 0.16))
+_leaf_a = sphere(1, segs=12, rings=6) | scale(0.13, 0.035, 0.29) | rot(0, 38, 0) | move(0.17, -0.71, 1.27) | mat("daun", color=(0.25, 0.5, 0.2))
+_leaf_b = sphere(1, segs=12, rings=6) | scale(0.11, 0.035, 0.24) | rot(0, -48, 0) | move(-0.14, -0.715, 1.24) | mat("daun", color=(0.36, 0.62, 0.24))
+cup_bambu = revolve([(0, 0), (0.6, 0), (0.64, 0.04), (0.635, 0.44), (0.655, 0.48), (0.68, 0.52), (0.655, 0.56), (0.64, 0.6), (0.645, 0.98), (0.665, 1.02), (0.69, 1.06), (0.665, 1.1), (0.65, 1.14), (0.67, 1.66), (0.68, 1.72), (0, 1.72)], segs=36)
+  | mat("bambu", color=(0.5, 0.56, 0.2))
+  | cut(_inner) | add(_rattan) | add(_leaf_a) | add(_leaf_b)
+  | smooth(40)

@@ -225,6 +225,8 @@ func _play_online() -> void:
 	var s := GameScreen.new()
 	s.online = room
 	s.main = self
+	# Skin belum dikirim antar pemain, jadi semua melihat dadu yang sama.
+	world.skin = "kayu"
 	s.board = world
 	s.exit_pressed.connect(func() -> void:
 		room.leave()
@@ -246,6 +248,7 @@ func play(g: RintisGame) -> void:
 	var s := GameScreen.new()
 	s.game = g
 	s.main = self
+	world.skin = account.skin
 	s.board = world
 	s.exit_pressed.connect(show_menu)
 	s.replay_pressed.connect(show_setup.bind(g))

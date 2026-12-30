@@ -1,0 +1,16 @@
+# Dadu batik: nila dengan titik dan sudut emas. Susunan angka sama dengan die_kayu.sculta.
+# sculta eval --profile visual --out die_batik.glb die_batik.sculta
+_pip = sphere(0.1, segs=12) | mat("pip", color=(0.96, 0.76, 0.3))
+_one = sphere(0.16, segs=16) | mat("one", color=(0.96, 0.76, 0.3))
+_s = 0.22
+_h = 0.53
+_caps = union([sphere(0.13, segs=12, rings=8) | move(x * 0.38, y * 0.38, z * 0.38) for x in [-1, 1] for y in [-1, 1] for z in [-1, 1]]) | mat("emas", color=(0.918, 0.694, 0.235))
+die_batik = box(1, 1, 1) | bevel(all, 0.13, segs=4) | mat("ivory", color=(0.13, 0.17, 0.33))
+  | cut(_one, at=[(0, 0, 0.57)])
+  | cut(_pip, at=[(-_s, -_h, _s), (_s, -_h, -_s)])
+  | cut(_pip, at=[(_h, -_s, -_s), (_h, 0, 0), (_h, _s, _s)])
+  | cut(_pip, at=[(-_h, -_s, -_s), (-_h, _s, -_s), (-_h, -_s, _s), (-_h, _s, _s)])
+  | cut(_pip, at=[(-_s, _h, -_s), (_s, _h, -_s), (0, _h, 0), (-_s, _h, _s), (_s, _h, _s)])
+  | cut(_pip, at=[(-_s, -_s, -_h), (_s, -_s, -_h), (-_s, 0, -_h), (_s, 0, -_h), (-_s, _s, -_h), (_s, _s, -_h)])
+  | add(_caps)
+  | smooth(35)

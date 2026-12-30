@@ -4,6 +4,10 @@ extends SceneTree
 class TestAccount extends Account:
 	var talent := 0
 	var offline := false
+	var level := 2
+
+	func _store() -> void:
+		pass  # Jangan menyentuh simpanan pemain.
 
 	func fetch(_path: String, body: Variant = null) -> Dictionary:
 		await get_tree().process_frame
@@ -13,7 +17,7 @@ class TestAccount extends Account:
 			talent = body.talent
 			return {"status": 200}
 		return {"status": 200, "name": "Ani", "total": null, "month": null, "history": [],
-			"talent": talent, "progress": {"level": 2, "xp": 135, "next": 200, "title": "Perintis",
+			"talent": talent, "progress": {"level": level, "xp": 135, "next": 200, "title": "Perintis",
 			"modes": {"cepat": {"games": 25, "wins": 9}}, "talentWins": [2, 0, 7], "mastery": [5, 0, 20], "missions": [{"name": "Main", "count": 1, "target": 1, "reward": 15}]}}
 
 
@@ -29,6 +33,11 @@ func _press(parent: Node, text: String, index := 0) -> void:
 				return
 			index -= 1
 	assert(false, "Tidak ada tombol " + text)
+
+
+## Tulisan dan keadaan terkunci tiap tombol skin.
+func _skin_buttons(view: ProfileSheet) -> Array:
+	return view.body.find_children("*", "Button", true, false).map(func(b: Button) -> Array: return [b.text, b.disabled])
 
 
 func _run() -> void:
@@ -87,6 +96,15 @@ func _run() -> void:
 				await create_timer(0.3).timeout
 				assert(account.talent == 2)
 				assert(view.body.get_child(0).text.ends_with("Tabungan I"))
+			"skin":
+				assert(_skin_buttons(view) == [["Dipakai", true], ["Level 5", true], ["Level 10", true]])
+				account.level = 5
+				view._load()
+				await create_timer(0.1).timeout
+				_press(view, "Pakai")
+				await process_frame
+				assert(account.skin == "bambu")
+				assert(_skin_buttons(view) == [["Pakai", false], ["Dipakai", true], ["Level 10", true]])
 		view.close()
 		await process_frame
 		assert(menu.visible)
@@ -98,5 +116,9 @@ func _run() -> void:
 	root.add_child(guest)
 	_press(guest, "II · 2 × 6", 2)
 	assert(account.guest_talent == 5 and account.talent == 2)
-	print("Uji beranda, profil, misi harian, riwayat dan pilihan talent lolos")
+	account.skin = "kayu"  # Seperti setelah sign_out.
+	var locked := ProfileSheet.new(account, "skin")
+	root.add_child(locked)
+	assert(_skin_buttons(locked).slice(1, 3) == [["Level 5", true], ["Level 10", true]])
+	print("Uji beranda, profil, misi harian, riwayat, pilihan talent dan skin lolos")
 	quit()

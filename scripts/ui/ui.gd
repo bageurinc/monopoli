@@ -259,6 +259,38 @@ static func batik(height := 28.0, cloth := CORAL, thread := Color("f3dcae")) -> 
 
 ## Pratinjau mini diorama 3D landmark khas kota untuk ditampilkan di kartu.
 static func landmark_preview(tile_name: String, color: Color, size := Vector2(176, 144), royal := false) -> Control:
+	var pivot := Node3D.new()
+	var plinth := MeshInstance3D.new()
+	plinth.mesh = Models.plinth(color.lightened(0.12))
+	pivot.add_child(plinth)
+	var key := [tile_name, royal]
+	if not _landmarks.has(key):
+		_landmarks[key] = preload("res://scripts/world/royal.gd").landmark(tile_name) if royal else Models.landmark(tile_name)
+	var lm := MeshInstance3D.new()
+	lm.mesh = _landmarks[key]
+	lm.position.y = 0.16
+	pivot.add_child(lm)
+	return _diorama(pivot, color, size)
+
+
+## Gelas dan sepasang dadu dari satu skin.
+static func skin_preview(skin: String) -> Control:
+	var pivot := Node3D.new()
+	var cup := MeshInstance3D.new()
+	cup.mesh = Models.dice_cup(skin)
+	cup.position = Vector3(-0.35, 0, -0.35)
+	pivot.add_child(cup)
+	for k in 2:
+		var d := MeshInstance3D.new()
+		d.mesh = Models.die(skin)
+		d.basis = (Basis(Vector3.UP, 0.4 - k) * Models.die_basis([1, 5][k])).scaled(Vector3.ONE * 0.6)
+		d.position = Vector3(0.05 + k * 0.75, 0.3, 0.85 - k * 0.65)
+		pivot.add_child(d)
+	return _diorama(pivot, BLUE, Vector2(300, 230))
+
+
+## Panggung 3D kecil yang memutar isinya.
+static func _diorama(pivot: Node3D, color: Color, size: Vector2) -> Control:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = size
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -291,18 +323,7 @@ static func landmark_preview(tile_name: String, color: Color, size := Vector2(17
 	sun.light_color = Color("ffd9ad")
 	sun.light_energy = 0.85
 	vp.add_child(sun)
-	var pivot := Node3D.new()
 	vp.add_child(pivot)
-	var plinth := MeshInstance3D.new()
-	plinth.mesh = Models.plinth(color.lightened(0.12))
-	pivot.add_child(plinth)
-	var key := [tile_name, royal]
-	if not _landmarks.has(key):
-		_landmarks[key] = preload("res://scripts/world/royal.gd").landmark(tile_name) if royal else Models.landmark(tile_name)
-	var lm := MeshInstance3D.new()
-	lm.mesh = _landmarks[key]
-	lm.position.y = 0.16
-	pivot.add_child(lm)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = 3.3

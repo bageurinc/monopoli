@@ -13,6 +13,14 @@ const GLASS := Color("86bfc9")
 const LEAF := Color("6f9f45")
 const PURPLE := Color("8a5da6")
 
+## Skin dadu dan gelas: nama dan level pembuka. Modelnya die_*.glb dan cup_*.glb.
+const SKINS := {
+	"kayu": ["Kayu klasik", 1],
+	"bambu": ["Bambu", 5],
+	"batik": ["Batik emas", 10],
+}
+static var _sculpted_cache := {}
+
 
 ## Landmark khas tiap petak menurut namanya, muat di lahan sekitar 1,9 x 1,7.
 static func landmark(tile_name: String) -> ArrayMesh:
@@ -741,23 +749,26 @@ static func walker(shirt: Color) -> ArrayMesh:
 
 
 ## Dadu: angka berlawanan berjumlah 7. Atas 1, depan 2, kanan 3.
-static func die() -> ArrayMesh:
-	return _sculpted(preload("res://assets/models/die.glb"))
+static func die(skin := "kayu") -> ArrayMesh:
+	return _sculpted("res://assets/models/die_%s.glb" % skin)
 
 
-## Gelas kocok dadu bergaya kayu dengan cincin kuningan.
-static func dice_cup() -> ArrayMesh:
-	return _sculpted(preload("res://assets/models/dice_cup.glb"))
+## Gelas kocok; mulutnya setinggi 1,72 di semua skin.
+static func dice_cup(skin := "kayu") -> ArrayMesh:
+	return _sculpted("res://assets/models/cup_%s.glb" % skin)
 
 
 ## Model Sculta berisi satu mesh; tiap warnanya memakai bahan kertas yang sama.
-static func _sculpted(scene: PackedScene) -> ArrayMesh:
-	var root := scene.instantiate()
+static func _sculpted(path: String) -> ArrayMesh:
+	if _sculpted_cache.has(path):
+		return _sculpted_cache[path]
+	var root := (load(path) as PackedScene).instantiate()
 	var source := root.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var m := source.mesh.duplicate() as ArrayMesh
 	root.free()
 	for i in m.get_surface_count():
 		m.surface_set_material(i, MeshKit.material((m.surface_get_material(i) as BaseMaterial3D).albedo_color))
+	_sculpted_cache[path] = m
 	return m
 
 

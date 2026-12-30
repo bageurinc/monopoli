@@ -1,0 +1,12 @@
+# Gelas batik emas: motif kawung timbul melingkari badan. Mulut tetap di z=1.72.
+# sculta eval --profile visual --out cup_batik.glb cup_batik.sculta
+def _r(z) = 0.62 + 0.103 * (z - 0.16)
+def _petal(a, dy, dz, tilt, z) = sphere(1, segs=6, rings=3) | scale(0.035, 0.052, 0.105) | rot(tilt, 0, 0) | move(0, dy, dz) | rot(0, 5.9, 0) | move(_r(z), 0, z) | rot(0, 0, a)
+_motif = union([_petal(36 * i + 18 * j, s * 0.082, t * 0.082, 0 - 45 * s * t, 0.5 + 0.36 * j) for i in range(10) for j in range(3) for s in [-1, 1] for t in [-1, 1]]) | mat("emas", color=(0.918, 0.694, 0.235))
+_inner = revolve([(0, 0.18), (0.5, 0.18), (0.56, 0.22), (0.68, 1.66), (0.7, 1.8), (0, 1.8)], segs=40) | mat("isi", color=(0.6, 0.2, 0.15))
+_ring_low = torus(0.645, 0.055, segs=40, rings=8) | move(0, 0, 0.2) | mat("emas", color=(0.918, 0.694, 0.235))
+_ring_top = torus(0.765, 0.05, segs=40, rings=8) | move(0, 0, 1.54) | mat("emas", color=(0.918, 0.694, 0.235))
+cup_batik = revolve([(0, 0), (0.52, 0), (0.58, 0.04), (0.62, 0.16), (0.76, 1.52), (0.78, 1.66), (0.76, 1.72), (0, 1.72)], segs=40)
+  | mat("nila", color=(0.13, 0.17, 0.33))
+  | cut(_inner) | add(_motif) | add(_ring_low) | add(_ring_top)
+  | smooth(65)

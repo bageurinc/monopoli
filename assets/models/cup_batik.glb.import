@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://qwbdxx2ga842"
-path="res://.godot/imported/dice_cup.glb-35c09ab7cf9a8158e27cedfdcef6d5a5.scn"
+uid="uid://dsn5hfmo3mbwg"
+path="res://.godot/imported/cup_batik.glb-250b678f218250502d1cd4dcf7d9c231.scn"
 
 [deps]
 
-source_file="res://assets/models/dice_cup.glb"
-dest_files=["res://.godot/imported/dice_cup.glb-35c09ab7cf9a8158e27cedfdcef6d5a5.scn"]
+source_file="res://assets/models/cup_batik.glb"
+dest_files=["res://.godot/imported/cup_batik.glb-250b678f218250502d1cd4dcf7d9c231.scn"]
 
 [params]
 

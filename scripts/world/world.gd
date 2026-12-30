@@ -84,6 +84,13 @@ var _tiles_root: Node3D
 var _flags: Array[MeshInstance3D] = []
 var _dice: Array[MeshInstance3D] = []
 var _cup: MeshInstance3D
+## Skin lemparan pemain di perangkat ini; bot selalu memakai kayu.
+var skin := "kayu":
+	set(value):
+		skin = value
+		# Dimuat sekarang supaya lemparan pertama tidak tersendat.
+		Models.die(skin)
+		Models.dice_cup(skin)
 var _ring: MeshInstance3D
 var _pointer: Node3D
 ## Petak tujuan bidak yang sedang bergerak, -1 bila tidak ada.
@@ -1227,6 +1234,10 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 	var broken := d2 <= 0
 	var count := 1 if broken else 2
 	var ds := _die_size()
+	var look := "kayu" if game.players[p].bot else skin
+	_cup.mesh = Models.dice_cup(look)
+	for d in _dice:
+		d.mesh = Models.die(look)
 	var i := token_tile[p]
 	var side := Basis(Vector3.UP, side_yaw(i))
 	var mid := tile_pos(i) + side * Vector3(0.0, 0, 2.35)
@@ -1274,7 +1285,7 @@ func roll_dice(p: int, d1: int, d2: int, time: float, power := 0.5) -> void:
 		, 0.0, 1.0, maxf(0.16, time * 0.24))
 	exit_tw.tween_callback(func() -> void: _cup.visible = false)
 	if broken:
-		_scraps(mouth, Color("f0ebe2"))
+		_scraps(mouth, (_dice[0].mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("tint"))
 	# Fase 3: dadu meluncur dari mulut gelas dan memantul ke papan.
 	var roll_time := time * lerpf(0.65, 1.2, power)
 	var land := lerpf(0.55, 0.38, power)

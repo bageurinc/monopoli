@@ -1,8 +1,8 @@
 # Gelas kocok. Mulut di z=1.72 dipakai World.roll_dice.
-# sculta eval --profile visual --out dice_cup.glb dice_cup.sculta
+# sculta eval --profile visual --out cup_kayu.glb cup_kayu.sculta
 _ring_low = torus(0.655, 0.05, segs=36, rings=8) | move(0, 0, 0.24) | mat("gold", color=(0.918, 0.694, 0.235))
 _ring_top = torus(0.765, 0.05, segs=36, rings=8) | move(0, 0, 1.56) | mat("gold", color=(0.918, 0.694, 0.235))
-dice_cup = revolve([(0, 0), (0.52, 0), (0.58, 0.04), (0.62, 0.16), (0.76, 1.52), (0.78, 1.66), (0.76, 1.72), (0.71, 1.72), (0.68, 1.66), (0.56, 0.22), (0.5, 0.18), (0, 0.18)], segs=36)
+cup_kayu = revolve([(0, 0), (0.52, 0), (0.58, 0.04), (0.62, 0.16), (0.76, 1.52), (0.78, 1.66), (0.76, 1.72), (0.71, 1.72), (0.68, 1.66), (0.56, 0.22), (0.5, 0.18), (0, 0.18)], segs=36)
   | mat("wood", color=(0.612, 0.388, 0.212))
   | add(_ring_low) | add(_ring_top)
   | smooth(40)

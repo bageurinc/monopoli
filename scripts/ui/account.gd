@@ -13,6 +13,8 @@ const PATH := "user://account.json"
 var id := ""
 var display_name := ""
 var guest_talent := 0
+## Skin dadu di perangkat ini, lihat Models.SKINS.
+var skin := "kayu"
 var _signed_in_callback: JavaScriptObject
 var _token_callback: JavaScriptObject
 
@@ -26,8 +28,25 @@ func _ready() -> void:
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 	if d is Dictionary:
-		id = str(d.get("id", ""))
-		display_name = str(d.get("name", ""))
+		restore(d)
+
+
+func restore(d: Dictionary) -> void:
+	id = str(d.get("id", ""))
+	display_name = str(d.get("name", ""))
+	var saved := str(d.get("skin", ""))
+	skin = saved if Models.SKINS.has(saved) else "kayu"
+
+
+func to_dict() -> Dictionary:
+	return {"id": id, "name": display_name, "skin": skin}
+
+
+func _store() -> void:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(to_dict()))
+		f.close()
 
 
 static func available() -> bool:
@@ -50,17 +69,20 @@ func sign_out() -> void:
 		auth.signOut(_config())
 	id = ""
 	display_name = ""
+	skin = "kayu"
 	DirAccess.remove_absolute(PATH)
 	changed.emit()
 
 
 func set_display_name(text: String) -> void:
 	display_name = text
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"id": id, "name": display_name}))
-		f.close()
+	_store()
 	name_changed.emit()
+
+
+func set_skin(value: String) -> void:
+	skin = value
+	_store()
 
 
 ## Token login untuk server. "" bila belum masuk atau sesinya sudah habis.
@@ -101,6 +123,8 @@ func _config() -> String:
 
 
 func _on_signed_in(args: Array) -> void:
+	if id != str(args[0]):
+		skin = "kayu"
 	id = str(args[0])
 	set_display_name(str(args[1]).left(12))
 	changed.emit()

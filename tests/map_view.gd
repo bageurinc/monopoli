@@ -63,6 +63,7 @@ func _run() -> void:
 			if world.token_tile[0] != 0 or world.previewing:
 				errors += 1
 			errors += await _check_dest(world, game)
+			errors += await _check_skin(world, game)
 			world.show_menu()
 	errors += _check_fleet(World.ISLAND + Vector2.ONE * World.WATER / 2)
 	errors += _check_fleet(Vector2.ONE * (World.SHORE + World.WATER / 2))
@@ -93,6 +94,22 @@ func _check_dest(world: World, game: RintisGame) -> int:
 				await process_frame
 			if world.token_tile[0] != dest:
 				errors += 1
+	return errors
+
+
+## Skin hanya untuk lemparan pemain; bot memakai kayu, juga saat satu dadu pecah.
+func _check_skin(world: World, game: RintisGame) -> int:
+	var errors := 0
+	world.skin = "batik"
+	for bot: bool in [false, true]:
+		game.players[0].bot = bot
+		await world.roll_dice(0, 3, 0 if bot else 5, 0.2)
+		var look := "kayu" if bot else "batik"
+		if world._cup.mesh != Models.dice_cup(look) or world._dice[0].mesh != Models.die(look):
+			printerr("Skin lemparan salah, bot %s" % bot)
+			errors += 1
+	game.players[0].bot = false
+	world.skin = "kayu"
 	return errors
 
 
