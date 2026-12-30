@@ -1,6 +1,6 @@
 class_name Models
 extends RefCounted
-## Semua model game, dibuat dari bentuk dasar. Depan bangunan menghadap +z (jalan).
+## Model game dari bentuk dasar, kecuali dadu dan gelasnya (assets/models). Depan bangunan menghadap +z (jalan).
 
 const WHITE := Color("f7eedd")
 const STONE := Color("cfc8ba")
@@ -742,50 +742,23 @@ static func walker(shirt: Color) -> ArrayMesh:
 
 ## Dadu: angka berlawanan berjumlah 7. Atas 1, depan 2, kanan 3.
 static func die() -> ArrayMesh:
-	var k := MeshKit.new()
-	const H := 0.5
-	const B := 0.4
-	var faces := [Vector3.UP, Vector3.BACK, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN]
-	for f in 6:
-		var n: Vector3 = faces[f]
-		var u := Vector3.RIGHT if absf(n.x) < 0.5 else Vector3.UP
-		var w := n.cross(u)
-		k.poly([n * H + (u + w) * B, n * H + (u - w) * B, n * H - (u + w) * B, n * H + (w - u) * B], Color.WHITE, Vector3.ZERO)
-		for pip: Vector2 in DiceIcon.PIPS[f + 1]:
-			var c := n * (H + 0.004) + (u * pip.x + w * pip.y) * 0.22
-			var ring := []
-			for j in 9:
-				ring.append(c + (u * cos(TAU * j / 9) + w * sin(TAU * j / 9)) * (0.13 if f == 0 else 0.085))
-			k.poly(ring, RED if f == 0 else Color("4a3527"), Vector3.ZERO)
-	# Tepi dan sudut yang ditumpulkan.
-	for a in 3:
-		for s in [-1.0, 1.0]:
-			for t in [-1.0, 1.0]:
-				var e := Vector3.ZERO
-				e[a] = 1
-				var p := Vector3.ZERO
-				p[(a + 1) % 3] = s
-				var q := Vector3.ZERO
-				q[(a + 2) % 3] = t
-				k.poly([p * H + q * B + e * B, p * H + q * B - e * B, p * B + q * H - e * B, p * B + q * H + e * B], Color("f0ebe2"), Vector3.ZERO)
-	for x in [-1.0, 1.0]:
-		for y in [-1.0, 1.0]:
-			for z in [-1.0, 1.0]:
-				k.poly([Vector3(x * H, y * B, z * B), Vector3(x * B, y * H, z * B), Vector3(x * B, y * B, z * H)], Color("e6dfd2"), Vector3.ZERO)
-	return k.mesh()
+	return _sculpted(preload("res://assets/models/die.glb"))
 
 
 ## Gelas kocok dadu bergaya kayu dengan cincin kuningan.
 static func dice_cup() -> ArrayMesh:
-	var k := MeshKit.new()
-	k.lathe(Vector3.ZERO, [
-		Vector2(0.0, 0.0), Vector2(0.56, 0.0), Vector2(0.62, 0.16),
-		Vector2(0.76, 1.52), Vector2(0.82, 1.72), Vector2(0.7, 1.72),
-		Vector2(0.56, 0.2), Vector2(0.0, 0.2),
-	], 14, Color("9c6336"))
-	k.cyl(Vector3(0, 0.18, 0), 0.65, 0.1, GOLD, 14)
-	k.cyl(Vector3(0, 1.54, 0), 0.81, 0.11, GOLD, 14)
-	return k.mesh()
+	return _sculpted(preload("res://assets/models/dice_cup.glb"))
+
+
+## Model Sculta berisi satu mesh; tiap warnanya memakai bahan kertas yang sama.
+static func _sculpted(scene: PackedScene) -> ArrayMesh:
+	var root := scene.instantiate()
+	var source := root.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var m := source.mesh.duplicate() as ArrayMesh
+	root.free()
+	for i in m.get_surface_count():
+		m.surface_set_material(i, MeshKit.material((m.surface_get_material(i) as BaseMaterial3D).albedo_color))
+	return m
 
 
 ## Orientasi agar angka v menghadap ke atas.

@@ -1,0 +1,14 @@
+# Dadu: atas 1, depan 2, kanan 3, dan sisi berlawanan berjumlah 7 (lihat Models.die_basis).
+# sculta eval --profile visual --out die.glb die.sculta
+_pip = sphere(0.1, segs=12) | mat("pip", color=(0.29, 0.208, 0.153))
+_one = sphere(0.16, segs=16) | mat("one", color=(0.812, 0.341, 0.251))
+_s = 0.22
+_h = 0.53
+die = box(1, 1, 1) | bevel(all, 0.13, segs=4) | mat("ivory", color=(0.98, 0.96, 0.92))
+  | cut(_one, at=[(0, 0, 0.57)])
+  | cut(_pip, at=[(-_s, -_h, _s), (_s, -_h, -_s)])
+  | cut(_pip, at=[(_h, -_s, -_s), (_h, 0, 0), (_h, _s, _s)])
+  | cut(_pip, at=[(-_h, -_s, -_s), (-_h, _s, -_s), (-_h, -_s, _s), (-_h, _s, _s)])
+  | cut(_pip, at=[(-_s, _h, -_s), (_s, _h, -_s), (0, _h, 0), (-_s, _h, _s), (_s, _h, _s)])
+  | cut(_pip, at=[(-_s, -_s, -_h), (_s, -_s, -_h), (-_s, 0, -_h), (_s, 0, -_h), (-_s, _s, -_h), (_s, _s, -_h)])
+  | smooth(35)

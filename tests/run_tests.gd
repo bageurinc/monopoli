@@ -844,3 +844,20 @@ func test_talent_limits() -> void:
 	land_on(rent, 1)
 	eq(rent.players[1].cash - owner_cash, rent.rent(1), "pemilik tetap menerima penuh")
 	eq(rent.players[0].cash, tenant_cash, "Proteksi paling banyak sebesar sewa")
+
+
+## Muka v harus benar-benar menghadap atas dan berlubang v titik.
+func test_die_model() -> void:
+	var die := Models.die()
+	for v in range(1, 7):
+		var up := Models.die_basis(v)
+		var pips := {}
+		for s in range(1, die.get_surface_count()):
+			var a := die.surface_get_arrays(s)
+			for p: Vector3 in a[Mesh.ARRAY_VERTEX]:
+				var q := up * p
+				# Hanya dasar lubang, karena titik muka 1 lebih lebar.
+				if q.y > 0.38 and q.y < 0.45 and maxf(absf(q.x), absf(q.z)) < 0.36:
+					pips[Vector2i(roundi(q.x / 0.22), roundi(q.z / 0.22))] = true
+		eq(pips.size(), v, "titik dadu %d" % v)
+	check(is_equal_approx(Models.dice_cup().get_aabb().end.y, 1.72), "tinggi mulut gelas")
