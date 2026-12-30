@@ -1,0 +1,18 @@
+# Roket alun-alun, tinggi 0.7 sampai 5.97 di atas panggung. Digerakkan utuh oleh World._animate_center.
+# sculta eval --profile visual --out roket_rintis.glb roket_rintis.sculta
+_red = (0.784, 0.333, 0.239)
+_gold = (0.918, 0.694, 0.235)
+_nozzle = revolve([(0, 0.98), (0.44, 0.98), (0.36, 1.32), (0, 1.32)], segs=24) | mat("gold", color=_gold)
+_skirt = revolve([(0, 1.22), (0.56, 1.22), (0.63, 1.28), (0.82, 1.78), (0.95, 2.4), (0, 2.4)], segs=32) | mat("teal", color=(0.149, 0.588, 0.584))
+_nose = revolve([(0, 4.62), (0.58, 4.62), (0.5, 4.95), (0.38, 5.3), (0.23, 5.65), (0.1, 5.88), (0, 5.97)], segs=32) | mat("red", color=_red)
+_band = revolve([(0, 2.2), (0.96, 2.2), (1.01, 2.25), (1.01, 2.45), (0.96, 2.5), (0, 2.5)], segs=32) | mat("gold", color=_gold)
+_collar = torus(0.57, 0.05, segs=32, rings=6) | move(0, 0, 4.64) | mat("gold", color=_gold)
+_fin = extrude2d([(0.45, 1.5), (1.05, 1.3), (1.38, 0.7), (1.62, 0.7), (1.64, 1.45), (1.4, 2.25), (0.9, 3.05), (0.45, 3.05)], -0.1, 0.1, plane="xz") | bevel(sharp, 0.035) | mat("red", color=_red)
+_ring = torus(0.28, 0.07, segs=18, rings=6) | rot(0, 90, 0) | move(0.92, 0, 3.3) | mat("gold", color=_gold)
+_glass = sphere(0.27, segs=12) | scale(0.4, 1, 1) | move(0.9, 0, 3.3) | mat("glass", color=(0.525, 0.749, 0.788))
+roket_rintis = revolve([(0, 2.3), (0.95, 2.3), (0.97, 2.8), (0.94, 3.3), (0.86, 3.8), (0.73, 4.25), (0.56, 4.7), (0, 4.7)], segs=32) | mat("white", color=(0.984, 0.965, 0.925))
+  | add(_nozzle) | add(_skirt) | add(_nose) | add(_band) | add(_collar)
+  | add([_fin | rot(0, 0, 45 + 90 * i) for i in range(4)])
+  | add([_ring | rot(0, 0, 90 * i) for i in range(4)])
+  | add([_glass | rot(0, 0, 90 * i) for i in range(4)])
+  | smooth(40)

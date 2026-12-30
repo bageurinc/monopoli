@@ -885,6 +885,13 @@ func test_tile_models() -> void:
 			check(absf(low - 0.08) < 0.001, id + " tinggi muka")
 
 
+## Garis luar pulau harus sama dengan yang dipakai air dan perahu.
+func test_island_model() -> void:
+	var box := Models.scenery("pulau_modern").get_aabb()
+	check(absf(box.end.x - World.ISLAND.x) < 0.001 and absf(box.end.z - World.ISLAND.y) < 0.001, "ukuran pulau")
+	check(absf(box.end.y) < 0.001, "tinggi bibir pulau")
+
+
 ## Aturan di docs/model-sculta.md yang bisa diperiksa mesin.
 func test_sculta_files() -> void:
 	const DIR := "res://assets/models/"

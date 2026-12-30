@@ -286,11 +286,11 @@ func _build_scenery() -> void:
 	k.coarse = true
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
-	# Pulau: badan tebal, trotoar, lalu pita batik di tepinya.
-	k.box(Vector3(0, -1.4, 0), Vector3(ISLAND.x * 2, 1.32, ISLAND.y * 2), Color("b59f7c"), Color("78a05b"))
+	# Badan pulau, lalu pita batik di dalam bibirnya yang selebar 0,14.
+	_model("pulau_modern")
 	for side in [-1.0, 1.0]:
-		_batik(Vector3(0, -0.05, side * (ISLAND.y - 0.3)), Vector2(ISLAND.x * 2, 0.6))
-		_batik(Vector3(side * (ISLAND.x - 0.3), -0.05, 0), Vector2(0.6, ISLAND.y * 2 - 1.2))
+		_batik(Vector3(0, -0.05, side * (ISLAND.y - 0.44)), Vector2(ISLAND.x * 2 - 0.28, 0.6))
+		_batik(Vector3(side * (ISLAND.x - 0.44), -0.05, 0), Vector2(0.6, ISLAND.y * 2 - 1.48))
 	# Empat tanjung di luar jalur petak. Sisakan ruang untuk ikon sudut.
 	for x in [-1, 1]:
 		for z in [-1, 1]:
@@ -316,6 +316,13 @@ func _build_scenery() -> void:
 	var fleet := Fleet.new(ISLAND + Vector2.ONE * WATER / 2)
 	fleet.position.y = -1.1
 	_scenery.add_child(fleet)
+
+
+func _model(id: String) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Models.scenery(id)
+	_scenery.add_child(m)
+	return m
 
 
 ## Pita batik kawung mendatar.
@@ -491,25 +498,8 @@ func _build_center() -> void:
 		k.at(Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * 3.25, -a * TAU / 8)
 		k.box(Vector3(0, 0.05, 0), Vector3(0.35, 0.08, 0.9), Color("c8553d"))
 	k.home()
-	# Panggung dan roket.
-	k.cyl(Vector3.ZERO, 1.9, 0.45, Color("cfc8ba"), 16)
-	k.cyl(Vector3(0, 0.45, 0), 1.45, 0.3, Color("fbf6ec"), 16)
-	var rk := MeshKit.new()
-	rk.lathe(Vector3(0, 1.25, 0), [Vector2(0, 0), Vector2(0.62, 0), Vector2(0.95, 1.2)], 20, Color("269695"))
-	rk.lathe(Vector3(0, 2.45, 0), [Vector2(0.95, 0), Vector2(0.85, 1.4), Vector2(0.45, 2.4)], 20, Color("fbf6ec"))
-	rk.lathe(Vector3(0, 4.7, 0), [Vector2(0.52, 0), Vector2(0.3, 0.75), Vector2(0, 1.25)], 14, Color("c8553d"))
-	rk.cyl(Vector3(0, 2.2, 0), 0.99, 0.3, Color("e9a23b"), 14)
-	for a in 4:
-		rk.at(Vector3.ZERO, a * PI / 2 + PI / 4)
-		rk.box(Vector3(0, 0.7, 1.15), Vector3(0.2, 1.7, 0.9), Color("c8553d"))
-		rk.hip(Vector3(0, 2.4, 0.9), Vector3(0.2, 0.7, 0.5), Color("c8553d"), 0.2)
-		rk.home()
-		rk.at(Vector3.ZERO, a * PI / 2)
-		rk.dome(Vector3(0, 3.1, 0.78), 0.36, Color("e9a23b"), 1.0, true, 9)
-		rk.dome(Vector3(0, 3.16, 0.88), 0.3, Color("86bfc9"), 1.0, true, 9)
-	rk.home()
-	_rocket = rk.node()
-	_scenery.add_child(_rocket)
+	_model("panggung_rintis")
+	_rocket = _model("roket_rintis")
 	# Uap di kaki roket dipisah ke MultiMesh supaya bisa bergulung dan naik.
 	var puff_kit := MeshKit.new()
 	puff_kit.dome(Vector3.ZERO, 1.0, Color("fffdf8"), 0.8, true, 8)

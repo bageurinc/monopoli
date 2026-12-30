@@ -1,0 +1,10 @@
+# Badan pulau peta modern 23.8 x 32.6 (World.ISLAND x 2). Rumput di z=-0.08, bibir di z=0, air di z=-1.1.
+# sculta eval --profile visual --out pulau_modern.glb pulau_modern.sculta
+_sand = (0.878, 0.769, 0.584)
+_grass = box(23.52, 32.32, 0.5, z0=-0.08) | mat("grass", color=(0.471, 0.627, 0.357))
+_lip = box(23.8, 32.6, 0.32, z0=-0.32) | bevel(vertical, 0.12, segs=3) | bevel(top_rim, 0.05, segs=2) | mat("sand", color=_sand)
+_wall = box(23.44, 32.24, 0.8, z0=-1) | bevel(vertical, 0.12, segs=3) | mat("soil", color=(0.71, 0.624, 0.486))
+_belt = box(23.58, 32.38, 0.1, z0=-0.64) | bevel(vertical, 0.12, segs=3) | mat("sand", color=_sand)
+pulau_modern = box(23.8, 32.6, 0.55, z0=-1.4) | bevel(vertical, 0.12, segs=3) | bevel(top_rim, 0.1, segs=2) | mat("rock", color=(0.545, 0.443, 0.322))
+  | add(_wall) | add(_belt) | add(_lip) | cut(_grass)
+  | smooth(35)

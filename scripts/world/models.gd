@@ -1,6 +1,6 @@
 class_name Models
 extends RefCounted
-## Model game dari bentuk dasar, kecuali dadu, gelas, dan petaknya (assets/models). Depan bangunan menghadap +z (jalan).
+## Model game dari bentuk dasar, kecuali yang ada di assets/models. Depan bangunan menghadap +z (jalan).
 
 const WHITE := Color("f7eedd")
 const STONE := Color("cfc8ba")
@@ -765,6 +765,11 @@ static func dice_cup(skin := "kayu") -> ArrayMesh:
 ## Petak satu peta; permukaan "muka" diwarnai World._paint.
 static func tile(skin: String, map_id: String) -> ArrayMesh:
 	return _sculpted("res://assets/models/petak_%s_%s.glb" % [skin, map_id])
+
+
+## Benda diam di sekitar petak: pulau, panggung, dan roket.
+static func scenery(id: String) -> ArrayMesh:
+	return _sculpted("res://assets/models/%s.glb" % id)
 
 
 ## Model Sculta berisi satu mesh; tiap warnanya memakai bahan kertas yang sama.

@@ -1,0 +1,7 @@
+# Panggung roket: jari-jari 1.9, tinggi 0.75, alas di z=0.
+# sculta eval --profile visual --out panggung_rintis.glb panggung_rintis.sculta
+_top = revolve([(0, 0.4), (1.45, 0.4), (1.45, 0.69), (1.39, 0.75), (0, 0.75)], segs=40) | mat("cream", color=(0.984, 0.965, 0.925))
+_trim = torus(1.68, 0.05, segs=40, rings=8) | move(0, 0, 0.45) | mat("gold", color=(0.918, 0.694, 0.235))
+panggung_rintis = revolve([(0, 0), (1.9, 0), (1.9, 0.14), (1.82, 0.2), (1.82, 0.38), (1.75, 0.45), (0, 0.45)], segs=40) | mat("stone", color=(0.812, 0.784, 0.729))
+  | add(_top) | add(_trim)
+  | smooth(35)
