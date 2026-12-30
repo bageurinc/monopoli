@@ -158,6 +158,7 @@ func show_setup(previous: RintisGame = null) -> void:
 			s.mode[slot] = "bot" if player.bot else "human"
 			s.names[slot] = player.name
 			s.chars[slot] = player.char
+			s.talents[slot] = player.get("talent", 0)
 		world.show_menu(previous.board)
 	elif account.signed_in():
 		s.names[0] = account.display_name

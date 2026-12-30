@@ -73,7 +73,7 @@ var end_reason := ""
 var events: Array[Dictionary] = []
 
 
-## setup: [{name, bot, token, char}], urutan main diacak dengan sumber acak yang sama.
+## setup: [{name, bot, token, char, talent}], urutan main diacak dengan sumber acak yang sama.
 func start(setup: Array, p_round_limit := 0, p_seed := "", p_mode := Board.CLASSIC, p_map := Board.MODERN, p_frequency := 2, p_missions := true) -> void:
 	assert(p_map in Board.MAP_NAMES)
 	board = Board.of(p_mode, p_map)
@@ -86,6 +86,7 @@ func start(setup: Array, p_round_limit := 0, p_seed := "", p_mode := Board.CLASS
 		players.append({
 			"name": setup[idx].name, "bot": setup[idx].bot, "token": setup[idx].get("token", idx),
 			"char": setup[idx].get("char", idx),
+			"talent": setup[idx].get("talent", 0), "uses": 0,
 			"cash": (QUICK_START_CASH if quick() else START_CASH) + SEAT_BONUS * players.size(), "pos": 0, "server": -1, "hand": [], "out": false,
 		})
 	# Transportasi hanya ada di Klasik.
@@ -496,7 +497,9 @@ func _skip_broke_bidders() -> void:
 func _build(i: int, card := "") -> bool:
 	if build_block_reason(current, i, card) != "":
 		return false
-	_cash(current, -1, build_cost(current, i, card))
+	var cost := build_cost(current, i, card)
+	_cash(current, -1, cost)
+	_talent(current, 2, cost)
 	tiles[i].level += 1
 	built_this_turn.append(i)
 	_emit({"t": "build", "p": current, "tile": i, "level": tiles[i].level})
@@ -717,6 +720,25 @@ func _continue() -> void:
 		phase = Phase.MANAGE
 
 
+## Setiap pasangan terdiri dari cabang tunggal dan bertahap.
+const TALENTS := ["Proteksi", "Tabungan", "Kontraktor"]
+
+
+static func talent_name(id: int) -> String:
+	return TALENTS[id >> 1] + (" II" if id % 2 else " I")
+
+
+func _talent(p: int, branch: int, amount: int) -> void:
+	var pl := players[p]
+	var id: int = pl.get("talent", -1)
+	if id < 0 or id >> 1 != branch or amount <= 0 or pl.uses >= 1 + id % 2:
+		return
+	var reward := mini(amount, 6 if id % 2 else 10)
+	pl.uses += 1
+	_cash(-1, p, reward)
+	_log("%s · %s +%s" % [pl.name, talent_name(id), currency(reward)])
+
+
 func _move_by(p: int, steps: int) -> void:
 	var from: int = players[p].pos
 	players[p].pos = posmod(from + steps, Board.SIZE)
@@ -724,6 +746,7 @@ func _move_by(p: int, steps: int) -> void:
 	if steps > 0 and from + steps >= Board.SIZE:
 		var bonus := Board.percent(start_bonus(), perk(p, "start"))
 		_cash(-1, p, bonus)
+		_talent(p, 1, bonus)
 		_log("%s melewati Mulai, dapat %s" % [players[p].name, currency(bonus)])
 		if players[p].loan > 0:
 			_pay_loan(p, mini(players[p].loan, INSTALLMENT))
@@ -750,6 +773,7 @@ func _land() -> void:
 				if due > 0 and not _protect(current, "rent"):
 					if players[current].get("quest", {}).get("id") == "safe":
 						players[current].quest.paid = true
+					_talent(current, 0, due)
 					_owe(current, o, due, "Sewa %s" % def.name)
 				takeover = i if quick() else -1
 		Board.Kind.FEE:

@@ -1396,6 +1396,9 @@ func open_assets(target := -1) -> void:
 	var pl := game.players[p]
 	var s := Sheet.new("Aset %s" % pl.name, Ui.char_icon(pl.char, game.board.royal), Ui.PLAYER_COLORS[pl.token])
 	s.body.add_child(Ui.label("Kekayaan %s. Uang tunai %s. Sisa pinjaman %s. Kartu tersimpan: %d/%d." % [game.currency(game.net_worth(p)), game.currency(pl.cash), game.currency(pl.loan), pl.hand.size(), Board.HAND_LIMIT], 34, Ui.INK_SOFT, 600, true))
+	if pl.has("talent"):
+		var id := int(pl.talent)
+		s.body.add_child(Ui.label("%s · Terpakai %d/%d" % [RintisGame.talent_name(id), pl.uses, 1 + id % 2], 34, Ui.INK, 700))
 	if game.quick():
 		s.body.add_child(Ui.character_row(pl.char, Ui.PLAYER_COLORS[pl.token], true, game.board.royal))
 	var any := false
@@ -1576,7 +1579,7 @@ func _show_results() -> void:
 		var gained := Ui.centered(Ui.label("", 36, Ui.INK, 700, true))
 		var show_points := func() -> void:
 			gained.visible = online.points >= 0
-			gained.text = "+%d poin peringkat" % online.points if online.points > 0 else "Tersimpan di riwayatmu, tanpa poin peringkat"
+			gained.text = "+%d poin peringkat · XP dan misi diperbarui di Profil" % online.points if online.points > 0 else "Tersimpan di riwayatmu, tanpa poin peringkat"
 		online.points_arrived.connect(show_points)
 		show_points.call()
 		s.body.add_child(gained)

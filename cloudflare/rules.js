@@ -7,6 +7,8 @@ import board from './board.json' with { type: 'json' };
 export const BOARD = board;
 export const SIZE = board.boards.klasik.length;
 export const MODES = Object.keys(board.boards);
+export const TALENTS = ['Proteksi', 'Tabungan', 'Kontraktor'];
+export const validTalent = (id) => Number.isInteger(id) && id >= 0 && id < TALENTS.length * 2;
 export const CHARACTERS = board.characters.length;
 export const Phase = { ROLL: 0, BUY: 1, AUCTION: 2, DEBT: 3, MANAGE: 4, TRADE: 5, OVER: 6, TAKEOVER: 7 };
 const { CITY, NET, CARD, FEE, HACKED } = board.kind;
@@ -84,6 +86,7 @@ export class Game {
 		for (const idx of g.rng.shuffled(setup.length)) {
 			g.players.push({
 				name: setup[idx].name, bot: setup[idx].bot, token: setup[idx].token ?? idx, char: setup[idx].char ?? idx,
+				talent: setup[idx].talent ?? 0, uses: 0,
 				cash: (g.quick() ? QUICK_START_CASH : START_CASH) + SEAT_BONUS * g.players.length, pos: 0, server: -1, hand: [], out: false,
 			});
 		}
@@ -479,7 +482,9 @@ export class Game {
 
 	build(i, card) {
 		if (!this.canBuild(this.current, i, card)) return false;
-		this.cash(this.current, -1, this.buildCost(this.current, i, card));
+		const cost = this.buildCost(this.current, i, card);
+		this.cash(this.current, -1, cost);
+		this.grantTalent(this.current, 2, cost);
 		this.tiles[i].level += 1;
 		this.built_this_turn.push(i);
 		const { level } = this.tiles[i];
@@ -668,6 +673,16 @@ export class Game {
 		else this.phase = this.can_reroll ? Phase.ROLL : Phase.MANAGE;
 	}
 
+	grantTalent(p, branch, amount) {
+		const pl = this.players[p];
+		const id = pl.talent;
+		if (!validTalent(id) || (id >> 1) !== branch || amount <= 0 || pl.uses >= 1 + id % 2) return;
+		const reward = Math.min(amount, id % 2 ? 6 : 10);
+		pl.uses++;
+		this.cash(-1, p, reward);
+		this.log(`${pl.name} · ${TALENTS[branch]} ${id % 2 ? 'II' : 'I'} +${money(reward, this.map_id)}`);
+	}
+
 	moveBy(p, steps) {
 		const from = this.players[p].pos;
 		this.players[p].pos = mod(from + steps, SIZE);
@@ -675,6 +690,7 @@ export class Game {
 		if (steps > 0 && from + steps >= SIZE) {
 			const bonus = percent(this.quick() ? board.quick_start_bonus : board.start_bonus, this.perk(p, 'start'));
 			this.cash(-1, p, bonus);
+			this.grantTalent(p, 1, bonus);
 			this.log(`${this.players[p].name} melewati Mulai, dapat ${money(bonus, this.map_id)}`);
 			if (this.players[p].loan > 0) this.payLoan(p, Math.min(this.players[p].loan, board.installment));
 		}
@@ -703,6 +719,7 @@ export class Game {
 					const due = this.toll(cur, i);
 					if (due > 0 && !this.protect(cur, 'rent')) {
 						if (this.players[cur].quest?.id === 'safe') this.players[cur].quest.paid = true;
+						this.grantTalent(cur, 0, due);
 						this.owe(cur, o, due, `Sewa ${def.name}`);
 					}
 					this.takeover = this.quick() ? i : -1;

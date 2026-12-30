@@ -30,12 +30,66 @@ func _load() -> void:
 	h.add_child(stat(str(total.wins), "Menang"))
 	h.add_child(stat("%d%%" % roundi(100.0 * total.wins / total.games) if total.games > 0 else "-", "Persen menang"))
 	body.add_child(h)
+	if d.has("progress"):
+		_progress(d.progress, d.talent)
 	body.add_child(Ui.label("Riwayat", 44, Ui.INK, 700))
 	if d.history.is_empty():
 		body.add_child(Ui.label("Belum ada permainan. Main online selagi masuk dengan Google, nanti hasilnya muncul di sini.", 33, Ui.INK_SOFT, 500, true))
 	for g: Dictionary in d.history:
 		body.add_child(_game_row(g))
 	body.add_child(Ui.button("Keluar dari akun", account.sign_out, "plain"))
+
+
+func _progress(progress: Dictionary, talent: int) -> void:
+	var panel := Ui.panel(Ui.SAND)
+	var col := Ui.col(12)
+	panel.add_child(col)
+	body.add_child(panel)
+	col.add_child(Ui.label("Lv. %d · %s" % [progress.level, progress.title], 44, Ui.INK, 800))
+	var left := "Level maksimum" if progress.next == null else "%d XP lagi untuk naik level" % (progress.next - progress.xp)
+	col.add_child(Ui.label("%d XP · %s" % [progress.xp, left], 32, Ui.INK_SOFT, 600, true))
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size.y = 26
+	bar.show_percentage = false
+	bar.value = 100 if progress.next == null else int(progress.xp) % 100
+	bar.add_theme_stylebox_override("background", Ui.box(Color.WHITE, 13))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.GREEN, 13))
+	col.add_child(bar)
+	col.add_child(Ui.label("Laga online berpoin memberi 20 XP, ditambah 10 XP jika menang. Level dan lencana tidak mengubah kekuatan.", 30, Ui.INK_SOFT, 500, true))
+	for mode in Board.MODES:
+		if progress.modes.has(mode):
+			var stats: Dictionary = progress.modes[mode]
+			col.add_child(Ui.label("%s · Menang %d dari %d laga berpoin" % [SetupScreen.MODE_TEXT[mode][0], stats.wins, stats.games], 31, Ui.INK, 600, true))
+	body.add_child(Ui.label("Misi harian", 42, Ui.INK, 700))
+	body.add_child(Ui.label("Hanya laga berpoin · Hadiah otomatis · Reset 00.00 WIB", 29, Ui.INK_SOFT, 500, true))
+	for m: Dictionary in progress.missions:
+		var done: bool = m.count >= m.target
+		var row := Ui.panel(Ui.MANGO if done else Ui.SAND, 24, 18)
+		var state := "Selesai" if done else "%d/%d" % [m.count, m.target]
+		row.add_child(Ui.label("%s · %s · +%d XP" % [m.name, state, m.reward], 31, Ui.INK, 600, true))
+		body.add_child(row)
+	body.add_child(Ui.label("Penguasaan talent", 42, Ui.INK, 700))
+	for i in RintisGame.TALENTS.size():
+		var n: int = progress.mastery[i]
+		var badge := "Ahli" if n >= 20 else "Terampil" if n >= 5 else "Pemula"
+		var goal := "%d laga" % n if n >= 20 else "%d/%d laga" % [n, 20 if n >= 5 else 5]
+		body.add_child(Ui.label("%s · %s · %s · %d menang" % [RintisGame.TALENTS[i], badge, goal, progress.talentWins[i]], 32, Ui.INK, 600, true))
+	body.add_child(Ui.button("Bawaan online · " + RintisGame.talent_name(talent), func() -> void:
+		add_child(SetupScreen.talent_sheet(talent, _save_talent)), "dark", "zap", 33))
+
+
+func _save_talent(id: int) -> void:
+	clear()
+	body.add_child(Ui.label("Menyimpan pilihan…", 32, Ui.INK))
+	var result := await account.fetch("/api/me", {"talent": id})
+	if not is_inside_tree():
+		return
+	if result.status == 200:
+		_load()
+	else:
+		clear()
+		body.add_child(Ui.label(result.get("error", "Talent belum tersimpan."), 32, Ui.INK, 500, true))
+		body.add_child(Ui.button("Kembali", _load))
 
 
 func _name_row(now: String) -> Control:
@@ -87,7 +141,10 @@ static func _game_row(g: Dictionary) -> Control:
 		if i != g.seat:
 			rivals.append(g.players[i].name)
 	c.add_child(Ui.label("Lawan " + ", ".join(rivals), 29, Ui.INK, 500, true))
-	c.add_child(Ui.label(Board.MAP_NAMES[map_id], 29, Ui.INK, 600))
+	var detail: String = Board.MAP_NAMES[map_id]
+	if me.get("talent") != null:
+		detail += " · " + RintisGame.talent_name(me.talent)
+	c.add_child(Ui.label(detail, 29, Ui.INK, 600, true))
 	c.add_child(Ui.label("%s, %s" % [SetupScreen.MODE_TEXT[g.mode][0], when(g.ended_at)], 27, Ui.INK_SOFT, 500))
 	var n := Ui.label("+%d" % g.points, 44, Ui.INK if g.points > 0 else Ui.INK_SOFT, 700)
 	n.size_flags_vertical = SIZE_SHRINK_CENTER

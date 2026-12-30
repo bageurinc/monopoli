@@ -39,10 +39,12 @@ jobs:
           godot --headless --path . --import
           godot --headless --path . -s tests/run_tests.gd
           godot --headless --path . -s tests/opening.gd
+          timeout 45 godot --headless --fixed-fps 60 -s tests/progress_view.gd
           godot --headless --path . -s tests/export_board.gd
           git diff --exit-code cloudflare/board.json
           godot --headless --path . -s tests/parity.gd
           node tests/parity.test.mjs
+          node tests/balance.mjs 1 > build/balance.json
           node tests/accounts.test.mjs
           mkdir -p build/web
           godot --headless --path . --export-release Web build/web/index.html

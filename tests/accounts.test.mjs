@@ -20,6 +20,7 @@ function openDb() {
 	const sql = new DatabaseSync(':memory:');
 	sql.exec(readFileSync(new URL('../cloudflare/migrations/0001_akun.sql', import.meta.url), 'utf8'));
 	sql.exec(readFileSync(new URL('../cloudflare/migrations/0002_peta.sql', import.meta.url), 'utf8'));
+	sql.exec(readFileSync(new URL('../cloudflare/migrations/0003_talent.sql', import.meta.url), 'utf8'));
 	const statement = (text, args = []) => ({
 		bind: (...values) => statement(text, values),
 		all: async () => ({ results: sql.prepare(text).all(...args) }),
@@ -86,6 +87,7 @@ async function points() {
 	assert.deepEqual(await play(['ani', null]), { ani: 0 }, 'tamu tidak memberi poin');
 	assert.deepEqual(await play(['-dodi', 'ani']), { dodi: 0, ani: 3 }, 'yang pergi tidak mendapat poin');
 	const tie = game(['evi', 'feri', 'gani'], at);
+	tie.players[0].talent = 3;
 	tie.map_id = 'kerajaan';
 	tie.players[2].place = 2;
 	assert.deepEqual(Object.fromEntries(await recordGame(env.DB, tie)), { evi: 20, feri: 6, gani: 6 }, 'seri');
@@ -98,12 +100,37 @@ async function points() {
 	assert.deepEqual(await play(['hana', 'iwan'], past), { hana: 10, iwan: 3 }, 'hari lain dihitung lagi');
 }
 
+async function progressionLimits() {
+	const midnight = Date.parse('2026-01-01T00:00:00+07:00');
+	for (const offset of [-1, 0]) await recordGame(env.DB, game(['reset', 'rival'], midnight + offset));
+	assert.equal((await api('/api/me', 'reset')).progress.xp, 130, 'bonus baru mulai tengah malam WIB');
+	for (let i = 1; i <= 80; i++) {
+		await recordGame(env.DB, game(['reset', 'rival'], midnight + i * 86400000));
+	}
+	const { progress, history } = await api('/api/me', 'reset');
+	assert.equal(history.length, 20);
+	assert.deepEqual([progress.level, progress.next, progress.xp], [50, null, 82 * 65]);
+}
+
 async function data() {
 	assert.equal((await api('/api/me')).status, 401);
 	assert.equal((await api('/api/lain', 'ani')).status, 404);
 	const fresh = await api('/api/me', 'baru');
 	assert.deepEqual([fresh.name, fresh.total, fresh.month, fresh.history], ['', null, null, []]);
+	assert.equal(fresh.progress.level, 1);
+	assert.equal(fresh.progress.xp, 0);
+	const evi = await api('/api/me', 'evi');
+	assert.equal(evi.progress.xp, 65);
+	assert.deepEqual(evi.progress.mastery, [0, 1, 0]);
+	assert.deepEqual(evi.progress.talentWins, [0, 1, 0]);
+	assert.deepEqual(evi.progress.modes.cepat, { games: 1, wins: 1 });
+	assert.equal((await api('/api/me', 'dodi')).progress.xp, 0);
+	const hana = await api('/api/me', 'hana');
+	assert.equal(hana.progress.xp, 6 * 30 + 60 + 65);
+	assert.equal(hana.progress.level, 4);
+	assert.equal(hana.progress.missions[0].count, 6);
 	const ani = await api('/api/me', 'ani');
+	assert.equal(ani.progress.xp, 85);
 	assert.equal(ani.name, 'Nama ani');
 	assert.deepEqual([ani.total.points, ani.total.games, ani.total.wins], [23, 3, 2]);
 	assert.equal(ani.history.length, 3);
@@ -114,6 +141,11 @@ async function data() {
 	assert.equal((await put('{"name":"  "}')).status, 400);
 	assert.equal((await put('bukan json')).status, 400);
 	assert.equal((await put('{"name":" Ani  yang sangat panjang"}')).name, 'Ani yang san');
+	assert.equal((await put('{"talent":6}')).status, 400);
+	assert.equal((await put('{"talent":1.5}')).status, 400);
+	assert.equal((await put('{"talent":5,"xp":999999}')).status, 200);
+	const saved = await api('/api/me', 'ani');
+	assert.deepEqual([saved.name, saved.talent, saved.progress.xp], ['Ani yang san', 5, 85]);
 	assert.equal(cleanName('a\u0000\u202eb'), 'a b');
 
 	const month = await api('/api/ranks?period=bulan', 'budi');
@@ -136,6 +168,9 @@ async function data() {
 async function online(base) {
 	const run = Date.now().toString(36);
 	const [ani, budi] = [`ani-${run}`, `budi-${run}`];
+	const http = base.replace(/^ws/, 'http');
+	const preset = await fetch(http + '/api/me', { method: 'PUT', headers: { authorization: `Bearer ${token(ani)}` }, body: '{"talent":3}' });
+	assert.equal(preset.status, 200);
 	const a = await new Client('Ani', base).open('new');
 	const b = await new Client('Budi', base).open(a.code);
 	const c = await new Client('Tamu', base).open(a.code);
@@ -143,6 +178,7 @@ async function online(base) {
 	c.send({ t: 'auth', token: token(ani, {}, { forged: true }) });
 	a.send({ t: 'auth', token: token(ani) });
 	await a.until(() => members()[0]);
+	assert.equal(a.room.seats[0].talent, 3);
 	c.send({ t: 'auth', token: token(ani) }); // akun yang sama di kursi lain ditolak
 	b.send({ t: 'auth', token: token(budi) });
 	await a.until(() => members()[1]);
@@ -164,10 +200,12 @@ async function online(base) {
 	await Promise.all(all.map((x) => x.until(() => x.points !== undefined)));
 	assert.equal(c.points, -1);
 	assert.deepEqual([a.points, b.points].sort(), [10, 3]);
-	const http = base.replace(/^ws/, 'http');
 	const get = async (path, uid) => (await fetch(http + path, { headers: { authorization: `Bearer ${token(uid)}` } })).json();
 	const me = await get('/api/me', ani);
 	assert.equal(me.month.points, a.points);
+	assert.equal(me.history[0].players[me.history[0].seat].talent, 3);
+	assert.deepEqual(me.progress.mastery, [0, 1, 0]);
+	assert.equal(me.progress.xp, me.history[0].place === 1 ? 65 : 35);
 	assert.equal(me.history[0].map_id, 'kerajaan');
 	assert.equal(me.history[0].players.length, 3);
 	assert.equal(me.history[0].players[me.history[0].seat].name, 'Ani');
@@ -184,6 +222,7 @@ async function online(base) {
 await login();
 await points();
 await data();
+await progressionLimits();
 if (process.argv[2]) await online(process.argv[2]);
 console.log('semua uji akun lolos');
 process.exit(0);

@@ -19,6 +19,7 @@ const MODE_TEXT := {
 
 var mode: Array[String] = ["human", "bot", "bot", "off"]
 var names: Array[String] = ["Pemain 1", "Pemain 2", "Pemain 3", "Pemain 4"]
+var talents: Array[int] = [0, 0, 0, 0]
 var chars: Array[int] = [0, 1, 2, 3]
 var game_mode := Board.QUICK
 var limit := 20
@@ -157,6 +158,34 @@ static func character_sheet(now: int, taken: Array[int], color: Color, with_perk
 	return s
 
 
+static func talent_sheet(now: int, pick: Callable) -> Sheet:
+	var s := Sheet.new("Pohon talent", "zap", Ui.MANGO)
+	s.body.add_child(Ui.label("Pilih satu sebelum mulai. Semua jalur terbuka sejak level 1. Bantuan bank otomatis, paling banyak senilai transaksi. Angka dalam juta atau emas.", 32, Ui.INK_SOFT, 500, true))
+	var triggers := ["Saat terkena sewa tanpa kartu pelindung", "Saat melewati Mulai", "Setelah membangun dengan biaya"]
+	for branch in RintisGame.TALENTS.size():
+		var box := Ui.panel(Ui.SAND, 28, 22)
+		var col := Ui.col(12)
+		box.add_child(col)
+		col.add_child(Ui.label(RintisGame.TALENTS[branch], 40, Ui.INK, 700))
+		col.add_child(Ui.label(triggers[branch], 31, Ui.INK_SOFT, 500, true))
+		var row := Ui.row(12)
+		for variant in 2:
+			var id := branch * 2 + variant
+			var label := "I · 1 × 10" if variant == 0 else "II · 2 × 6"
+			row.add_child(Ui.button(label, func() -> void:
+				s.close()
+				pick.call(id), "primary" if now == id else "white", "", 32))
+		col.add_child(row)
+		s.body.add_child(box)
+	return s
+
+
+func _pick_talent(i: int) -> void:
+	add_child(talent_sheet(talents[i], func(id: int) -> void:
+		talents[i] = id
+		_rebuild()))
+
+
 func _pick_character(i: int) -> void:
 	var taken: Array[int] = []
 	for k in 4:
@@ -195,6 +224,9 @@ func _player_row(i: int) -> Control:
 	if not off:
 		var perk: String = ": " + Characters.appearance(chars[i], map_id == Board.KINGDOM).text if game_mode == Board.QUICK else ""
 		info.add_child(Ui.label(Characters.appearance(chars[i], map_id == Board.KINGDOM).name + perk, 27, Ui.INK_SOFT, 500, true))
+		var talent_button := Ui.button(RintisGame.talent_name(talents[i]), _pick_talent.bind(i), "white", "zap", 29)
+		talent_button.custom_minimum_size.y = 76
+		info.add_child(talent_button)
 	var next: String = {"human": "bot", "bot": "off", "off": "human"}[mode[i]]
 	var b := Ui.button({"human": "Orang", "bot": "Bot", "off": "Tambah"}[mode[i]], func() -> void:
 		mode[i] = next
@@ -211,5 +243,5 @@ func _start() -> void:
 	for i in 4:
 		if mode[i] != "off":
 			var n := BOT_NAMES[i] if mode[i] == "bot" else names[i].strip_edges()
-			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i, "char": chars[i]})
+			setup.append({"name": n if n != "" else "Pemain %d" % (i + 1), "bot": mode[i] == "bot", "token": i, "char": chars[i], "talent": talents[i]})
 	start_pressed.emit(setup, limit, game_mode, map_id, frequency, missions)

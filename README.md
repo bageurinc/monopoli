@@ -11,7 +11,7 @@ Di **Main baru → Pilih peta**, pilih Nusantara Modern atau Kerajaan Nusantara.
 
 Kerajaan Nusantara memakai jalur melingkar dengan empat gerbang. Di mode Cepat, miliki semua kerajaan dalam satu wilayah tanpa menggadaikan satu pun (5, 7, 5 atau 7 kerajaan) untuk menang. Petak kartu dan pajak tidak diperlukan. Harga memakai emas dengan nilai transaksi yang sama seperti di peta modern. Miniatur terinspirasi oleh berbagai masa dan wilayah Nusantara.
 
-Untuk rilis kedua peta, terapkan migrasi D1 `0002_peta.sql` terlebih dahulu dan perbarui server serta klien bersama ke protokol 5 untuk misi pribadi, bank, dan lelang aset.
+Sebelum merilis, jalankan migrasi D1 sampai `0003_talent.sql` dan perbarui server serta klien bersama. Pilihan talent menggunakan protokol 5 dengan pesan lobi tambahan.
 
 ## Dua mode
 
@@ -50,6 +50,22 @@ Nilai berikut memakai juta rupiah di peta Modern dan emas di peta Kerajaan.
 - **Lelang aset** tersedia di kedua mode melalui Bank → Kelola dan lelang aset → pilih aset. Setiap pemain bisa mengadakan satu lelang per putaran untuk petak tanpa bangunan yang tidak digadai. Tawaran pertama minimal 10 di atas nilai gadai. Penjual tidak ikut menawar. Jika semua mundur, aset tetap menjadi milik penjual. Tagihan yang tertunda dilanjutkan setelah lelang.
 - **Kartu Pemulihan** memberi 150 secara langsung, maksimal sekali per pemain. Mulai putaran ke-3, pemain di peringkat terbawah yang tertinggal setidaknya 200 dari pemimpin punya peluang 25% pada awal gilirannya.
 - Jika jumlah maksimal dari dana, penjualan, gadai, bantuan, dan pinjaman masih tidak cukup, pemain bangkrut.
+
+## Talent, level, dan misi harian
+
+Pilih satu talent di pengaturan pemain lokal atau di lobi online. Di Profil, **Bawaan online** menyimpan pilihan untuk ruangan berikutnya. Proteksi I menjadi pilihan awal. Server mengunci pilihan saat permainan dimulai. Semua pilihan tersedia sejak level 1 di kedua peta dan mode, termasuk untuk tamu. Simpanan lama dilanjutkan tanpa menambahkan talent di tengah permainan.
+
+| Jalur | Pemicu bantuan bank |
+|---|---|
+| Proteksi | Terkena sewa yang tidak dibatalkan kartu. Pemilik tetap menagih sewa penuh. |
+| Tabungan | Mendapat bonus saat melewati Mulai. |
+| Kontraktor | Membayar pembangunan. Renovasi gratis tidak menghabiskan jatah. |
+
+Cabang I memberi hingga 10 sekali, cabang II hingga 6 masing-masing dua kali per permainan. Bantuan otomatis dibatasi nilai transaksi dalam jt atau emas. Buka Aset untuk melihat jatah yang terpakai. Angka bantuan tetap dan tidak dikalikan kemampuan karakter.
+
+Profil memakai hasil online berpoin yang sudah tersimpan di server, termasuk riwayat sebelum pembaruan. Satu laga memberi 20 XP dan kemenangan memberi tambahan 10 XP. Setiap 100 XP naik satu level hingga level 50. XP tetap tercatat setelah itu. Gelar berubah pada level 5, 10, 15, 20, 30, 40 dan 50. Setiap jalur talent naik dari Pemula ke Terampil setelah 5 laga berpoin dan Ahli setelah 20. Riwayat tanpa pilihan talent tidak menambah penguasaan. Gelar dan penguasaan tidak memengaruhi modal, dadu, hadiah atau batas penggunaan.
+
+Misi harian terpisah dari misi rahasia dalam pertandingan. Selesaikan satu laga berpoin (+15 XP), menang sekali (+20 XP), dan selesaikan tiga laga berpoin (+25 XP). Bonus otomatis dihitung satu kali per misi per tanggal WIB dari waktu laga berakhir. Buka kembali Profil untuk memperbarui angka. Bermain lokal, keluar sebelum selesai atau hanya melawan bot dan tamu tidak menghasilkan XP.
 
 ## Karakter
 
@@ -136,6 +152,36 @@ godot --headless --path . -s tests/opening.gd                      # uji suara p
 godot --headless --path . -s tests/simulate.gd -- 1500 4 20 "" cepat   # simulasi keadilan; pilihan lain ada di berkasnya
 godot --headless --path . --export-debug Android build/petak-rintis.apk
 ```
+
+## Simulasi keseimbangan
+
+Gunakan Node 24. Satu blok mencakup 432 permainan bot dengan kedua peta, mode Cepat 20 putaran dan Klasik 25 putaran, masing-masing untuk 2, 3 dan 4 pemain. Setiap posisi mencoba setiap pasangan karakter dan talent sekali per blok. Benih tetap membuat hasil bisa diulang. Nomor talent 0–5 berurutan dari Proteksi I, Proteksi II hingga Kontraktor II.
+
+```sh
+godot --headless --fixed-fps 60 -s tests/progress_view.gd
+mkdir -p build
+node tests/balance.mjs 100 > build/balance.json
+node tests/balance.mjs 144 --paired > build/paired.json
+```
+
+Laporan memuat frekuensi menang per urutan main, karakter, talent dan kombinasinya. Sasaran tiap kelompok adalah 1 dibagi jumlah pemain dengan toleransi 2 poin persentase. Interval Wilson 95% yang seluruhnya di luar sasaran ditandai `timpang`, seluruhnya di dalam `sesuai`, sisanya `belum pasti`. Tambahkan `--strict` setelah jumlah blok untuk keluar dengan status gagal bila ada tanda ketimpangan. Periksa kembali sinyal individual dengan sampel tambahan karena banyak kelompok diuji sekaligus. CI menjalankan satu blok sebagai uji fungsi simulator.
+
+Untuk mengisolasi pengaruh talent, `--paired` mengulang kondisi awal yang sama untuk tiap pilihan bot pertama. Pemain lain, karakter, urutan awal dan benih tetap. Angka 144 berarti 144 kondisi per peta, mode dan jumlah pemain. Dalam JSON, `gained` dan `lost` menghitung hasil menang yang berubah dibanding Proteksi I. Nilai `delta` adalah selisih proporsi menang keseluruhan dibanding Proteksi I.
+
+### Hasil awal enam pilihan talent
+
+Simulasi 100 blok (43.200 laga) dan uji berpasangan 144 kondisi per kelompok (10.368 laga) menghasilkan angka berikut. Kolom biasa memakai 21.600 penampilan tiap talent, termasuk semua jumlah pemain. Kolom berpasangan membandingkan bot yang sama pada 1.728 kondisi per pilihan.
+
+| Talent | Menang biasa | Menang berpasangan |
+|---|---:|---:|
+| Proteksi I | 7.206 | 634 |
+| Proteksi II | 7.157 | 631 |
+| Tabungan I | 7.191 | 639 |
+| Tabungan II | 7.259 | 637 |
+| Kontraktor I | 7.314 | 626 |
+| Kontraktor II | 7.073 | 622 |
+
+Selisih tertinggi dan terendah pada uji berpasangan sebesar 0,98 poin persentase. Dari 72 kelompok talent per peta, mode, dan jumlah pemain, 9 sesuai sasaran dan 63 belum pasti. Ada 14 sinyal lain yang perlu diperiksa lagi, yaitu 9 kombinasi karakter dan talent, 4 urutan main, dan 1 karakter. Pengacara menang 56,6% pada Cepat Modern dua pemain. Angka ini berasal dari bot dan belum membuktikan keseimbangan di setiap kelompok pemain manusia.
 
 ## Mode online
 

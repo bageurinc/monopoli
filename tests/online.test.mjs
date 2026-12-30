@@ -60,6 +60,10 @@ async function lobby(mode, map) {
 	a.send({ t: 'mode', mode: 'klasik' });
 	await a.until(() => a.room.mode === 'klasik' && a.room.limit === 15);
 	assert.deepEqual(a.room.seats.slice(0, 3).map((s) => s.char), [0, 1, 2]);
+	b.send({ t: 'talent', id: 5 });
+	b.send({ t: 'talent', id: -1 });
+	b.send({ t: 'talent', id: 6 });
+	b.send({ t: 'talent', id: '2' });
 	b.send({ t: 'char', char: 0 });
 	b.send({ t: 'char', char: 99 });
 	b.send({ t: 'char', char: 5 });
@@ -84,6 +88,8 @@ async function lobby(mode, map) {
 	assert.equal(a.game.state.map_id, map);
 	a.send({ t: 'map', map_id: map === 'modern' ? 'kerajaan' : 'modern' });
 	assert.equal(a.game.state.players.find((p) => p.token === 1).char, 5);
+	assert.equal(a.game.state.players.find((p) => p.token === 1).talent, 5);
+	b.send({ t: 'talent', id: 1 });
 	if (map === 'modern') {
 		const outsider = await client('E').open(a.code);
 		assert.equal(outsider.error.reason, 'started');
@@ -131,6 +137,7 @@ async function play(clients) {
 	const again = Game.start(state.players.map(() => ({ name: 'x', bot: false })), state.round_limit, state.seed, state.mode);
 	again.apply({ do: 'roll' });
 	assert.deepEqual([again.rolls[0].d1, again.rolls[0].d2], [state.rolls[0].d1, state.rolls[0].d2], 'lemparan pertama bisa dihitung ulang');
+	assert.equal(state.players.find((p) => p.token === 1).talent, 5);
 	for (const pl of state.players) assert.equal('quest' in pl, state.missions);
 	const games = clients.map((c, i) => c.inbox.slice(mark[i]).filter((m) => m.t === 'game' && m.events.length).map((m) => JSON.stringify([m.n, m.events, m.state], (key, value) => key === "quest" ? undefined : value)));
 	assert.deepEqual(games[1].slice(-50), games[0].slice(-50), 'semua pemain menerima hal yang sama');

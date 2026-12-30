@@ -77,6 +77,7 @@ func test_dice_fair_and_reproducible() -> void:
 
 func test_buy_and_rent() -> void:
 	var g := new_game()
+	g.players[1].talent = 2  # Tabungan tidak mengubah sewa.
 	land_on(g, 1)
 	eq(g.phase, RintisGame.Phase.BUY, "fase beli")
 	check(g.apply({"do": "buy"}), "beli")
@@ -134,7 +135,7 @@ func test_debt_and_bankruptcy() -> void:
 	g.tiles[31].owner = 1
 	g.tiles[31].level = 4
 	g.tiles[1].owner = 0
-	g.players[0].cash = g.rent(31) - 10
+	g.players[0].cash = g.rent(31) - 20  # Masih kurang 10 setelah Proteksi.
 	land_on(g, 31)
 	eq(g.phase, RintisGame.Phase.DEBT, "berutang")
 	check(not g.apply({"do": "settle"}), "belum cukup")
@@ -817,3 +818,29 @@ func test_royal_regions() -> void:
 		g.tiles[cities[0]].pawned = false
 		g._check_quick_win(0)
 		eq(g.end_reason, "Menguasai satu wilayah", "wilayah lengkap")
+
+
+func test_talent_limits() -> void:
+	for id in 6:
+		var g := new_game()
+		var pl := g.players[0]
+		eq(pl.talent, 0, "Proteksi bawaan")
+		pl.talent = id
+		var before: int = pl.cash
+		var branch := id >> 1
+		g._talent(0, (branch + 1) % 3, 100)
+		g._talent(0, branch, 0)
+		eq(pl.uses, 0, "tanpa transaksi yang sesuai")
+		g._talent(0, branch, 99)
+		var restored := RintisGame.from_dict(g.to_dict())
+		for i in 3:
+			restored._talent(0, branch, 99)
+		eq(restored.players[0].cash - before, 12 if id % 2 else 10, "batas hadiah setelah muat")
+		eq(restored.players[0].uses, 1 + id % 2, "batas pemakaian")
+	var rent := new_game()
+	rent.tiles[1].owner = 1
+	var owner_cash: int = rent.players[1].cash
+	var tenant_cash: int = rent.players[0].cash
+	land_on(rent, 1)
+	eq(rent.players[1].cash - owner_cash, rent.rent(1), "pemilik tetap menerima penuh")
+	eq(rent.players[0].cash, tenant_cash, "Proteksi paling banyak sebesar sewa")

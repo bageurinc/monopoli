@@ -1,6 +1,8 @@
 // Akun pemain: memeriksa login Google, lalu menyimpan riwayat dan poin di D1.
 // Hanya permainan online yang dicatat, karena hanya itu yang dihitung server.
 
+import { validTalent } from './rules.js';
+
 const KEYS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const WIN_POINTS = 10; // untuk tiap lawan yang dikalahkan
 const LOSE_POINTS = 3; // untuk tiap lawan yang mengalahkan atau seri
@@ -68,7 +70,7 @@ const dayOf = (at) => new Date(at + 7 * 60 * 60_000).toISOString().slice(0, 10);
 /**
  * Menyimpan satu permainan yang selesai dan mengembalikan poin tiap akun.
  * Aman diulang: permainan yang sudah tersimpan tidak dihitung dua kali.
- * game: {id, at, mode, map_id, limit, reason, players: [{name, bot, char, place, worth, out, uid, away}]}
+ * game: {id, at, mode, map_id, limit, reason, players: [{name, bot, char, talent, place, worth, out, uid, away}]}
  */
 export async function recordGame(db, game) {
 	const old = await db.prepare('SELECT uid, points FROM results WHERE game_id = ?').bind(game.id).all();
@@ -87,7 +89,7 @@ export async function recordGame(db, game) {
 			m.points += m.place < other.place ? WIN_POINTS : LOSE_POINTS;
 		}
 	}
-	const shown = game.players.map(({ name, bot, char, place, worth, out }) => ({ name, bot, char, place, worth, out }));
+	const shown = game.players.map(({ name, bot, char, talent, place, worth, out }) => ({ name, bot, char, talent, place, worth, out }));
 	const work = [db.prepare('INSERT INTO games (id, ended_at, mode, map_id, round_limit, reason, players) VALUES (?, ?, ?, ?, ?, ?, ?)')
 		.bind(game.id, game.at, game.mode, game.map_id ?? 'modern', game.limit, game.reason, JSON.stringify(shown))];
 	for (const m of members) {
@@ -117,7 +119,7 @@ export async function accounts(request, env, url) {
 		if (url.pathname !== '/api/me') return reply({ error: 'Tidak ditemukan' }, 404);
 		if (!uid) return reply({ error: 'Masuk dulu dengan Google.' }, 401);
 		if (request.method === 'GET') return reply(await profile(env.DB, uid));
-		if (request.method === 'PUT') return await rename(env.DB, uid, request);
+		if (request.method === 'PUT') return await updateProfile(env.DB, uid, request);
 		return reply({ error: 'Tidak didukung' }, 405);
 	} catch (err) {
 		console.error(err);
@@ -127,11 +129,18 @@ export async function accounts(request, env, url) {
 
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 
-async function rename(db, uid, request) {
+async function updateProfile(db, uid, request) {
 	const raw = await request.text();
 	let name = '';
 	try {
-		if (raw.length <= 1000) name = cleanName(JSON.parse(raw).name);
+		if (raw.length <= 1000) {
+			const data = JSON.parse(raw);
+			if (data?.talent !== undefined) {
+				if (!validTalent(data.talent)) return reply({ error: 'Talent tidak dikenal.' }, 400);
+				return saveTalent(db, uid, data.talent);
+			}
+			name = cleanName(data.name);
+		}
 	} catch {
 		// Nama kosong ditolak di bawah.
 	}
@@ -140,16 +149,71 @@ async function rename(db, uid, request) {
 	return reply({ name });
 }
 
+async function saveTalent(db, uid, talent) {
+	await db.prepare(`INSERT INTO talent_preferences (uid, talent) VALUES (?, ?)
+		ON CONFLICT DO UPDATE SET talent = excluded.talent`).bind(uid, talent).run();
+	return reply({ talent });
+}
+
+export const preference = (db, uid) => db.prepare('SELECT talent FROM talent_preferences WHERE uid = ?').bind(uid);
+
+// Seluruh hadiah diturunkan dari hasil unik yang berpoin, termasuk riwayat lama.
+// Hari mengikuti WIB. Membuka profil berkali-kali tidak menambah hadiah.
+function progression(rows, today) {
+	const daily = new Map();
+	const mastery = [0, 0, 0];
+	const talentWins = [0, 0, 0];
+	const modes = {};
+	for (const { day, mode, talent, games, wins } of rows) {
+		if (!daily.has(day)) daily.set(day, { games: 0, wins: 0 });
+		const stats = daily.get(day);
+		stats.games += games;
+		stats.wins += wins;
+		modes[mode] ??= { games: 0, wins: 0 };
+		modes[mode].games += games;
+		modes[mode].wins += wins;
+		if (validTalent(talent)) {
+			mastery[talent >> 1] += games;
+			talentWins[talent >> 1] += wins;
+		}
+	}
+	const missions = ({ games, wins }) => [
+		{ name: 'Selesaikan satu laga', count: games, target: 1, reward: 15 },
+		{ name: 'Raih kemenangan', count: wins, target: 1, reward: 20 },
+		{ name: 'Selesaikan tiga laga', count: games, target: 3, reward: 25 },
+	];
+	let xp = 0;
+	for (const stats of daily.values()) {
+		xp += stats.games * 20 + stats.wins * 10;
+		for (const m of missions(stats)) if (m.count >= m.target) xp += m.reward;
+	}
+	const level = Math.min(50, 1 + Math.floor(xp / 100));
+	const titles = [[50, 'Sultan Nusantara'], [40, 'Konglomerat'], [30, 'Investor'], [20, 'Direktur'],
+		[15, 'Saudagar'], [10, 'Pengusaha'], [5, 'Pedagang'], [1, 'Perintis']];
+	return {
+		xp, level, title: titles.find(([min]) => level >= min)[1], next: level === 50 ? null : level * 100,
+		modes, talentWins, day: today, missions: missions(daily.get(today) ?? { games: 0, wins: 0 }), mastery,
+	};
+}
+
 async function profile(db, uid) {
-	const month = dayOf(Date.now()).slice(0, 7);
-	const [player, total, now, history] = await db.batch([
+	const today = dayOf(Date.now());
+	const month = today.slice(0, 7);
+	const [player, total, now, history, stats, pref] = await db.batch([
 		db.prepare('SELECT name FROM players WHERE uid = ?').bind(uid),
 		score(db, ALL, uid),
 		score(db, month, uid),
 		db.prepare(`SELECT g.ended_at, g.mode, g.map_id, g.round_limit, g.reason, g.players, r.seat, r.place, r.points, r.away
 			FROM results r JOIN games g ON g.id = r.game_id WHERE r.uid = ? ORDER BY r.ended_at DESC LIMIT ?`).bind(uid, HISTORY),
+		db.prepare(`SELECT r.day, g.mode, json_extract(g.players, '$[' || r.seat || '].talent') AS talent,
+			COUNT(*) AS games, SUM(r.place = 1) AS wins
+			FROM results r JOIN games g ON g.id = r.game_id
+			WHERE r.uid = ? AND r.away = 0 AND r.points > 0 GROUP BY r.day, g.mode, talent`).bind(uid),
+		preference(db, uid),
 	]);
 	return {
+		progress: progression(stats.results, today),
+		talent: pref.results[0]?.talent ?? 0,
 		name: player.results[0]?.name ?? '',
 		total: total.results[0] ?? null,
 		month: now.results[0] ?? null,

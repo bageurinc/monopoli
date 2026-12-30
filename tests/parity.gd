@@ -18,7 +18,7 @@ func _init() -> void:
 		var g := RintisGame.new()
 		var setup := []
 		for i in n:
-			setup.append({"name": "P%d" % i, "bot": i > 0, "token": i, "char": (i * 5 + k) % Characters.LIST.size()})
+			setup.append({"name": "P%d" % i, "bot": i > 0, "token": i, "talent": (k + i) % 6, "char": (i * 5 + k) % Characters.LIST.size()})
 		var limit := [0, 15, 25][k % 3] as int
 		var mode := Board.MODES[k / 9 % 2]
 		var map_id := Board.KINGDOM if k / 18 % 2 else Board.MODERN

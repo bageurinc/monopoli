@@ -260,6 +260,7 @@ func _lobby() -> void:
 		count += int(seat != null)
 		_list.add_child(_seat_row(i, seat, host))
 	_list.add_child(Ui.button("Ganti karakter", _pick_character, "warm", "users"))
+	_list.add_child(Ui.button("Talent · " + RintisGame.talent_name(room.my_seat().get("talent", 0)), _pick_talent, "primary", "zap"))
 	var mode: String = room.room.mode
 	if host:
 		_list.add_child(SetupScreen.mode_row(mode, func(x: String) -> void: room.send({"t": "mode", "mode": x})))
@@ -286,6 +287,11 @@ func _lobby() -> void:
 	var go := Ui.button(text, room.send.bind({"t": "start"}), "primary", "play" if host else "", 44 if host else 34)
 	go.disabled = not host or count < 2 or not room.connected
 	_footer.add_child(go)
+
+
+func _pick_talent() -> void:
+	add_child(SetupScreen.talent_sheet(room.my_seat().get("talent", 0),
+		func(id: int) -> void: room.send({"t": "talent", "id": id})))
 
 
 func _pick_character() -> void:
@@ -316,6 +322,7 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 		return p
 	c.add_child(Ui.label(seat.name, 40, Ui.INK, 800))
 	var notes: Array[String] = [Characters.appearance(seat.char, map_id == Board.KINGDOM).name]
+	notes.append(RintisGame.talent_name(seat.get("talent", 0)))
 	if i == room.room.you:
 		notes.append("Kamu")
 	if seat.host:
@@ -327,7 +334,7 @@ func _seat_row(i: int, seat: Variant, host: bool) -> Control:
 	if room.room.mode == Board.QUICK and i == room.room.you:
 		c.add_child(Ui.label(Characters.appearance(seat.char, map_id == Board.KINGDOM).text, 28, Ui.INK_SOFT, 500, true))
 	if not notes.is_empty():
-		c.add_child(Ui.label(", ".join(notes), 28, Ui.INK_SOFT, 600))
+		c.add_child(Ui.label(", ".join(notes), 28, Ui.INK_SOFT, 600, true))
 	if host and i != room.room.you:
 		h.add_child(_side_button("", {"t": "remove", "slot": i}, "warm", "x"))
 	return p
