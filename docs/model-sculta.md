@@ -80,6 +80,10 @@ Cocokkan `bbox` dengan ukuran rencana. Perbaiki baris yang disebut galat; jangan
   - Mulut gelas tepat di `z=1.72`, jari-jari paling besar 0,82, dan alas di `z=0`.
   - Badan dadu kubus 1 x 1 x 1 yang berpusat di titik nol. Mulai dari `die_kayu.sculta` dan jangan mengubah letak titiknya.
   - Titik dadu kontras kuat dengan badannya. Skin tidak boleh memengaruhi peluang atau aturan.
+- Skin petak papan cukup menambah `petak_<nama>_modern`, `petak_<nama>_kerajaan`, dan satu baris di `Models.BOARD_SKINS`.
+  Mulai dari `petak_kayu_*.sculta`; hanya bentuk tepi dan warna bingkai yang boleh berubah. Ukuran wajibnya:
+  - Alas di `z=-0.08`, permukaan muka di `z=0.08`, dan bibir di `z=0.12`. Garis luar dan ukuran muka tetap.
+  - Bagian muka memakai `mat("muka", ...)`. Game mengganti warnanya sesuai pemilik; bingkai tidak pernah diwarnai.
 
 ## 6. Buktikan di Godot
 

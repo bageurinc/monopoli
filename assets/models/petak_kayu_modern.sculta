@@ -1,0 +1,7 @@
+# Petak peta modern 2,12 x 2,12. Bibir di z=0.12, muka di z=0.08; bagian "muka" diwarnai game.
+# sculta eval --profile visual --out petak_kayu_modern.glb petak_kayu_modern.sculta
+_muka = box(1.98, 1.98, 0.2, z0=0.08) | mat("muka", color=(0.957, 0.898, 0.784))
+petak_kayu_modern = box(2.12, 2.12, 0.2, z0=-0.08) | mat("wood", color=(0.612, 0.388, 0.212))
+  | bevel(vertical, 0.09, segs=3) | bevel(top_rim, 0.03, segs=2)
+  | cut(_muka)
+  | smooth(35)

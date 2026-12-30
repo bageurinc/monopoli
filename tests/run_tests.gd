@@ -864,6 +864,27 @@ func test_die_models() -> void:
 		check(is_equal_approx(Models.dice_cup(skin).get_aabb().end.y, 1.72), "tinggi mulut gelas " + skin)
 
 
+## Semua skin petak berukuran sama supaya teks, pita, dan bidak tetap pas.
+func test_tile_models() -> void:
+	for skin: String in Models.BOARD_SKINS:
+		for map_id: String in Board.MAP_NAMES:
+			var id := "petak %s %s" % [skin, map_id]
+			var mesh := Models.tile(skin, map_id)
+			var face := mesh.surface_find_by_name("muka")
+			check(face >= 0, id + " tanpa bagian muka")
+			if face < 0:
+				continue
+			var box := mesh.get_aabb()
+			check(absf(box.position.y + 0.08) < 0.001 and absf(box.end.y - 0.12) < 0.001, id + " tinggi")
+			check(absf(box.size.z - 2.12) < 0.001, id + " panjang")
+			var limit := 2.12 if map_id == Board.MODERN else 2.41
+			check(box.size.x > 2.1 and box.size.x < limit + 0.001, id + " lebar")
+			var low := INF
+			for p: Vector3 in mesh.surface_get_arrays(face)[Mesh.ARRAY_VERTEX]:
+				low = minf(low, p.y)
+			check(absf(low - 0.08) < 0.001, id + " tinggi muka")
+
+
 ## Aturan di docs/model-sculta.md yang bisa diperiksa mesin.
 func test_sculta_files() -> void:
 	const DIR := "res://assets/models/"

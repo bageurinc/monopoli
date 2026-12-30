@@ -1,0 +1,7 @@
+# Petak peta kerajaan: lebar 2,404 di sisi luar (+y) dan 1,986 di sisi dalam, panjang 2,12. Bibir di z=0.12, muka di z=0.08.
+# sculta eval --profile visual --out petak_kayu_kerajaan.glb petak_kayu_kerajaan.sculta
+_muka = extrude2d([(-0.93, -0.99), (0.93, -0.99), (1.125, 0.99), (-1.125, 0.99)], 0.08, 0.3) | mat("muka", color=(0.957, 0.898, 0.784))
+petak_kayu_kerajaan = extrude2d([(-0.993, -1.06), (0.993, -1.06), (1.202, 1.06), (-1.202, 1.06)], -0.08, 0.12) | mat("wood", color=(0.612, 0.388, 0.212))
+  | bevel(vertical, 0.09, segs=3) | bevel(top_rim, 0.03, segs=2)
+  | cut(_muka)
+  | smooth(35)

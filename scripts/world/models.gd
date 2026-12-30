@@ -1,6 +1,6 @@
 class_name Models
 extends RefCounted
-## Model game dari bentuk dasar, kecuali dadu dan gelasnya (assets/models). Depan bangunan menghadap +z (jalan).
+## Model game dari bentuk dasar, kecuali dadu, gelas, dan petaknya (assets/models). Depan bangunan menghadap +z (jalan).
 
 const WHITE := Color("f7eedd")
 const STONE := Color("cfc8ba")
@@ -18,6 +18,10 @@ const SKINS := {
 	"kayu": ["Kayu klasik", 1],
 	"bambu": ["Bambu", 5],
 	"batik": ["Batik emas", 10],
+}
+## Skin petak papan: nama dan level pembuka. Modelnya petak_<id>_<peta>.glb.
+const BOARD_SKINS := {
+	"kayu": ["Kayu klasik", 1],
 }
 static var _sculpted_cache := {}
 
@@ -756,6 +760,11 @@ static func die(skin := "kayu") -> ArrayMesh:
 ## Gelas kocok; mulutnya setinggi 1,72 di semua skin.
 static func dice_cup(skin := "kayu") -> ArrayMesh:
 	return _sculpted("res://assets/models/cup_%s.glb" % skin)
+
+
+## Petak satu peta; permukaan "muka" diwarnai World._paint.
+static func tile(skin: String, map_id: String) -> ArrayMesh:
+	return _sculpted("res://assets/models/petak_%s_%s.glb" % [skin, map_id])
 
 
 ## Model Sculta berisi satu mesh; tiap warnanya memakai bahan kertas yang sama.

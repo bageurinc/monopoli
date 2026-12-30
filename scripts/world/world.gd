@@ -91,6 +91,8 @@ var skin := "kayu":
 		# Dimuat sekarang supaya lemparan pertama tidak tersendat.
 		Models.die(skin)
 		Models.dice_cup(skin)
+## Skin petak, lihat Models.BOARD_SKINS. Dibaca saat petak ditata.
+var board_skin := "kayu"
 var _ring: MeshInstance3D
 var _pointer: Node3D
 ## Petak tujuan bidak yang sedang bergerak, -1 bila tidak ada.
@@ -365,22 +367,7 @@ func _build_tiles() -> void:
 	var road := MeshKit.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 22
-	var plate_kit := MeshKit.new()
-	if map.royal:
-		# Trapesium mengikuti dua garis radial agar petak tidak bertumpuk.
-		var half := T / 2 - 0.04
-		var inner := (RADIUS - half) * tan(PI / Board.SIZE) - 0.035
-		var outer := (RADIUS + half) * tan(PI / Board.SIZE) - 0.035
-		var top := [Vector3(-outer, 0.08, -half), Vector3(outer, 0.08, -half),
-			Vector3(inner, 0.08, half), Vector3(-inner, 0.08, half)]
-		plate_kit.poly(top, Color.WHITE, Vector3.ZERO)
-		for edge in 4:
-			var a: Vector3 = top[edge]
-			var b: Vector3 = top[(edge + 1) % 4]
-			plate_kit.poly([a, b, b + Vector3.DOWN * 0.16, a + Vector3.DOWN * 0.16], Color("ba9562"), Vector3.ZERO)
-	else:
-		plate_kit.box(Vector3(0, -0.08, 0), Vector3(T - 0.08, 0.16, T - 0.08), Color.WHITE)
-	var plate_mesh := plate_kit.mesh()
+	var plate_mesh := Models.tile(board_skin, map.map_id)
 	for i in Board.SIZE:
 		var pos := tile_pos(i)
 		var yaw := side_yaw(i)
@@ -389,12 +376,12 @@ func _build_tiles() -> void:
 		frame.position = pos
 		frame.rotation.y = yaw
 		_tiles_root.add_child(frame)
-		# Pelat petak; warnanya berubah saat dimiliki.
+		# Pelat petak; warna mukanya berubah saat dimiliki.
 		var plate := MeshInstance3D.new()
 		plate.mesh = plate_mesh
-		plate.material_override = _flat(_plate_color(i))
 		frame.add_child(plate)
 		_plates.append(plate)
+		_paint(i, _plate_color(i))
 		road.at(pos, yaw)
 		if map.royal:
 			var region := Board.SIDES.find_custom(func(bounds: Vector2i) -> bool: return i >= bounds.x and i <= bounds.y)
@@ -412,17 +399,17 @@ func _build_tiles() -> void:
 			road.tree(Vector3(0.75, 0, -4.19), 0.75, Color("568d27"))
 		if map.is_ownable(i):
 			# Pita kluster di sisi luar petak.
-			road.box(Vector3(0, 0.05, -T / 2 + 0.24), Vector3(T - 0.08, 0.05, 0.4), map.tile_color(i))
-			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.115, -T / 2 + 0.24), 0.36)
+			road.box(Vector3(0, 0.05, -0.8), Vector3(1.98, 0.05, 0.38), map.tile_color(i))
+			var mark := _icon(frame, map.tile_icon(i), Vector3(0, 0.115, -0.8), 0.36)
 			_band_icons.append(mark)
-			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Ui.INK, 1.95))
+			_names.append(_text(frame, def.name, Vector3(0, 0.11, -0.2), 66, Ui.INK, 1.85))
 			var price := _text(frame, "%d %s" % [def.price, map.unit], Vector3(0, 0.11, 0.42), 74, PRICE, 1.8)
 			_signs.append(price)
 		else:
 			_names.append(null)
 			_signs.append(null)
 			_marks.append(_icon(frame, def.icon, Vector3(0, 0.1, -0.18), 1.35))
-			_marks.append(_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 2.0))
+			_marks.append(_text(frame, def.name, Vector3(0, 0.11, 0.76), 52, Color.WHITE, 1.8))
 		# Lahan di luar petak.
 		var lot := MeshInstance3D.new()
 		lot.mesh = Royal.landmark(def.name) if map.royal else Models.landmark(def.name)
@@ -684,8 +671,10 @@ func _fit_text(l: Label3D, max_w: float) -> void:
 	l.pixel_size = minf(0.0062, max_w / maxf(w, 1.0))
 
 
-func _flat(color: Color) -> ShaderMaterial:
-	return MeshKit.material(color)
+## Hanya muka petak yang berganti warna; bingkainya milik skin.
+func _paint(i: int, color: Color) -> void:
+	var plate := _plates[i]
+	plate.set_surface_override_material((plate.mesh as ArrayMesh).surface_find_by_name("muka"), MeshKit.material(color))
 
 
 func _building(level: int, cluster: int) -> ArrayMesh:
@@ -774,7 +763,7 @@ func show_menu(board := Board.of(Board.QUICK)) -> void:
 	_cup.visible = false
 	for i in Board.SIZE:
 		_flags[i].visible = false
-		_plates[i].material_override = _flat(_plate_color(i))
+		_paint(i, _plate_color(i))
 		if map.tiles[i].kind == Board.Kind.CITY:
 			_show_level(i, (i * 7) % 5)
 		if _signs[i]:
@@ -800,7 +789,7 @@ func sync_tile(i: int) -> void:
 	_signs[i].text = "%d %s" % [def.price, map.unit] if t.owner < 0 else ("Gadai" if t.pawned else "Sewa %d" % game.rent(i))
 	_fit_text(_signs[i], 1.8)
 	_flags[i].visible = t.owner >= 0
-	_plates[i].material_override = _flat(color)
+	_paint(i, color)
 	if def.kind == Board.Kind.CITY:
 		_show_level(i, t.level)
 
