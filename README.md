@@ -259,4 +259,4 @@ Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, p
 - Ikon Lucide, lisensi ISC (`assets/icons/LICENSE-lucide.txt`).
 - Suara pembuka permainan (`assets/vo/mulai.mp3`) dibuat dengan ElevenLabs, model `eleven_v4`, suara Elara (`v0BDBRzkDfMWBTyRzQZr`).
 
-Model 3D disusun dari kode (`scripts/world/models.gd`), kecuali dadu dan gelas kocok yang dibuat dengan [Sculta](https://github.com/wrong-nebula/sculta) dari skrip `.sculta` di `assets/models/`. Setelah mengubah skrip, buat ulang `.glb` dengan perintah di baris atasnya. Tekstur kertas dan motif batik kawung (`assets/paper/`), ikon aplikasi, dan suara juga dibuat khusus untuk game ini.
+Model 3D disusun dari kode (`scripts/world/models.gd`), kecuali dadu dan gelas kocok yang dibuat dengan [Sculta](https://github.com/wrong-nebula/sculta) dari skrip `.sculta` di `assets/models/`. Setelah mengubah skrip, buat ulang `.glb` dengan perintah di baris atasnya. Aturan lengkapnya ada di `docs/model-sculta.md`. Tekstur kertas dan motif batik kawung (`assets/paper/`), ikon aplikasi, dan suara juga dibuat khusus untuk game ini.

@@ -864,6 +864,29 @@ func test_die_models() -> void:
 		check(is_equal_approx(Models.dice_cup(skin).get_aabb().end.y, 1.72), "tinggi mulut gelas " + skin)
 
 
+## Aturan di docs/model-sculta.md yang bisa diperiksa mesin.
+func test_sculta_files() -> void:
+	const DIR := "res://assets/models/"
+	for file in DirAccess.get_files_at(DIR):
+		var id := file.get_basename()
+		if file.ends_with(".glb"):
+			check(FileAccess.file_exists(DIR + id + ".sculta"), file + " tanpa skrip")
+		if not file.ends_with(".sculta"):
+			continue
+		if not ResourceLoader.exists(DIR + id + ".glb"):
+			check(false, id + " belum dibuat atau diimpor")
+			continue
+		check(FileAccess.get_file_as_string(DIR + file).contains("--out %s.glb %s" % [id, file]), file + " tanpa perintah pembuat")
+		var root := (load(DIR + id + ".glb") as PackedScene).instantiate()
+		var parts := root.find_children("*", "MeshInstance3D", true, false)
+		eq(parts.size(), 1, id + " harus satu bagian")
+		var mesh: ArrayMesh = parts[0].mesh
+		var faces := mesh.get_faces().size() / 3
+		check(faces <= 10000, "%s terlalu berat: %d segitiga" % [id, faces])
+		check(mesh.get_surface_count() <= 5, id + " lebih dari 5 warna")
+		root.free()
+
+
 func test_skin_saved() -> void:
 	var a := Account.new()
 	a.restore({"id": "x", "name": "Ani"})
