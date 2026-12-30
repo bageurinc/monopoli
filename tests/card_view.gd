@@ -86,9 +86,20 @@ func _run() -> void:
 		_button(screen.action_box, "Mundur").pressed.emit()
 		await create_timer(2.0).timeout
 		assert(g.phase == RintisGame.Phase.ROLL and g.actor() == 0)
+		g.tiles[3].owner = 0
+		g.players[0].cash = 0
+		g.players[0].aid = true
+		g.payments = [{"from": 0, "to": 1, "amount": g.board.pawn_value(1), "why": "Uji"}] as Array[Dictionary]
+		g.phase = RintisGame.Phase.DEBT
+		screen._show_actions(0)
+		_button(screen.action_box, "Jual otomatis").pressed.emit()
+		_button(screen._sheet, "Jaga bangunan").pressed.emit()
+		await create_timer(3.0).timeout
+		assert(g.payments.is_empty() and g.phase != RintisGame.Phase.DEBT and screen._auto.is_empty())
+		assert(g.tiles[1].pawned or g.tiles[3].pawned)
 		main.show_menu()
 		await process_frame
-	print("Uji misi, bank, lelang, inventori, dan animasi kedua peta lolos")
+	print("Uji misi, jual otomatis, bank, lelang, inventori, dan animasi kedua peta lolos")
 	quit()
 
 

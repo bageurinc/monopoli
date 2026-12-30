@@ -24,6 +24,7 @@ var _avatar: Button
 var _initial: Label
 var _login: Button
 var _note: Control
+var _update: Button
 
 
 func _ready() -> void:
@@ -56,6 +57,8 @@ func _ready() -> void:
 	ribbon.add_child(Ui.label(SLOGAN, 40, Ui.INK, 700))
 	v.add_child(ribbon)
 	v.add_child(Ui.spacer())
+	_update = Ui.button("Pasang pembaruan", _install_update, "primary", "rotate-cw", 46)
+	v.add_child(_update)
 	if has_save:
 		v.add_child(Ui.button("Lanjutkan permainan", func() -> void: resume_pressed.emit(), "primary", "play", 46))
 	if room_code != "":
@@ -73,6 +76,7 @@ func _ready() -> void:
 	v.add_child(note)
 	_note = note
 	_show_login()
+	_check_update()
 	for item in v.get_children():
 		if item is Button or item is HBoxContainer:
 			item.custom_minimum_size.y = 116 if is_wide else 146
@@ -144,6 +148,21 @@ func _build_header(top: float) -> void:
 	var menu := Ui.badge("menu", 54, Ui.MANGO)
 	menu.position = Vector2(86, 84)
 	_avatar.add_child(menu)
+
+
+## Play menawarkan versi baru dan mengunduhnya di latar belakang. Game baru
+## dimulai ulang saat pemain menekan tombolnya, jadi permainan tidak terputus.
+func _check_update() -> void:
+	_update.hide()
+	if Engine.has_singleton("PetakUpdate"):
+		var updater := Engine.get_singleton("PetakUpdate")
+		updater.connect("update_ready", _update.show)
+		_update.visible = updater.isReady()
+		updater.check()
+
+
+func _install_update() -> void:
+	Engine.get_singleton("PetakUpdate").install()
 
 
 ## Tombol masuk menggantikan slogan bagi tamu atau saat sesi login habis.

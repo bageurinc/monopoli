@@ -149,6 +149,51 @@ func test_debt_and_bankruptcy() -> void:
 	eq(g.current, 1, "giliran berikutnya")
 
 
+## Tiap kriteria harus bisa dijalankan, cukup untuk membayar, dan tanpa langkah sia-sia.
+func test_auto_sell() -> void:
+	var g := new_game(2)
+	for i in [1, 3, 5]:
+		g.tiles[i].owner = 0
+	g.tiles[1].level = 2
+	g.players[0].cash = 10
+	g.players[0].aid = true
+	g.payments = [{"from": 0, "to": 1, "amount": 20, "why": "uji"}] as Array[Dictionary]
+	g.phase = RintisGame.Phase.DEBT
+	eq(AutoSell.plan(g, 0, "build")[0].do, "pawn", "bangunan dijaga")
+	eq(AutoSell.plan(g, 0, "land")[0], {"do": "sell_level", "tile": 1}, "lahan dijaga")
+	for rule: String in AutoSell.RULES:
+		eq(AutoSell.plan(g, 0, rule).size(), 1, "satu langkah cukup " + rule)
+	g.payments[0].amount = g.raisable(0) + 1
+	eq(AutoSell.plan(g, 0, "build"), [] as Array[Dictionary], "semua aset pun kurang")
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	for n in 300:
+		g = new_game(3, 0, "jual%d" % n, Board.MODES[n % 2])
+		for i in Board.SIZE:
+			if g.board.is_ownable(i) and r.randf() < 0.4:
+				g.tiles[i].owner = 0
+				g.tiles[i].pawned = r.randf() < 0.2
+				if g.board.tiles[i].kind == Board.Kind.CITY and not g.tiles[i].pawned:
+					g.tiles[i].level = r.randi_range(0, 4)
+		g.missions = false
+		g.players[0].cash = r.randi_range(0, 50)
+		var room: int = g.raisable(0) - g.players[0].cash
+		if room < 1:
+			continue
+		g.payments = [{"from": 0, "to": 1, "amount": g.players[0].cash + r.randi_range(1, room), "why": "uji"}] as Array[Dictionary]
+		g.phase = RintisGame.Phase.DEBT
+		var before := JSON.stringify(g.to_dict())
+		var due: int = g.payments[0].amount
+		for rule: String in AutoSell.RULES:
+			var steps := AutoSell.plan(g, 0, rule)
+			if JSON.stringify(g.to_dict()) != before:
+				check(false, "rencana mengubah permainan")
+			var copy: RintisGame = RintisGame.from_dict(g.to_dict())
+			var ok: bool = not steps.is_empty() and steps.all(func(a: Dictionary) -> bool: return copy.apply(a))
+			ok = ok and copy.players[0].cash >= due and copy.players[0].cash - AutoSell.worth(g, steps[-1]) < due
+			check(ok and copy.apply({"do": "settle"}), "rencana %s %d" % [rule, n])
+
+
 func test_last_player_wins() -> void:
 	var g := new_game(2)
 	g.players[0].cash = 5

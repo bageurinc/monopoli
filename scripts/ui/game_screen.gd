@@ -29,6 +29,7 @@ var _sheet: Sheet
 var _sheet_layer: Control
 var _chat: ChatBox  ## null untuk permainan di satu perangkat
 var _awaiting := false
+var _auto := {}  ## jual otomatis yang sedang jalan: {due, steps}
 var _offer_amount := 0
 var _skippable := false
 var _skipped := false
@@ -1059,6 +1060,9 @@ func _show_actions(p: int) -> void:
 			action_box.add_child(_btn("Mundur", {"do": "pass_bid"}, "plain"))
 		RintisGame.Phase.DEBT:
 			var due: int = game.payments[0].amount
+			if _sell_next(pl.cash, due):
+				action_box.add_child(_player_heading(p, "Menjual aset…", "Untuk membayar %s" % game.currency(due)))
+				return
 			action_box.add_child(_player_heading(p, "Harus bayar %s" % game.currency(due),
 				"%s, uangmu %s" % [pl.name, game.currency(pl.cash)]))
 			if pl.cash < due:
@@ -1066,9 +1070,11 @@ func _show_actions(p: int) -> void:
 					action_box.add_child(_btn("Bantuan sekali pakai +%s" % game.currency(RintisGame.AID), {"do": "aid"}, "primary", "heart-pulse"))
 				if not pl.borrowed:
 					action_box.add_child(Ui.button("Pinjam dari bank", _open_bank, "dark", "banknote", 34))
+				if game.raisable(p) >= due:
+					action_box.add_child(Ui.button("Jual otomatis", _open_auto_sell, "warm", "zap", 34))
 				if game.raisable(p) + (0 if pl.aid else RintisGame.AID) + (0 if pl.borrowed else RintisGame.LOAN) < due:
 					action_box.add_child(Ui.label("Perlu lelang agar bisa membayar. Pilih aset tanpa bangunan. Jika tak cukup, kamu bangkrut.", 30, Ui.CORAL, 600, true))
-			_buttons([Ui.button("Jual aset", open_assets, "plain", "building-2", 36),
+			_buttons([Ui.button("Pilih sendiri", open_assets, "plain", "building-2", 36),
 				_btn("Bayar", {"do": "settle"}, "primary", "", pl.cash >= due)])
 		RintisGame.Phase.MANAGE:
 			if not _has_manage_action(p):
@@ -1091,6 +1097,58 @@ func _show_actions(p: int) -> void:
 				action_box.add_child(_cluster_strip(tr.tile))
 			action_box.add_child(Ui.label("%s, jual seharga %s? Harga aslinya %s." % [pl.name, game.currency(tr.amount), game.currency(game.board.price(tr.tile))], 34, Ui.INK, 700, true))
 			_buttons([_btn("Tolak", {"do": "reject"}, "plain"), _btn("Jual", {"do": "accept"})])
+
+
+## Menjalankan langkah berikutnya dari jual otomatis. false bila tidak ada.
+func _sell_next(cash: int, due: int) -> bool:
+	if _auto.get("due", -1) != due or (cash < due and _auto.steps.is_empty()):
+		_auto = {}
+		return false
+	var a: Dictionary = {"do": "settle"} if cash >= due else _auto.steps.pop_front()
+	if cash >= due:
+		_auto = {}
+	act.call_deferred(a)  # Setelah layar siap menerima pilihan.
+	return true
+
+
+func _open_auto_sell() -> void:
+	var p := _human_actor()
+	if p < 0 or game.phase != RintisGame.Phase.DEBT:
+		return
+	var due: int = game.payments[0].amount
+	var s := Sheet.new("Jual otomatis", "zap", Ui.ORANGE, Color.WHITE)
+	s.body.add_child(Ui.label("Pilih yang ingin dijaga. Tagihan %s langsung dibayar setelah uangnya cukup." % game.currency(due), 34, Ui.INK, 500, true))
+	for rule: String in AutoSell.RULES:
+		var steps := AutoSell.plan(game, p, rule)
+		if steps.is_empty():
+			continue
+		s.body.add_child(Ui.button(AutoSell.RULES[rule][0], func() -> void:
+			s.close()
+			if _human_actor() == p and game.phase == RintisGame.Phase.DEBT:
+				_auto = {"due": due, "steps": steps}
+				_show_actions(p), "warm"))
+		s.body.add_child(Ui.label(AutoSell.RULES[rule][1], 32, Ui.INK_SOFT, 500, true))
+		s.body.add_child(Ui.label(_sale_text(steps, game.players[p].cash - due), 32, Ui.INK, 700, true))
+	_open(s)
+
+
+func _sale_text(steps: Array[Dictionary], left: int) -> String:
+	var pawned: Array[String] = []
+	var sold := {}
+	for a in steps:
+		left += AutoSell.worth(game, a)
+		var title: String = game.board.tiles[a.tile].name
+		if a.do == "pawn":
+			pawned.append(title)
+		else:
+			sold[title] = sold.get(title, 0) + 1
+	var lines: Array[String] = []
+	if not sold.is_empty():
+		lines.append("Jual bangunan: " + ", ".join(sold.keys().map(func(k: String) -> String: return "%s (%d tingkat)" % [k, sold[k]])))
+	if not pawned.is_empty():
+		lines.append("Gadai: " + ", ".join(pawned))
+	lines.append("Sisa uang setelah bayar: " + game.currency(left))
+	return "\n".join(lines)
 
 
 func _tile_sub(i: int) -> String:

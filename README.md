@@ -124,6 +124,10 @@ Di kedua mode dan peta, pilih frekuensi sebelum bermain. Di ruang online, pemili
 - Saat bencana, ganti rugi otomatis menutup separuh biaya bangun per tingkat yang hilang. Ini terpisah dari bantuan saat kekurangan uang. Ikon Kota tahan bencana.
 - Daftarnya di `Board.CHALLENGES` (`scripts/core/board.gd`), jadwalnya di `RintisGame._new_round`.
 
+## Saat uang tidak cukup
+
+Pemain bisa memakai bantuan, meminjam, memilih aset sendiri, atau menekan **Jual otomatis**. Tiga kriterianya: Jaga bangunan, Jaga kepemilikan, dan Sesedikit mungkin. Aset yang dilepas tampil sebelum dipilih, lalu tagihan langsung dibayar. Bantuan, pinjaman, dan lelang tidak dipakai otomatis. Kriterianya ada di `scripts/core/auto_sell.gd`.
+
 ## Kenapa adil
 
 - Semua pemain, termasuk bot, memakai aturan dan jalur aksi yang sama (`RintisGame.apply`).
@@ -244,13 +248,15 @@ Sesi login disimpan Firebase di browser pemain. `web/firebase-auth.js` adalah pa
 
 Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, platform 36, build-tools 36.1.0, platform-tools).
 
-Sebelum ekspor pertama, pasang template Gradle dan plugin login Google:
+Sebelum ekspor pertama, pasang template Gradle dan plugin Android (login Google dan pembaruan):
 
 ```sh
 python3 tools/firebase/prepare.py
 ```
 
 Nilai Firebase untuk Android ada di `tools/firebase/res/values/firebase.xml`, diambil dari `google-services.json`. SHA-1 setiap kunci penanda tangan harus terdaftar di Firebase Console > Project settings > `com.gintekno.petakrintis`: kunci debug, kunci upload, dan kunci Play App Signing (Play Console > App integrity).
+
+Pembaruan memakai Play In-App Updates mode flexible (`tools/firebase/java/PetakUpdate.java`). Saat beranda dibuka, Play menawarkan versi baru dan mengunduhnya di latar belakang. Setelah selesai, tombol **Pasang pembaruan** muncul di beranda. Ini hanya jalan bila game dipasang dari Play Store dan `version/code` di `export_presets.cfg` lebih tinggi dari versi terpasang; uji lewat jalur internal testing.
 
 ## Isi
 

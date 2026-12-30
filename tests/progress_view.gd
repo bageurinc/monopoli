@@ -33,6 +33,23 @@ class FakeAuth extends Object:
 		token_ready.emit.call_deferred("token")
 
 
+## Pengganti plugin Android tools/firebase/java/PetakUpdate.java.
+class FakeUpdate extends Object:
+	signal update_ready
+	var downloaded := false
+	var checks := 0
+	var installs := 0
+
+	func isReady() -> bool:
+		return downloaded
+
+	func check() -> void:
+		checks += 1
+
+	func install() -> void:
+		installs += 1
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -149,5 +166,21 @@ func _run() -> void:
 	Engine.unregister_singleton("PetakAuth")
 	await process_frame  # Sinyal token masih berjalan di frame ini.
 	auth.free()
-	print("Uji beranda, login Android, profil, misi harian, riwayat, pilihan talent dan skin lolos")
+	var updater := FakeUpdate.new()
+	Engine.register_singleton("PetakUpdate", updater)
+	for downloaded in [false, true]:
+		updater.downloaded = downloaded
+		var screen := MenuScreen.new()
+		screen.account = player
+		root.add_child(screen)
+		assert(screen._update.visible == downloaded)
+		updater.update_ready.emit()
+		assert(screen._update.visible)
+		_press(screen, "Pasang pembaruan")
+		screen.free()
+	updater.update_ready.emit()  # Layar yang sudah ditutup tidak ikut dipanggil.
+	assert(updater.checks == 2 and updater.installs == 2)
+	Engine.unregister_singleton("PetakUpdate")
+	updater.free()
+	print("Uji beranda, login dan pembaruan Android, profil, misi harian, riwayat, pilihan talent dan skin lolos")
 	quit()

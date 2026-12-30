@@ -1,4 +1,4 @@
-"""Hubungkan template Gradle Godot 4.8 dengan plugin login Petak Rintis."""
+"""Hubungkan template Gradle Godot 4.8 dengan plugin login dan pembaruan Petak Rintis."""
 from pathlib import Path
 import sys
 import zipfile
@@ -24,8 +24,10 @@ if hook not in gradle.read_text():
 
 manifest = build / "src/main/AndroidManifest.xml"
 text = manifest.read_text()
-metadata = '<meta-data android:name="org.godotengine.plugin.v2.PetakAuth" android:value="com.gintekno.petakrintis.PetakAuth" />'
-if metadata not in text:
-    if text.count("</application>") != 1:
-        sys.exit("Manifest template Android tidak dikenali")
-    manifest.write_text(text.replace("</application>", "    " + metadata + "\n    </application>"))
+for plugin in ("PetakAuth", "PetakUpdate"):
+    metadata = f'<meta-data android:name="org.godotengine.plugin.v2.{plugin}" android:value="com.gintekno.petakrintis.{plugin}" />'
+    if metadata not in text:
+        if text.count("</application>") != 1:
+            sys.exit("Manifest template Android tidak dikenali")
+        text = text.replace("</application>", "    " + metadata + "\n    </application>")
+manifest.write_text(text)
