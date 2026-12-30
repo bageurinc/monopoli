@@ -21,6 +21,18 @@ class TestAccount extends Account:
 			"modes": {"cepat": {"games": 25, "wins": 9}}, "talentWins": [2, 0, 7], "mastery": [5, 0, 20], "missions": [{"name": "Main", "count": 1, "target": 1, "reward": 15}]}}
 
 
+## Pengganti plugin Android tools/firebase/java/PetakAuth.java.
+class FakeAuth extends Object:
+	signal login_success(uid: String, title: String)
+	signal token_ready(token: String)
+
+	func login() -> void:
+		login_success.emit("google", "Linna")
+
+	func requestToken() -> void:
+		token_ready.emit.call_deferred("token")
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -120,5 +132,22 @@ func _run() -> void:
 	var locked := ProfileSheet.new(account, "skin")
 	root.add_child(locked)
 	assert(_skin_buttons(locked).slice(1, 3) == [["Level 5", true], ["Level 10", true]])
-	print("Uji beranda, profil, misi harian, riwayat, pilihan talent dan skin lolos")
+	var auth := FakeAuth.new()
+	Engine.register_singleton("PetakAuth", auth)
+	var player := TestAccount.new()
+	root.add_child(player)
+	player.id = ""
+	var welcome := MenuScreen.new()
+	welcome.account = player
+	root.add_child(welcome)
+	assert(welcome._login.visible and not welcome._note.visible)
+	_press(welcome, "Masuk dengan Google")
+	assert(player.id == "google" and player.display_name == "Linna")
+	assert(await player.token() == "token")
+	welcome._show_login()
+	assert(not welcome._login.visible and welcome._note.visible)
+	Engine.unregister_singleton("PetakAuth")
+	await process_frame  # Sinyal token masih berjalan di frame ini.
+	auth.free()
+	print("Uji beranda, login Android, profil, misi harian, riwayat, pilihan talent dan skin lolos")
 	quit()

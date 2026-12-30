@@ -22,6 +22,8 @@ var _xp: Label
 var _bar: ProgressBar
 var _avatar: Button
 var _initial: Label
+var _login: Button
+var _note: Control
 
 
 func _ready() -> void:
@@ -60,6 +62,8 @@ func _ready() -> void:
 		v.add_child(Ui.button("Kembali ke ruangan %s" % room_code, func() -> void: rejoin_pressed.emit(), "primary", "users", 42))
 	v.add_child(Ui.button("Main baru", func() -> void: play_pressed.emit(), "dark", "dices", 46))
 	v.add_child(Ui.button("Main online", func() -> void: online_pressed.emit(), "warm", "users", 46))
+	_login = Ui.button("Masuk dengan Google", account.sign_in, "white", "user", 46)
+	v.add_child(_login)
 	var h := Ui.row(24)
 	h.add_child(Ui.button("Peringkat", func() -> void: add_child(RanksSheet.new(account)), "plain", "trophy", 42))
 	h.add_child(Ui.button("Cara main", func() -> void: add_child(rules_sheet()), "plain", "circle-help", 42))
@@ -67,6 +71,8 @@ func _ready() -> void:
 	var note := Ui.card(36, 22)
 	note.add_child(Ui.centered(Ui.label("Dadu adil untuk semua. Kemenangan tidak bisa dibeli.", 32, Ui.INK, 500, true)))
 	v.add_child(note)
+	_note = note
+	_show_login()
 	for item in v.get_children():
 		if item is Button or item is HBoxContainer:
 			item.custom_minimum_size.y = 116 if is_wide else 146
@@ -115,7 +121,7 @@ func _build_header(top: float) -> void:
 	info.add_child(_bar)
 	(card.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 36
 	if not account.signed_in():
-		_xp.text = "Masuk dengan Google" if Account.available() else "XP tersedia di web"
+		_xp.text = "Masuk untuk dapat XP" if Account.available() else "XP tersedia di web"
 	var hit := Button.new()
 	hit.name = "Progress"
 	hit.flat = true
@@ -140,6 +146,12 @@ func _build_header(top: float) -> void:
 	_avatar.add_child(menu)
 
 
+## Tombol masuk menggantikan slogan bagi tamu atau saat sesi login habis.
+func _show_login() -> void:
+	_login.visible = Account.available() and (not account.signed_in() or _needs_login)
+	_note.visible = not _login.visible
+
+
 func _show_name() -> void:
 	var player_name := account.display_name.strip_edges()
 	if player_name.is_empty():
@@ -157,6 +169,7 @@ func _load_xp() -> void:
 	if data.status != 200 or not data.has("progress"):
 		_xp_failed = true
 		_needs_login = data.status == 401
+		_show_login()
 		_xp.text = "Masuk lagi" if _needs_login else "Coba lagi"
 		return
 	if original_name == account.display_name and data.name not in ["", original_name]:
