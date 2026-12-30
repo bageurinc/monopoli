@@ -254,6 +254,8 @@ Sebelum ekspor pertama, pasang template Gradle dan plugin Android (login Google 
 python3 tools/firebase/prepare.py
 ```
 
+AAB untuk Play Store dibangun dan ditandatangani dengan `tools/build_aab.sh`. Naikkan `version/code` di `export_presets.cfg` lebih dulu. Skrip ini butuh `~/.android/petak-rintis-upload.p12` dan kata sandinya di Keychain Mac (layanan `com.gintekno.petakrintis.upload`, akun `upload`).
+
 Nilai Firebase untuk Android ada di `tools/firebase/res/values/firebase.xml`, diambil dari `google-services.json`. SHA-1 setiap kunci penanda tangan harus terdaftar di Firebase Console > Project settings > `com.gintekno.petakrintis`: kunci debug, kunci upload, dan kunci Play App Signing (Play Console > App integrity).
 
 Pembaruan memakai Play In-App Updates mode flexible (`tools/firebase/java/PetakUpdate.java`). Saat beranda dibuka, Play menawarkan versi baru dan mengunduhnya di latar belakang. Setelah selesai, tombol **Pasang pembaruan** muncul di beranda. Ini hanya jalan bila game dipasang dari Play Store dan `version/code` di `export_presets.cfg` lebih tinggi dari versi terpasang; uji lewat jalur internal testing.
