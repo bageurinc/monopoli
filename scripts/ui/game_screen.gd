@@ -687,7 +687,7 @@ func _animate_cash(e: Dictionary) -> void:
 	main.sfx("cash")
 	var from := _chip_point(e.from) if e.from >= 0 else board.token_screen(e.to)
 	var to := _chip_point(e.to) if e.to >= 0 else board.token_screen(e.from)
-	_fx.coins(from, to, clampi(2 + e.amount / 60, 3, 9), 0.5 * _speed())
+	_fx.coins(from, to, clampi(2 + e.amount / 60, 3, 9), 0.5 * _speed(), e.from < 0)
 	for side in [[e.from, -1], [e.to, 1]]:
 		var p: int = side[0]
 		if p < 0:
@@ -1532,6 +1532,12 @@ func open_menu() -> void:
 	s.body.add_child(Ui.button("Gerakan: %s" % main.settings.pace, func() -> void:
 		_cycle_pace()
 		open_menu(), "plain", "play"))
+	s.body.add_child(Ui.button("Grafis: " + board.graphics, func() -> void:
+		var names := World.PRESETS.keys()
+		board.set_graphics(names[(names.find(board.graphics) + 1) % names.size()])
+		main.settings.graphics = board.graphics
+		main.save_settings()
+		open_menu(), "plain"))
 	if online:
 		s.body.add_child(Ui.label("Ruangan %s. Kalau kamu keluar, bot menggantikanmu dan kamu bisa kembali lewat menu utama." % online.code, 32, Ui.INK_SOFT, 600, true))
 	s.body.add_child(Ui.button("Keluar dari ruangan" if online else "Simpan dan keluar", func() -> void: exit_pressed.emit(), "dark", "arrow-right"))
@@ -1540,9 +1546,11 @@ func open_menu() -> void:
 
 func _show_results() -> void:
 	main.sfx("win")
-	_fx.confetti()
 	board.overview = false
 	await board.follow(game.winner)
+	board.crown_winner(game.winner)
+	_fx.confetti(1.6 * _speed())
+	_fx.fireworks(1.6 * _speed())
 	await _wait(1.6)
 	_say("%s menang!" % game.players[game.winner].name)
 	var s := Sheet.new("%s menang!" % game.players[game.winner].name, "trophy", Ui.MANGO, Ui.INK, false)
@@ -1556,7 +1564,10 @@ func _show_results() -> void:
 		var num := Ui.label(str(place), 48, Ui.INK, 800)
 		num.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(num)
-		h.add_child(Ui.badge(Ui.char_icon(pl.char, game.board.royal), 80, Ui.PLAYER_COLORS[pl.token].lightened(0.35)))
+		if p == game.winner:
+			h.add_child(_fx.trophy())
+		else:
+			h.add_child(Ui.badge(Ui.char_icon(pl.char, game.board.royal), 80, Ui.PLAYER_COLORS[pl.token].lightened(0.35)))
 		var c := Ui.col(-4)
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 		c.add_child(Ui.label(pl.name, 38, Ui.INK, 800))

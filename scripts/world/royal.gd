@@ -146,15 +146,7 @@ static func landmark(title: String) -> ArrayMesh:
 			for x in [-0.62, 0.62]:
 				k.cyl(Vector3(x, 0, 0.62), 0.21, 0.41, TILE, 9, 0.28)
 				k.dome(Vector3(x, 0.41, 0.62), 0.27, GOLD, 0.52)
-		"Kejutan":
-			k.cyl(Vector3.ZERO, 0.95, 0.13, ROCK, 12)
-			k.box(Vector3.UP * 0.13, Vector3(1.46, 0.65, 0.94), TEAK)
-			k.box(Vector3.UP * 0.78, Vector3(1.5, 0.07, 0.98), GOLD)
-			k.hip(Vector3.UP * 0.85, Vector3(1.5, 0.32, 0.98), TILE, 0.66)
-			for x in [-0.52, 0.52]:
-				k.box(Vector3(x, 0.13, 0), Vector3(0.1, 0.68, 0.98), GOLD)
-			k.box(Vector3(0, 0.55, 0.51), Vector3(0.34, 0.36, 0.08), GOLD)
-			k.dome(Vector3(0, 0.73, 0.55), 0.1, JADE)
+		"Kejutan": return Models.scenery("kejutan_kerajaan")
 		_: return Models.landmark(title)
 	return k.mesh(true)
 

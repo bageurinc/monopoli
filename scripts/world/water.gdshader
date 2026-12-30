@@ -1,5 +1,6 @@
 shader_type spatial;
 
+uniform bool simple = false;
 uniform float radius = 0.0;
 uniform vec2 island;
 uniform float width; // lebar air di sekeliling pulau
@@ -72,7 +73,10 @@ void fragment() {
 	float offset = hash21(vec2(board, 5.7));
 	vec2 p = pos * vec2(0.18, 1.8) + offset * 24.0;
 	float grain = noise2d(p);
-	float phase = p.y * 7.0 + grain * 4.0 + noise2d(p * 0.32) * 9.0;
+	float phase = p.y * 7.0 + grain * 4.0;
+	if (!simple) {
+		phase += noise2d(p * 0.32) * 9.0;
+	}
 	float rings = sin(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
 	float seam = abs(fract(pos.y / 6.0 + 0.5) - 0.5) * 6.0;
 	float bevel = smoothstep(0.0, 0.045 + fwidth(pos.y), seam);
@@ -85,11 +89,13 @@ void fragment() {
 	vec2 flow = mix(vec2(1.0, 0.0), vec2(0.0, 1.0), smoothstep(-1.2, 1.2, ew.x - ns.x));
 	vec2 q = pos - flow * t * 0.38;
 	vec2 slope = wave(q, vec2(2.7, 1.5), t, 0.08)
-		+ wave(q, vec2(-3.2, 5.7), t * 1.4, 0.06)
-		+ wave(q, vec2(9.3, 4.1), t * 2.2, 0.04)
-		+ wave(q, vec2(5.6, -14.2), t * 2.7, 0.025);
+		+ wave(q, vec2(-3.2, 5.7), t * 1.4, 0.06);
+	if (!simple) {
+		slope += wave(q, vec2(9.3, 4.1), t * 2.2, 0.04)
+			+ wave(q, vec2(5.6, -14.2), t * 2.7, 0.025);
+	}
 	float shore = min(radius > 0.0 ? length(pos) - radius : box(pos, island), -edge);
-	float depth = shore + 0.24 * (noise2d(q * 3.0) - 0.5);
+	float depth = shore + (simple ? slope.x : 0.24 * (noise2d(q * 3.0) - 0.5));
 	vec3 sea = mix(shallow_water, deep_water, smoothstep(0.0, 1.65, depth));
 	float foam = 1.0 - smoothstep(0.02, 0.17, depth);
 	sea = mix(sea, vec3(0.82, 0.88, 0.83), 0.7 * foam);

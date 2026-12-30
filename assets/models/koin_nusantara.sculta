@@ -1,0 +1,8 @@
+# Koin dua muka, diameter 1, pusat nol, muka ke -Y. Motif bunga empat kelopak.
+# sculta eval --strict --critique --profile visual --out koin_nusantara.glb koin_nusantara.sculta
+_tepi = revolve([(0,-0.056),(0.474,-0.056),(0.5,-0.033),(0.5,0.033),(0.474,0.056),(0,0.056)],segs=24) | mat("perunggu",color=(0.73,0.33,0.064))
+_bidang = cyl(0.45,0.13,segs=24) | mat("emas",color=(0.918,0.694,0.235))
+_bibir = revolve([(0.392,0.044),(0.462,0.048),(0.453,0.084),(0.408,0.084),(0.392,0.044)],segs=24)
+_bunga = union([box(0.178,0.178,0.046) | rot(0,0,45) | move(0.194,0,0.075) | rot(0,0,90*i) for i in range(4)])
+_muka = _bibir | add(_bunga) | mat("cahaya",color=(1,0.916,0.493))
+koin_nusantara = _tepi | add(_bidang) | add(_muka) | add(_muka | rot(180,0,0)) | rot(90,0,0) | smooth(35)

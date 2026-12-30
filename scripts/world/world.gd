@@ -22,6 +22,9 @@ const FOLLOW_PITCH := 0.68
 const CAM_YAW := PI / 4
 ## Batas piksel 3D per frame. Layar besar atau Retina bisa empat kali lebih.
 const MAX_PIXELS := 2.6e6
+const Groves := preload("res://scripts/world/groves.gd")
+const PRESETS := {"Rendah": Vector2(0.45, 0.65), "Sedang": Vector2(0.55, 0.85), "Tinggi": Vector2(0.7, 1.0)}
+static var DEFAULT_GRAPHICS := "Sedang" if OS.has_feature("mobile") or OS.has_feature("web") else "Tinggi"
 ## Waktu redam kamera, dalam detik.
 const CAM_SMOOTH := 0.45
 ## Selama jari menggeser atau mencubit, kamera mengikuti hampir seketika.
@@ -126,7 +129,13 @@ var _flag_cache := {}
 var _time := 0.0
 var _shake := 0.0
 var _sun := DirectionalLight3D.new()
-var _quality := 1.0
+var graphics := DEFAULT_GRAPHICS
+var _quality: float = PRESETS[graphics].y
+var _fast_windows := 0
+var _env := Environment.new()
+var _water: ShaderMaterial
+var _park: Groves
+var _road_trees: Groves
 var _frames := 0
 var _frame_time := -3.0
 
@@ -211,7 +220,7 @@ func _build_environment() -> void:
 	sunset.sun_angle_max = 12.0
 	sunset.sun_curve = 0.12
 
-	var env := Environment.new()
+	var env := _env
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.sky_material = sunset
@@ -221,15 +230,12 @@ func _build_environment() -> void:
 	env.ambient_light_energy = 0.55 if forward else 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.88 if forward else 0.82
-	env.glow_enabled = true
 	env.glow_intensity = 0.45 if forward else 0.16
 	env.glow_hdr_threshold = 1.1
 	# Kamera berjarak 75 unit, jadi kabut biasa di web memucatkan seluruh papan.
 	if forward:
-		env.ssao_enabled = true
 		env.ssao_radius = 0.52
 		env.ssao_intensity = 1.6
-		env.volumetric_fog_enabled = true
 		env.volumetric_fog_length = 125.0
 		env.volumetric_fog_density = 0.0012
 		env.volumetric_fog_albedo = Color("ffcfad")
@@ -238,7 +244,6 @@ func _build_environment() -> void:
 	add_child(we)
 	_sun.light_energy = 1.42 if forward else 0.65
 	_sun.light_angular_distance = 1.5 if forward else 0.0
-	_sun.shadow_enabled = true
 	_sun.shadow_opacity = 0.74
 	_sun.shadow_blur = 1.4
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -253,14 +258,6 @@ func _build_environment() -> void:
 	_cam.make_current()
 
 
-func _grove(k: MeshKit, p: Vector3, rng: RandomNumberGenerator, j: int) -> void:
-	var size := rng.randf_range(0.6, 1.15)
-	match j % 5:
-		0: k.palm(p, size * 1.34)
-		1: k.pine(p, size, Color("327342"))
-		_: k.tree(p, size, [Color("39734c"), Color("598e48"), Color("8dad51")][j % 3])
-
-
 func _build_scenery() -> void:
 	var sea := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -269,6 +266,8 @@ func _build_scenery() -> void:
 	sea.position.y = -1.1
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://scripts/world/water.gdshader")
+	_water = sm
+	sm.set_shader_parameter("simple", graphics != "Tinggi")
 	sm.set_shader_parameter("island", ISLAND)
 	sm.set_shader_parameter("width", WATER)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -303,7 +302,7 @@ func _build_scenery() -> void:
 				var angle := TAU * j / 22
 				var p := tip + Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(1.05, 1.62)
 				p.y = 0.24
-				_grove(k, p, rng, j)
+				_park.plant(k.xf, p, rng.randf_range(0.6, 1.15), j)
 	# Kartu di meja, di luar jalur sungai.
 	for side in [-1, 1]:
 		for j in 3:
@@ -357,16 +356,21 @@ func use_board(board: Board) -> void:
 		_scenery = Node3D.new()
 		add_child(_scenery)
 		_fountains.clear()
+		_park = Groves.new()
 		_build_scenery()
+		_scenery.add_child(preload("res://scripts/world/traffic.gd").new(map.royal))
 		if not map.royal:
 			_build_center()
+		_scenery.add_child(_park)
 	if _tiles_root:
 		_tiles_root.free()
 	_tiles_root = Node3D.new()
 	add_child(_tiles_root)
 	for list: Array in [_plates, _signs, _names, _marks, _buildings, _landmarks, _plinths, _band_icons, _flags]:
 		list.clear()
+	_road_trees = Groves.new()
 	_build_tiles()
+	_tiles_root.add_child(_road_trees)
 	_orient_labels()
 
 
@@ -395,15 +399,15 @@ func _build_tiles() -> void:
 			if region >= 0:
 				road.box(Vector3(0, 0, 1.24), Vector3(1.95, 0.09, 0.2), Royal.BANNERS[region])
 			for sign_x in [-1, 1]:
-				_grove(road, Vector3(1.19 * sign_x, 0, -3.5), rng, i + sign_x + 1)
+				_road_trees.plant(road.xf, Vector3(1.19 * sign_x, 0, -3.5), rng.randf_range(0.6, 1.15), i + sign_x + 1)
 		elif is_corner(i):
 			for j in 6:
 				var p := Vector3(-1.6 - j * 0.55, 0, -0.54)
-				_grove(road, p, rng, j)
-				_grove(road, Vector3(p.z, 0, p.x), rng, j + 2)
+				_road_trees.plant(road.xf, p, rng.randf_range(0.6, 1.15), j)
+				_road_trees.plant(road.xf, Vector3(p.z, 0, p.x), rng.randf_range(0.6, 1.15), j + 2)
 		else:
-			_grove(road, Vector3(-0.86, 0, -4.27), rng, i)
-			road.tree(Vector3(0.75, 0, -4.19), 0.75, Color("568d27"))
+			_road_trees.plant(road.xf, Vector3(-0.86, 0, -4.27), rng.randf_range(0.6, 1.15), i)
+			_road_trees.plant(road.xf, Vector3(0.75, 0, -4.19), 0.75, 2)
 		if map.is_ownable(i):
 			# Pita kluster di sisi luar petak.
 			road.box(Vector3(0, 0.05, -0.8), Vector3(1.98, 0.05, 0.38), map.tile_color(i))
@@ -446,8 +450,8 @@ func _build_tiles() -> void:
 			base.mesh = Models.plinth(map.tile_color(i))
 			_show_level(i, 0)
 		elif not is_corner(i) and not map.royal:
-			road.tree(Vector3(-0.55, 0, -T / 2 - 2.6), 1.2)
-			road.pine(Vector3(0.4, 0, -T / 2 - 2.9), 1.1)
+			_road_trees.plant(road.xf, Vector3(-0.55, 0, -T / 2 - 2.6), 1.2, 3)
+			_road_trees.plant(road.xf, Vector3(0.4, 0, -T / 2 - 2.9), 1.1, 1)
 		var f := MeshInstance3D.new()
 		f.position = Vector3(0.92, 0, -T / 2 - 0.2)
 		f.visible = false
@@ -552,8 +556,8 @@ func _build_center() -> void:
 		k.home()
 		for j in 14:
 			var p := Vector3(rng.randf_range(3.65, 4.56), 0.12, side * rng.randf_range(4.15, 8.9))
-			_grove(k, p, rng, j)
-			_grove(k, Vector3(-p.x, p.y, p.z), rng, j)
+			_park.plant(k.xf, p, rng.randf_range(0.6, 1.15), j)
+			_park.plant(k.xf, Vector3(-p.x, p.y, p.z), rng.randf_range(0.6, 1.15), j)
 	var shirts: Array[Color] = [Color("c8553d"), Color("2a6f97"), Color("e9a23b"), Color("7b4b94"), Color("2ba39b"), Color("e07a9b")]
 	_crowd = Crowd.new(shirts)
 	_scenery.add_child(_crowd)
@@ -1014,6 +1018,16 @@ func _slot(p: int, i: int) -> Vector3:
 
 # --- Gerak -----------------------------------------------------------------
 
+func crown_winner(p: int) -> void:
+	var head := _tokens[p].head
+	var crown := MeshInstance3D.new()
+	crown.mesh = Models.scenery("mahkota_juara")
+	head.add_child(crown)
+	var height := head.mesh.get_aabb().end.y + 0.09
+	crown.position.y = height + 1.2
+	crown.create_tween().tween_property(crown, "position:y", height, 0.44).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
 ## Mengarahkan kamera ke pemain secara halus tanpa memutar sudut isometrik.
 func follow(p: int) -> void:
 	_focus = Vector3.INF
@@ -1408,28 +1422,54 @@ static func _damp(from: Variant, to: Variant, vel: Variant, dt: float, smooth: f
 	return [to + (gap + temp) * e, (vel - temp * w) * e]
 
 
+func set_graphics(value: Variant) -> void:
+	graphics = value if value is String and value in PRESETS else DEFAULT_GRAPHICS
+	_quality = PRESETS[graphics].y
+	_frames = 0
+	_frame_time = -1.0
+	_fast_windows = 0
+	if is_node_ready():
+		_apply_quality()
+
+
 func _apply_quality() -> void:
 	var px := Vector2(DisplayServer.window_get_size())
 	var vp := get_viewport()
 	vp.scaling_3d_scale = minf(1.0, sqrt(MAX_PIXELS / maxf(px.x * px.y, 1.0))) * _quality
-	vp.msaa_3d = Viewport.MSAA_2X if _quality > 0.7 else Viewport.MSAA_DISABLED
+	var high := graphics == "Tinggi"
+	vp.msaa_3d = Viewport.MSAA_2X if high and _quality > 0.85 else Viewport.MSAA_DISABLED
+	_sun.shadow_enabled = high
+	_env.glow_enabled = high
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		_env.ssao_enabled = high
+		_env.volumetric_fog_enabled = high
+	_water.set_shader_parameter("simple", not high)
 
 
-## Menurunkan ketajaman 3D kalau perangkat tidak sanggup 50 frame per detik.
-## Tulisan dan tombol tetap tajam karena digambar terpisah.
+## Turun setelah satu jendela lambat, naik hanya setelah tiga jendela lancar.
+## Hanya resolusi dunia 3D yang berubah. UI dan koordinat sentuh tetap.
 func _watch_speed(dt: float) -> void:
 	if dt > 0.5:
-		# Tab baru dibuka lagi, bukan tanda perangkat lambat.
 		_frames = 0
 		_frame_time = 0.0
+		_fast_windows = 0
 		return
 	_frame_time += dt
 	if _frame_time > 0.0:
 		_frames += 1
 	if _frame_time < 2.0:
 		return
-	if _frames / _frame_time < 50.0 and _quality > 0.75:
-		_quality -= 0.15
+	var fps := _frames / _frame_time
+	var limits: Vector2 = PRESETS[graphics]
+	var next := _quality
+	_fast_windows = _fast_windows + 1 if fps > 57.0 else 0
+	if fps < 45.0:
+		next = maxf(limits.x, _quality - 0.1)
+	elif _fast_windows >= 3:
+		next = minf(limits.y, _quality + 0.05)
+		_fast_windows = 0
+	if not is_equal_approx(next, _quality):
+		_quality = next
 		_apply_quality()
 	_frames = 0
 	_frame_time = 0.0
@@ -1473,6 +1513,10 @@ func _process(dt: float) -> void:
 		_cam_size = r[0].y
 		_pitch = r[0].z
 		_vel = r[1]
+	# Kamera ortografis: ukuran benda di layar mengikuti bentang kamera.
+	var far := graphics == "Rendah" or _cam_size > (52.0 if graphics == "Tinggi" else 35.0)
+	_park.detail(far)
+	_road_trees.detail(far)
 	_cam.size = _cam_size
 	var dir := Basis(Vector3.UP, _cam_yaw) * Vector3(0, sin(_pitch), cos(_pitch))
 	_cam.position = _cam_target + dir * 75.0

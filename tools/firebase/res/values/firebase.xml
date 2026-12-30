@@ -1,0 +1,6 @@
+<resources>
+    <string name="google_app_id" translatable="false">1:62219716035:android:636c11ea6089dfb23ea976</string>
+    <string name="google_api_key" translatable="false">AIzaSyB34jyHdk6QLJLzGzVTHH_K28nwbHCtDD4</string>
+    <string name="project_id" translatable="false">ginteck-12513</string>
+    <string name="default_web_client_id" translatable="false">62219716035-t4cm1smfh8usdbtbm2vliupp0jcgplsf.apps.googleusercontent.com</string>
+</resources>

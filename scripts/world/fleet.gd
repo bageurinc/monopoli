@@ -69,6 +69,8 @@ func track(river: int, s: float) -> Transform2D:
 
 func _process(dt: float) -> void:
 	_time += minf(dt, 0.05)
+	var camera := get_viewport().get_camera_3d()
+	var planes := camera.get_frustum() if camera else []
 	for i in _ships.size():
 		var river := i / PER_RIVER
 		var phase := i * 2.4
@@ -77,8 +79,19 @@ func _process(dt: float) -> void:
 		var pos := here.origin + here.y * sin(_time * 0.21 + phase) * 0.2
 		var ship := _ships[i]
 		ship.position = Vector3(pos.x, 0, pos.y)
+		# Sisakan ruang bagi layar perahu dan buih di buritan.
+		ship.visible = _in_view(planes, ship.global_position)
+		if not ship.visible:
+			continue
 		ship.rotation.y = -here.get_rotation() - cos(_time * 0.21 + phase) * 0.05
 		# Hanya badan perahu yang mengangguk dan oleng; buihnya tetap rata air.
 		var hull := ship.get_child(0) as Node3D
 		hull.position.y = 0.04 * sin(_time * 1.5 + phase)
 		hull.rotation = Vector3(0.08 * sin(_time * 1.05 + phase), 0, 0.055 * sin(_time * 1.5 + phase + 0.8))
+
+
+static func _in_view(planes: Array, at: Vector3) -> bool:
+	for plane: Plane in planes:
+		if plane.distance_to(at) > 3.2:
+			return false
+	return true

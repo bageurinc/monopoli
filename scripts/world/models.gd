@@ -55,7 +55,7 @@ static func landmark(tile_name: String) -> ArrayMesh:
 		"Jakarta": _jakarta(k)
 		"Nusantara": _nusantara(k)
 		"Gotong Royong": _balai(k)
-		"Kejutan": _kejutan(k)
+		"Kejutan": return scenery("kejutan_modern")
 		"Mulai": _gapura(k)
 		"Penjara": _penjara(k)
 		"Bukittinggi": _bukittinggi(k)
@@ -614,23 +614,6 @@ static func _balai(k: MeshKit) -> void:
 	k.person(Vector3(-0.25, 0.16, 0.1), RED)
 	k.person(Vector3(0.05, 0.16, 0.25), GOLD)
 	k.person(Vector3(0.32, 0.16, 0.05), Color("3f8fd2"))
-
-
-static func _kejutan(k: MeshKit) -> void:
-	# Kotak kado besar berpita.
-	k.cyl(Vector3.ZERO, 0.85, 0.1, STONE, 14)
-	k.box(Vector3(0, 0.1, 0), Vector3(1.05, 0.75, 1.05), Color("4fb3e8"))
-	k.box(Vector3(0, 0.85, 0), Vector3(1.2, 0.24, 1.2), Color("2f86ad"))
-	for s: Vector3 in [Vector3(0.24, 0.76, 1.09), Vector3(1.09, 0.76, 0.24)]:
-		k.box(Vector3(0, 0.1, 0), s, GOLD)
-	for s: Vector3 in [Vector3(0.24, 0.26, 1.24), Vector3(1.24, 0.26, 0.24)]:
-		k.box(Vector3(0, 0.85, 0), s, GOLD)
-	for s in [-1.0, 1.0]:
-		k.at(Vector3(0, 1.1, 0))
-		k.xf.basis = Basis(Vector3.BACK, -s * 0.95)
-		k.dome(Vector3(0, 0.02, 0), 0.24, RED, 1.5, true, 10)
-	k.home()
-	k.dome(Vector3(0, 1.08, 0), 0.14, Color("b8442f"), 1.0, true, 10)
 
 
 # --- Bangunan --------------------------------------------------------------

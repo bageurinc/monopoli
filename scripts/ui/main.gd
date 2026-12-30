@@ -33,8 +33,8 @@ func _ready() -> void:
 	account = Account.new()
 	account.changed.connect(show_menu)
 	add_child(account)
-	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") or OS.has_feature("web") else Viewport.MSAA_4X
 	world = World.new()
+	world.set_graphics(settings.get("graphics"))
 	world.still = settings.still
 	add_child(world)
 	for s in SOUNDS:

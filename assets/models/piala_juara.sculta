@@ -1,0 +1,12 @@
+# Piala juara, tinggi 1.94, dasar 0, plakat ke -Y.
+# sculta eval --strict --critique --profile visual --out piala_juara.glb piala_juara.sculta
+_alas = box(1,0.76,0.34) | bevel(all,0.066,segs=2) | move(0,0,0.17) | mat("jati",color=(0.29,0.135,0.1))
+_plakat = box(0.63,0.084,0.16) | bevel(all,0.027) | move(0,-0.381,0.17)
+_badan = revolve([(0,0.31),(0.47,0.31),(0.47,0.39),(0.38,0.45),(0.17,0.52),(0.11,0.78),(0.23,0.884),(0.38,0.95),(0.53,1.12),(0.61,1.37),(0.67,1.84),(0.71,1.88),(0.68,1.94),(0,1.94)],segs=22)
+_gagang = torus(0.31,0.069,segs=18,rings=6) | scale(1,1.08,1) | rot(90,0,0) | move(0.694,0,1.394)
+_emas = _badan | add(_plakat) | add(_gagang) | add(_gagang | rot(0,0,180)) | mat("emas",color=(0.918,0.694,0.235))
+_cincin = torus(0.66,0.054,segs=22,rings=6) | move(0,0,1.87) | mat("kilau",color=(1,0.89,0.44))
+def _daun(a) = sphere(1,segs=8,rings=4) | scale(0.079,0.087,0.122) | move(0,0,0.139) | rot(0,a,0) | move(0,-0.598,1.416)
+_kawung = union([_daun(45+i*90) for i in range(4)]) | mat("giok",color=(0.025,0.42,0.362))
+_rongga = revolve([(0,1.04),(0.4,1.16),(0.52,1.41),(0.61,2.04),(0,2.04)],segs=22) | mat("emas",color=(0.918,0.694,0.235))
+piala_juara = _alas | add(_emas) | add(_cincin) | add(_kawung) | cut(_rongga) | smooth(40)

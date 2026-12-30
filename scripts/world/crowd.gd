@@ -40,7 +40,7 @@ func _init(shirts: Array[Color]) -> void:
 			var j := _people.size()
 			var a := TAU * j * 0.381966
 			var w := {
-				"mm": c, "idx": k, "mode": Mode.RING, "r": LANE + _rng.randf_range(-0.45, 0.45),
+				"mm": c, "idx": k, "mode": Mode.RING, "r": LANE + _rng.randf_range(-0.18, 0.45),
 				"dir": 1.0 if j % 2 else -1.0, "pace": _rng.randf_range(0.42, 0.68), "speed": 0.0,
 				"phase": _rng.randf() * TAU, "side": _rng.randf_range(0.25, 0.6), "wait": 0.0, "wave": 0.0,
 				"goal": 0.0, "end": Vector2.ZERO, "face": 0.0, "size": _rng.randf_range(1.12, 1.35),
@@ -134,6 +134,9 @@ func advance(dt: float, world_time: float) -> void:
 		w.speed = move_toward(w.speed, want, 0.9 * dt)
 		w.phase += w.speed * dt * STRIDE
 		w.pos = pos + Vector2.from_angle(w.yaw) * w.speed * dt + push * dt * 1.2
+		# Jaga jarak dari gerbong, termasuk saat berpapasan.
+		if w.pos.length_squared() < 2.72 * 2.72:
+			w.pos = w.pos.normalized() * 2.72
 		var go := clampf(w.speed / 0.45, 0.0, 1.0)
 		var breath := breathing(world_time, w.phase * 0.1 + w.side * 20.0) * (1.0 - go)
 		var bob := 0.022 * go * (1.0 - cos(w.phase * 2.0)) + 0.006 * breath

@@ -1,0 +1,12 @@
+# Peti Kejutan Kerajaan, alas 1.88 x 1.60, depan -Y, tinggi 1.27.
+# sculta eval --strict --critique --profile visual --out kejutan_kerajaan.glb kejutan_kerajaan.sculta
+_alas = revolve([(0,0),(0.9,0),(0.94,0.045),(0.94,0.095),(0.89,0.14),(0,0.14)],segs=16) | scale(1,0.85,1) | mat("batu",color=(0.396,0.376,0.349))
+_kayu = box(1.5,0.96,0.65) | bevel(all,0.052) | move(0,0,0.45) | mat("jati",color=(0.51,0.225,0.11))
+def _busur(r,w) = extrude2d([(-r,0.73),(r,0.73)]+[(r*cos(i*pi/10),0.814+0.8*r*sin(i*pi/12)) for i in range(11)],-w,w,plane="yz")
+_tutup = _busur(0.51,0.78) | mat("merbau",color=(0.7,0.246,0.099))
+def _tepi(z) = box(1.59,1.07,0.115) | bevel(all,0.024) | move(0,0,z)
+_pita = _busur(0.57,0.079) | add(box(0.158,1.04,0.61) | move(0,0,0.472))
+_bingkai = union([_tepi(0.198),_tepi(0.738),_pita | move(-0.551,0,0),_pita | move(0.551,0,0)]) | mat("emas",color=(0.918,0.694,0.235))
+_kunci = box(0.43,0.18,0.43) | bevel(all,0.047) | rot(0,45,0) | move(0,-0.511,0.726) | mat("emas",color=(0.918,0.694,0.235))
+_giok = revolve([(0,0),(0.198,0),(0.198,0.06),(0.106,0.134),(0,0.134)],segs=4) | rot(90,0,0) | move(0,-0.58,0.726) | mat("giok",color=(0.028,0.62,0.5))
+kejutan_kerajaan = _alas | add(_kayu) | add(_tutup) | add(_bingkai) | add(_kunci) | add(_giok) | smooth(35)
