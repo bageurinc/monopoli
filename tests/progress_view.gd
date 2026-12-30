@@ -3,9 +3,12 @@ extends SceneTree
 
 class TestAccount extends Account:
 	var talent := 0
+	var offline := false
 
 	func fetch(_path: String, body: Variant = null) -> Dictionary:
 		await get_tree().process_frame
+		if offline:
+			return {"status": 0}
 		if body != null:
 			talent = body.talent
 			return {"status": 200}
@@ -41,14 +44,59 @@ func _run() -> void:
 	setup.queue_free()
 	var account := TestAccount.new()
 	root.add_child(account)
-	var profile := ProfileSheet.new(account)
-	root.add_child(profile)
+	account.id = "test"
+	account.display_name = "Ani"
+	var home := MenuScreen.new()
+	home.account = account
+	root.add_child(home)
 	await create_timer(0.3).timeout
-	assert(profile.find_children("*", "ProgressBar", true, false)[0].value == 35)
-	_press(profile, "Bawaan online · Proteksi I")
-	_press(profile, "I · 1 × 10", 1)
-	await create_timer(0.3).timeout
-	assert(account.talent == 2)
-	_press(profile, "Bawaan online · Tabungan I")
-	print("Uji profil, misi harian dan pilihan talent lolos")
+	assert(home._bar.value == 35 and home._xp.text == "35 / 100 XP")
+	assert(home._initial.text == "A")
+	assert(ProfileSheet.level_percent({"xp": 4932, "next": null}) == 100)
+	account.offline = true
+	await home._load_xp()
+	assert(home._xp.text == "Coba lagi")
+	account.offline = false
+	var hit := home.find_child("Progress", true, false) as Button
+	hit.pressed.emit()
+	await create_timer(0.1).timeout
+	assert(home._bar.value == 35 and not home._xp_failed)
+	hit.pressed.emit()
+	await create_timer(0.1).timeout
+	var profile := home.get_child(-1) as ProfileSheet
+	assert(profile._page == "profile")
+	profile.close()
+	await process_frame
+	home._avatar.pressed.emit()
+	var menu := home.get_child(-1) as Sheet
+	for page in ProfileSheet.PAGES:
+		_press(menu, ProfileSheet.PAGES[page][0])
+		await create_timer(0.3).timeout
+		var view := home.get_child(-1) as ProfileSheet
+		assert(view._page == page and not menu.visible)
+		match page:
+			"profile":
+				assert(view.find_children("*", "ProgressBar", true, false)[0].value == 35)
+				assert(view.find_children("*", "LineEdit", true, false).size() == 1)
+			"missions":
+				assert(view.body.get_child(1).get_child(0).text.contains("Selesai"))
+			"history":
+				assert(view.body.get_child(0).text.begins_with("Belum ada"))
+			"talent":
+				_press(view, "I · 1 × 10", 1)
+				await create_timer(0.3).timeout
+				assert(account.talent == 2)
+				assert(view.body.get_child(0).text.ends_with("Tabungan I"))
+		view.close()
+		await process_frame
+		assert(menu.visible)
+	menu.close()
+	home.queue_free()
+	await process_frame
+	account.id = ""
+	var guest := ProfileSheet.new(account, "talent")
+	root.add_child(guest)
+	_press(guest, "II · 2 × 6", 2)
+	assert(account.guest_talent == 5 and account.talent == 2)
+	print("Uji beranda, profil, misi harian, riwayat dan pilihan talent lolos")
 	quit()

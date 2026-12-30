@@ -162,6 +162,8 @@ func show_setup(previous: RintisGame = null) -> void:
 		world.show_menu(previous.board)
 	elif account.signed_in():
 		s.names[0] = account.display_name
+	else:
+		s.talents[0] = account.guest_talent
 	s.back_pressed.connect(show_menu)
 	s.start_pressed.connect(start_new)
 	_switch(s)

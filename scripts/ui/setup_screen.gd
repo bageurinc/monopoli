@@ -160,7 +160,14 @@ static func character_sheet(now: int, taken: Array[int], color: Color, with_perk
 
 static func talent_sheet(now: int, pick: Callable) -> Sheet:
 	var s := Sheet.new("Pohon talent", "zap", Ui.MANGO)
-	s.body.add_child(Ui.label("Pilih satu sebelum mulai. Semua jalur terbuka sejak level 1. Bantuan bank otomatis, paling banyak senilai transaksi. Angka dalam juta atau emas.", 32, Ui.INK_SOFT, 500, true))
+	fill_talents(s.body, now, func(id: int) -> void:
+		s.close()
+		pick.call(id))
+	return s
+
+
+static func fill_talents(target: VBoxContainer, now: int, pick: Callable) -> void:
+	target.add_child(Ui.label("Pilih satu sebelum mulai. Semua jalur terbuka sejak level 1. Bantuan bank otomatis, paling banyak senilai transaksi. Angka dalam juta atau emas.", 32, Ui.INK_SOFT, 500, true))
 	var triggers := ["Saat terkena sewa tanpa kartu pelindung", "Saat melewati Mulai", "Setelah membangun dengan biaya"]
 	for branch in RintisGame.TALENTS.size():
 		var box := Ui.panel(Ui.SAND, 28, 22)
@@ -172,12 +179,9 @@ static func talent_sheet(now: int, pick: Callable) -> Sheet:
 		for variant in 2:
 			var id := branch * 2 + variant
 			var label := "I · 1 × 10" if variant == 0 else "II · 2 × 6"
-			row.add_child(Ui.button(label, func() -> void:
-				s.close()
-				pick.call(id), "primary" if now == id else "white", "", 32))
+			row.add_child(Ui.button(label, pick.bind(id), "primary" if now == id else "white", "", 32))
 		col.add_child(row)
-		s.body.add_child(box)
-	return s
+		target.add_child(box)
 
 
 func _pick_talent(i: int) -> void:

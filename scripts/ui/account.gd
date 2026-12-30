@@ -12,6 +12,7 @@ const PATH := "user://account.json"
 
 var id := ""
 var display_name := ""
+var guest_talent := 0
 var _signed_in_callback: JavaScriptObject
 var _token_callback: JavaScriptObject
 
@@ -103,11 +104,6 @@ func _on_signed_in(args: Array) -> void:
 	id = str(args[0])
 	set_display_name(str(args[1]).left(12))
 	changed.emit()
-	# Nama yang pernah dipilih pemain didahulukan dari nama Google.
-	var uid := id
-	var me: Dictionary = await fetch("/api/me")
-	if id == uid and me.get("name", "") not in ["", display_name]:
-		set_display_name(me.name)
 
 
 ## Tiap akun punya simpanan sendiri; tamu memakai simpanan umum.

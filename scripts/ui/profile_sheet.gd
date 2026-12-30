@@ -1,12 +1,23 @@
 class_name ProfileSheet
 extends AccountSheet
-## Nama, angka, dan riwayat permainan online pemain yang masuk dengan Google.
+## Setiap pilihan pada menu avatar membuka lembar tersendiri.
 
 const MONTHS: Array[String] = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 
+const PAGES := {
+	"profile": ["Profil dan statistik", "user"],
+	"talent": ["Talent", "zap"],
+	"missions": ["Misi harian", "gift"],
+	"history": ["Riwayat", "history"],
+}
 
-func _init(p_account: Account) -> void:
-	super(p_account, "Profil", "user", Ui.BLUE, Color.WHITE)
+var _page: String
+var _saved := false
+
+
+func _init(p_account: Account, page := "profile") -> void:
+	_page = page
+	super(p_account, PAGES[page][0], PAGES[page][1], Ui.BLUE, Color.WHITE)
 
 
 func _ready() -> void:
@@ -15,9 +26,41 @@ func _ready() -> void:
 
 
 func _load() -> void:
+	if not account.signed_in():
+		_guest()
+		return
 	var d: Dictionary = await load_data("/api/me", _load)
 	if d.is_empty():
 		return
+	match _page:
+		"profile": _profile(d)
+		"history": _history(d)
+		"talent": _talents(d.get("talent", 0), d.get("progress", {}))
+		"missions":
+			if d.has("progress"):
+				_missions(d.progress)
+			else:
+				body.add_child(Ui.label("Misi belum tersedia.", 34))
+
+
+func _guest() -> void:
+	clear()
+	if _page == "talent":
+		_talents(account.guest_talent, {})
+		return
+	var notes := {
+		"profile": "Main sebagai tamu. Masuk dengan Google untuk menyimpan level, XP dan statistik permainan.",
+		"missions": "Selesaikan laga online berpoin untuk mendapatkan XP. Misi berganti setiap pukul 00.00 WIB.",
+		"history": "Masuk untuk melihat 20 pertandingan online terakhirmu.",
+	}
+	body.add_child(Ui.label(notes[_page], 36, Ui.INK, 600, true))
+	if Account.available():
+		body.add_child(Ui.button("Masuk dengan Google", account.sign_in, "dark", "user"))
+	else:
+		body.add_child(Ui.label("Login Google tersedia di versi web.", 32, Ui.INK_SOFT, 500, true))
+
+
+func _profile(d: Dictionary) -> void:
 	body.add_child(_name_row(d.name if d.name != "" else account.display_name))
 	var total: Dictionary = d.total if d.total is Dictionary else {"games": 0, "wins": 0, "points": 0}
 	var month: Dictionary = d.month if d.month is Dictionary else {"points": 0, "place": 0}
@@ -31,16 +74,31 @@ func _load() -> void:
 	h.add_child(stat("%d%%" % roundi(100.0 * total.wins / total.games) if total.games > 0 else "-", "Persen menang"))
 	body.add_child(h)
 	if d.has("progress"):
-		_progress(d.progress, d.talent)
-	body.add_child(Ui.label("Riwayat", 44, Ui.INK, 700))
+		_progress(d.progress)
+	body.add_child(Ui.button("Keluar dari akun", account.sign_out, "plain"))
+
+
+func _history(d: Dictionary) -> void:
 	if d.history.is_empty():
 		body.add_child(Ui.label("Belum ada permainan. Main online selagi masuk dengan Google, nanti hasilnya muncul di sini.", 33, Ui.INK_SOFT, 500, true))
 	for g: Dictionary in d.history:
 		body.add_child(_game_row(g))
-	body.add_child(Ui.button("Keluar dari akun", account.sign_out, "plain"))
 
 
-func _progress(progress: Dictionary, talent: int) -> void:
+static func level_percent(progress: Dictionary) -> int:
+	return 100 if progress.next == null else int(progress.xp) % 100
+
+
+static func xp_bar() -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size.y = 26
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background", Ui.box(Color("e0cfac"), 13))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.GREEN, 13))
+	return bar
+
+
+func _progress(progress: Dictionary) -> void:
 	var panel := Ui.panel(Ui.SAND)
 	var col := Ui.col(12)
 	panel.add_child(col)
@@ -48,19 +106,17 @@ func _progress(progress: Dictionary, talent: int) -> void:
 	col.add_child(Ui.label("Lv. %d · %s" % [progress.level, progress.title], 44, Ui.INK, 800))
 	var left := "Level maksimum" if progress.next == null else "%d XP lagi untuk naik level" % (progress.next - progress.xp)
 	col.add_child(Ui.label("%d XP · %s" % [progress.xp, left], 32, Ui.INK_SOFT, 600, true))
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size.y = 26
-	bar.show_percentage = false
-	bar.value = 100 if progress.next == null else int(progress.xp) % 100
-	bar.add_theme_stylebox_override("background", Ui.box(Color.WHITE, 13))
-	bar.add_theme_stylebox_override("fill", Ui.box(Ui.GREEN, 13))
+	var bar := xp_bar()
+	bar.value = level_percent(progress)
 	col.add_child(bar)
 	col.add_child(Ui.label("Laga online berpoin memberi 20 XP, ditambah 10 XP jika menang. Level dan lencana tidak mengubah kekuatan.", 30, Ui.INK_SOFT, 500, true))
 	for mode in Board.MODES:
 		if progress.modes.has(mode):
 			var stats: Dictionary = progress.modes[mode]
 			col.add_child(Ui.label("%s · Menang %d dari %d laga berpoin" % [SetupScreen.MODE_TEXT[mode][0], stats.wins, stats.games], 31, Ui.INK, 600, true))
-	body.add_child(Ui.label("Misi harian", 42, Ui.INK, 700))
+
+
+func _missions(progress: Dictionary) -> void:
 	body.add_child(Ui.label("Hanya laga berpoin · Hadiah otomatis · Reset 00.00 WIB", 29, Ui.INK_SOFT, 500, true))
 	for m: Dictionary in progress.missions:
 		var done: bool = m.count >= m.target
@@ -68,23 +124,38 @@ func _progress(progress: Dictionary, talent: int) -> void:
 		var state := "Selesai" if done else "%d/%d" % [m.count, m.target]
 		row.add_child(Ui.label("%s · %s · +%d XP" % [m.name, state, m.reward], 31, Ui.INK, 600, true))
 		body.add_child(row)
+
+
+func _talents(talent: int, progress: Dictionary) -> void:
+	var scope := "Bawaan online" if account.signed_in() else "Main baru · Pemain 1"
+	body.add_child(Ui.label(scope + " · " + RintisGame.talent_name(talent), 40, Ui.BLUE, 700, true))
+	if not account.signed_in():
+		body.add_child(Ui.label("Pilihan tamu berlaku selama aplikasi terbuka.", 30, Ui.INK_SOFT, 500, true))
+	elif _saved:
+		body.add_child(Ui.label("Tersimpan untuk ruangan berikutnya.", 32, Ui.GREEN, 600, true))
+	SetupScreen.fill_talents(body, talent, _save_talent)
+	if progress.is_empty():
+		return
 	body.add_child(Ui.label("Penguasaan talent", 42, Ui.INK, 700))
 	for i in RintisGame.TALENTS.size():
 		var n: int = progress.mastery[i]
 		var badge := "Ahli" if n >= 20 else "Terampil" if n >= 5 else "Pemula"
 		var goal := "%d laga" % n if n >= 20 else "%d/%d laga" % [n, 20 if n >= 5 else 5]
 		body.add_child(Ui.label("%s · %s · %s · %d menang" % [RintisGame.TALENTS[i], badge, goal, progress.talentWins[i]], 32, Ui.INK, 600, true))
-	body.add_child(Ui.button("Bawaan online · " + RintisGame.talent_name(talent), func() -> void:
-		add_child(SetupScreen.talent_sheet(talent, _save_talent)), "dark", "zap", 33))
 
 
 func _save_talent(id: int) -> void:
+	if not account.signed_in():
+		account.guest_talent = id
+		_guest()
+		return
 	clear()
 	body.add_child(Ui.label("Menyimpan pilihan…", 32, Ui.INK))
 	var result := await account.fetch("/api/me", {"talent": id})
 	if not is_inside_tree():
 		return
 	if result.status == 200:
+		_saved = true
 		_load()
 	else:
 		clear()

@@ -53,7 +53,7 @@ Nilai berikut memakai juta rupiah di peta Modern dan emas di peta Kerajaan.
 
 ## Talent, level, dan misi harian
 
-Pilih satu talent di pengaturan pemain lokal atau di lobi online. Di Profil, **Bawaan online** menyimpan pilihan untuk ruangan berikutnya. Proteksi I menjadi pilihan awal. Server mengunci pilihan saat permainan dimulai. Semua pilihan tersedia sejak level 1 di kedua peta dan mode, termasuk untuk tamu. Simpanan lama dilanjutkan tanpa menambahkan talent di tengah permainan.
+Pilih satu talent di pengaturan pemain lokal atau di lobi online. Dari beranda, ketuk avatar di kanan atas lalu pilih **Talent**. Ketuk salah satu cabang untuk menyimpannya sebagai bawaan online di ruangan berikutnya. Untuk tamu, pilihan ini berlaku bagi Pemain 1 saat memulai permainan lokal baru selama aplikasi terbuka. Proteksi I menjadi pilihan awal. Server mengunci pilihan saat permainan dimulai. Semua pilihan tersedia sejak level 1 di kedua peta dan mode, termasuk untuk tamu. Simpanan lama dilanjutkan tanpa menambahkan talent di tengah permainan.
 
 | Jalur | Pemicu bantuan bank |
 |---|---|
@@ -65,7 +65,7 @@ Cabang I memberi hingga 10 sekali, cabang II hingga 6 masing-masing dua kali per
 
 Profil memakai hasil online berpoin yang sudah tersimpan di server, termasuk riwayat sebelum pembaruan. Satu laga memberi 20 XP dan kemenangan memberi tambahan 10 XP. Setiap 100 XP naik satu level hingga level 50. XP tetap tercatat setelah itu. Gelar berubah pada level 5, 10, 15, 20, 30, 40 dan 50. Setiap jalur talent naik dari Pemula ke Terampil setelah 5 laga berpoin dan Ahli setelah 20. Riwayat tanpa pilihan talent tidak menambah penguasaan. Gelar dan penguasaan tidak memengaruhi modal, dadu, hadiah atau batas penggunaan.
 
-Misi harian terpisah dari misi rahasia dalam pertandingan. Selesaikan satu laga berpoin (+15 XP), menang sekali (+20 XP), dan selesaikan tiga laga berpoin (+25 XP). Bonus otomatis dihitung satu kali per misi per tanggal WIB dari waktu laga berakhir. Buka kembali Profil untuk memperbarui angka. Bermain lokal, keluar sebelum selesai atau hanya melawan bot dan tamu tidak menghasilkan XP.
+Misi harian terpisah dari misi rahasia dalam pertandingan. Selesaikan satu laga berpoin (+15 XP), menang sekali (+20 XP), dan selesaikan tiga laga berpoin (+25 XP). Bonus otomatis dihitung satu kali per misi per tanggal WIB dari waktu laga berakhir. Buka **Misi harian** dari menu avatar untuk melihat progres terbaru. Bermain lokal, keluar sebelum selesai atau hanya melawan bot dan tamu tidak menghasilkan XP.
 
 ## Karakter
 
@@ -205,6 +205,8 @@ tests/online_client.sh ws://localhost:8787                         # dua layar g
 ```
 
 ## Profil, riwayat, dan peringkat
+
+Ketuk bilah XP di atas beranda untuk melihat profil atau masuk dengan Google di web. Avatar kanan atas membuka **Profil dan statistik**, **Talent**, **Misi harian**, **Riwayat**, dan **Peringkat**. Tutup halaman dengan tombol × untuk kembali ke menu avatar.
 
 Pemain yang masuk dengan Google punya profil: nama, jumlah menang, dan 20 permainan online terakhir. Hanya permainan online yang dicatat, karena hanya itu yang dihitung server. Tamu tetap bisa main, tanpa riwayat dan poin.
 
