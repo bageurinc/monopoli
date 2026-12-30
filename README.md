@@ -244,6 +244,14 @@ Sesi login disimpan Firebase di browser pemain. `web/firebase-auth.js` adalah pa
 
 Ekspor Android butuh export template Godot 4.8 dan Android SDK (cmdline-tools, platform 36, build-tools 36.1.0, platform-tools).
 
+Sebelum ekspor pertama, pasang template Gradle dan plugin login Google:
+
+```sh
+python3 tools/firebase/prepare.py
+```
+
+Nilai Firebase untuk Android ada di `tools/firebase/res/values/firebase.xml`, diambil dari `google-services.json`. SHA-1 setiap kunci penanda tangan harus terdaftar di Firebase Console > Project settings > `com.gintekno.petakrintis`: kunci debug, kunci upload, dan kunci Play App Signing (Play Console > App integrity).
+
 ## Isi
 
 - `scripts/core/`: aturan, papan, karakter, dadu, dan bot. Tidak bergantung pada tampilan.

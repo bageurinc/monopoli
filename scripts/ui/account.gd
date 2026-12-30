@@ -1,6 +1,6 @@
 class_name Account
 extends Node
-## Akun pemain lewat login Google (versi Chrome), memakai Firebase Authentication,
+## Akun pemain lewat login Google (Chrome dan Android), memakai Firebase Authentication,
 ## dan permintaan data akun ke server. Server memeriksa sendiri token login di
 ## setiap permintaan; ID di perangkat ini hanya memilih simpanan yang dipakai.
 
@@ -22,8 +22,12 @@ var _token_callback: JavaScriptObject
 func _ready() -> void:
 	if not available():
 		return
-	_signed_in_callback = JavaScriptBridge.create_callback(_on_signed_in)
-	_token_callback = JavaScriptBridge.create_callback(func(args: Array) -> void: _token_arrived.emit(str(args[0])))
+	if _android():
+		_android().connect("login_success", func(uid: String, title: String) -> void: _on_signed_in([uid, title]))
+		_android().connect("token_ready", func(t: String) -> void: _token_arrived.emit(t))
+	else:
+		_signed_in_callback = JavaScriptBridge.create_callback(_on_signed_in)
+		_token_callback = JavaScriptBridge.create_callback(func(args: Array) -> void: _token_arrived.emit(str(args[0])))
 	if not FileAccess.file_exists(PATH):
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH))
@@ -50,7 +54,12 @@ func _store() -> void:
 
 
 static func available() -> bool:
-	return OS.has_feature("web")
+	return OS.has_feature("web") or _android() != null
+
+
+## Plugin tools/firebase/java/PetakAuth.java, hanya ada di versi Android.
+static func _android() -> Object:
+	return Engine.get_singleton("PetakAuth") if Engine.has_singleton("PetakAuth") else null
 
 
 func signed_in() -> bool:
@@ -58,15 +67,21 @@ func signed_in() -> bool:
 
 
 func sign_in() -> void:
+	if _android():
+		_android().login()
+		return
 	var auth := JavaScriptBridge.get_interface("petakAuth")
 	if auth:
 		auth.open(_config(), _signed_in_callback)
 
 
 func sign_out() -> void:
-	var auth := JavaScriptBridge.get_interface("petakAuth")
-	if auth:
-		auth.signOut(_config())
+	if _android():
+		_android().logout()
+	else:
+		var auth := JavaScriptBridge.get_interface("petakAuth")
+		if auth:
+			auth.signOut(_config())
 	id = ""
 	display_name = ""
 	skin = "kayu"
@@ -87,8 +102,13 @@ func set_skin(value: String) -> void:
 
 ## Token login untuk server. "" bila belum masuk atau sesinya sudah habis.
 func token() -> String:
-	var auth := JavaScriptBridge.get_interface("petakAuth") if available() else null
-	if not signed_in() or auth == null:
+	if not signed_in() or not available():
+		return ""
+	if _android():
+		_android().requestToken()
+		return await _token_arrived
+	var auth := JavaScriptBridge.get_interface("petakAuth")
+	if auth == null:
 		return ""
 	auth.token(_config(), _token_callback)
 	return await _token_arrived
@@ -105,7 +125,7 @@ func fetch(path: String, body: Variant = null) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 15
 	# Di Chrome isinya sudah dibuka oleh browser.
-	http.accept_gzip = not available()
+	http.accept_gzip = not OS.has_feature("web")
 	add_child(http)
 	var method := HTTPClient.METHOD_GET if body == null else HTTPClient.METHOD_PUT
 	var sent := http.request(OnlineRoom.server().replace("ws", "http") + path, headers, method, "" if body == null else JSON.stringify(body))
